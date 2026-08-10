@@ -1542,10 +1542,12 @@ body::before {
   border: 1px solid rgba(34, 53, 74, 0.2);
   border-radius: 999px;
   color: rgb(34, 53, 74);
-  background: transparent;
+  background: rgba(255, 255, 255, 0.62);
   box-shadow: 0 10px 26px rgba(20, 41, 69, 0.09);
   font-family: var(--font-display);
   text-decoration: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   transition:
     background 160ms ease,
     transform 160ms ease,
@@ -1582,7 +1584,7 @@ body::before {
 
 .support-link:hover,
 .support-link:focus-visible {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.78);
   filter: brightness(1.03);
   transform: translateY(-2px) scale(1.02);
   box-shadow: 0 14px 32px rgba(20, 41, 69, 0.14);
@@ -1596,17 +1598,21 @@ body::before {
 .night-mode .support-link {
   border-color: rgba(236, 244, 255, 0.28);
   color: rgb(236, 244, 255);
+  background: rgba(8, 22, 52, 0.58);
   box-shadow: 0 15px 34px rgba(0, 0, 0, 0.28);
 }
 
 .night-mode .support-link:hover,
 .night-mode .support-link:focus-visible {
-  background: rgba(236, 244, 255, 0.11);
+  background: rgba(20, 38, 75, 0.76);
 }
 
 .ui-hidden .support-link,
 .ui-revealing .support-link,
-.super-event-ui-hidden .support-link {
+.super-event-ui-hidden .support-link,
+.ui-hidden .site-legal-nav,
+.ui-revealing .site-legal-nav,
+.super-event-ui-hidden .site-legal-nav {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -1630,6 +1636,9 @@ body::before {
   font-weight: 800;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition:
+    opacity 180ms ease,
+    visibility 180ms ease;
 }
 
 .site-legal-nav a {
@@ -1936,6 +1945,10 @@ body.legal-body {
 }
 
 @media (max-width: 720px) {
+  .page-shell {
+    padding-bottom: calc(var(--safe-bottom) + 150px);
+  }
+
   .support-link {
     right: 50%;
     bottom: calc(var(--safe-bottom) + 72px);
