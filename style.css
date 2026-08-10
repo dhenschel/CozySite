@@ -1528,7 +1528,86 @@ body::before {
   }
 }
 
-/* Legal navigation and pages */
+/* Support link, legal navigation and pages */
+.support-link {
+  position: fixed;
+  z-index: 7;
+  right: calc(var(--safe-right) + 16px);
+  bottom: calc(var(--safe-bottom) + 14px);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 52px;
+  padding: 5px 14px 5px 6px;
+  border: 1px solid rgba(113, 73, 0, 0.18);
+  border-radius: 999px;
+  color: rgb(52, 38, 4);
+  background: linear-gradient(135deg, rgba(255, 230, 118, 0.96), rgba(255, 190, 62, 0.96));
+  box-shadow: 0 12px 30px rgba(113, 73, 0, 0.2);
+  font-family: var(--font-display);
+  text-decoration: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    transform 160ms ease,
+    filter 160ms ease,
+    box-shadow 160ms ease,
+    opacity 180ms ease,
+    visibility 180ms ease;
+}
+
+.support-link__icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(78, 50, 0, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.38);
+  font-size: 1.2rem;
+}
+
+.support-link__copy {
+  display: grid;
+  gap: 1px;
+  line-height: 1.05;
+}
+
+.support-link__copy strong {
+  font-size: 0.85rem;
+}
+
+.support-link__copy small {
+  opacity: 0.72;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.support-link:hover,
+.support-link:focus-visible {
+  filter: brightness(1.04) saturate(1.06);
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 16px 36px rgba(113, 73, 0, 0.26);
+}
+
+.support-link:focus-visible {
+  outline: 3px solid rgba(82, 165, 218, 0.68);
+  outline-offset: 3px;
+}
+
+.night-mode .support-link {
+  border-color: rgba(255, 231, 133, 0.28);
+  color: rgb(44, 31, 1);
+  box-shadow: 0 15px 34px rgba(0, 0, 0, 0.28);
+}
+
+.super-event-ui-hidden .support-link {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .site-legal-nav {
   position: fixed;
   z-index: 6;
@@ -1853,6 +1932,25 @@ body.legal-body {
 }
 
 @media (max-width: 720px) {
+  .support-link {
+    right: 50%;
+    bottom: calc(var(--safe-bottom) + 72px);
+    min-height: 48px;
+    padding: 4px 12px 4px 5px;
+    transform: translateX(50%);
+  }
+
+  .support-link:hover,
+  .support-link:focus-visible {
+    transform: translateX(50%) translateY(-2px) scale(1.02);
+  }
+
+  .support-link__icon {
+    width: 38px;
+    height: 38px;
+    font-size: 1.1rem;
+  }
+
   .site-legal-nav {
     left: 50%;
     transform: translateX(-50%);
@@ -1876,3 +1974,4 @@ body.legal-body {
     gap: 2px;
   }
 }
+
