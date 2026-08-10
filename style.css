@@ -1538,17 +1538,16 @@ body::before {
   align-items: center;
   gap: 9px;
   min-height: 52px;
-  padding: 5px 14px 5px 6px;
-  border: 1px solid rgba(113, 73, 0, 0.18);
+  padding: 6px 14px 6px 10px;
+  border: 1px solid rgba(34, 53, 74, 0.2);
   border-radius: 999px;
-  color: rgb(52, 38, 4);
-  background: linear-gradient(135deg, rgba(255, 230, 118, 0.96), rgba(255, 190, 62, 0.96));
-  box-shadow: 0 12px 30px rgba(113, 73, 0, 0.2);
+  color: rgb(34, 53, 74);
+  background: transparent;
+  box-shadow: 0 10px 26px rgba(20, 41, 69, 0.09);
   font-family: var(--font-display);
   text-decoration: none;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   transition:
+    background 160ms ease,
     transform 160ms ease,
     filter 160ms ease,
     box-shadow 160ms ease,
@@ -1556,16 +1555,13 @@ body::before {
     visibility 180ms ease;
 }
 
-.support-link__icon {
-  display: grid;
-  width: 40px;
+.support-link__logo {
+  display: block;
+  width: 28px;
   height: 40px;
   flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid rgba(78, 50, 0, 0.12);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.38);
-  font-size: 1.2rem;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.62));
 }
 
 .support-link__copy {
@@ -1586,9 +1582,10 @@ body::before {
 
 .support-link:hover,
 .support-link:focus-visible {
-  filter: brightness(1.04) saturate(1.06);
+  background: rgba(255, 255, 255, 0.24);
+  filter: brightness(1.03);
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 16px 36px rgba(113, 73, 0, 0.26);
+  box-shadow: 0 14px 32px rgba(20, 41, 69, 0.14);
 }
 
 .support-link:focus-visible {
@@ -1597,11 +1594,18 @@ body::before {
 }
 
 .night-mode .support-link {
-  border-color: rgba(255, 231, 133, 0.28);
-  color: rgb(44, 31, 1);
+  border-color: rgba(236, 244, 255, 0.28);
+  color: rgb(236, 244, 255);
   box-shadow: 0 15px 34px rgba(0, 0, 0, 0.28);
 }
 
+.night-mode .support-link:hover,
+.night-mode .support-link:focus-visible {
+  background: rgba(236, 244, 255, 0.11);
+}
+
+.ui-hidden .support-link,
+.ui-revealing .support-link,
 .super-event-ui-hidden .support-link {
   opacity: 0;
   visibility: hidden;
@@ -1936,7 +1940,7 @@ body.legal-body {
     right: 50%;
     bottom: calc(var(--safe-bottom) + 72px);
     min-height: 48px;
-    padding: 4px 12px 4px 5px;
+    padding: 4px 12px 4px 9px;
     transform: translateX(50%);
   }
 
@@ -1945,10 +1949,9 @@ body.legal-body {
     transform: translateX(50%) translateY(-2px) scale(1.02);
   }
 
-  .support-link__icon {
-    width: 38px;
+  .support-link__logo {
+    width: 27px;
     height: 38px;
-    font-size: 1.1rem;
   }
 
   .site-legal-nav {
