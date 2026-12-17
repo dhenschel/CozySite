@@ -87,8 +87,9 @@ beim Loslassen genau einmal pro Fall. Beim ersten Fund wird die Silhouette
 im Buch farbig. Weitere Enten mit demselben Motiv erhöhen dessen Zähler.
 Beim Anheben bleibt der übrige Schwarm auf seiner jeweiligen Tiefe. Nach
 dem Loslassen fällt die Ente in ihrer ursprünglichen Tiefe weiter.
-Das Suchspiel zählt separat. Über das Buchsymbol in der unteren
-Leiste lassen sich die Motive ansehen. Die Pfeiltasten wechseln die Seite,
+Im Suchspiel gibt es keine Sammelfunde. Über das Buchsymbol in der unteren
+Leiste lassen sich die Motive ansehen. Die Farbe der Nummer entspricht
+der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Seite,
 Escape schließt das Buch. Währenddessen pausiert der Regen.
 
 Die drei Leuchtstufen teilen sich einen Eintrag. Das große Schild zählt zur

@@ -53,13 +53,13 @@ const duckAlbum = (() => {
     }
 
     // Both a tap and a drag count on release. Only a new motif gets a reveal.
-    if (!reducedMotion.matches && !root.classList.contains("ui-hidden")) {
+    if (!root.classList.contains("ui-hidden")) {
       const stamp = document.createElement("strong");
       stamp.className = "album-stamp";
       stamp.setAttribute("aria-hidden", "true");
       stamp.textContent = "+1";
-      stamp.style.left = x + "px";
-      stamp.style.top = y + "px";
+      stamp.style.left = clamp(x, 24, innerWidth - 24) + "px";
+      stamp.style.top = clamp(y, 88, innerHeight - 22) + "px";
       document.body.append(stamp);
       setTimeout(() => stamp.remove(), 750);
     }
@@ -67,11 +67,21 @@ const duckAlbum = (() => {
     selected = DUCK_CATALOG.indexOf(entry);
     unseen.add(entry.id);
     toggle.classList.add("has-discovery");
+    notice.dataset.rarity = entry.rarity;
     showPicture(notice.querySelector("img"), entry);
-    notice.querySelector("span").textContent = t(family) + " · " + t(entry.rarity);
+    notice.querySelector(".discovery-name").textContent = t(family);
+    notice.querySelector(".rarity-label").textContent = t(entry.rarity);
     clearTimeout(noticeTimer);
     notice.hidden = false;
-    noticeTimer = setTimeout(() => { notice.hidden = true; }, 2800);
+    if (!reducedMotion.matches) {
+      // End at the actual book icon, including on narrow, icon-only docks.
+      const icon = toggle.querySelector("svg").getBoundingClientRect();
+      notice.style.setProperty("--book-x", icon.left + icon.width / 2 - innerWidth / 2 + "px");
+      notice.style.setProperty("--book-y", icon.top + icon.height / 2 - innerHeight / 2 + "px");
+      // A second new motif may arrive during the previous reveal.
+      for (const animation of notice.getAnimations({ subtree: true })) animation.currentTime = 0;
+    }
+    noticeTimer = setTimeout(() => { notice.hidden = true; }, 3100);
   }
 
   function showEntry(index) {
@@ -111,6 +121,7 @@ const duckAlbum = (() => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.index = number;
+      button.dataset.rarity = entry.rarity;
       const label = document.createElement("span");
       label.textContent = "#" + String(number + 1).padStart(3, "0");
       button.setAttribute("aria-label", [label.textContent, found ? t(entry.family) : t("unseen"), t(entry.rarity)].join(", "));

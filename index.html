@@ -6,7 +6,7 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#85d2ff" />
-    <meta name="app-version" content="2026.12.18-8" />
+    <meta name="app-version" content="2026.12.18-9" />
     <title>CozySite</title>
     <meta
       name="description"
@@ -49,18 +49,18 @@
     <meta name="twitter:image:alt" content="Weiße Cartoon-Ente aus dem CozySite Entenregen" />
     <link rel="apple-touch-icon" href="/images/ducks/non_glowing_version/duck.png" />
     <link rel="icon" type="image/png" href="images/ducks/web/icon.png" />
-    <link rel="manifest" href="manifest.webmanifest?v=2026.12.18-8" />
+    <link rel="manifest" href="manifest.webmanifest?v=2026.12.18-9" />
     <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="images/ducks/web/non_glowing_version/duck.webp?v=2026.12.18-8" as="image" />
-    <link rel="stylesheet" href="style.css?v=2026.12.18-8" />
-    <link rel="stylesheet" href="album.css?v=2026.12.18-8" />
-    <script defer src="catalog.js?v=2026.12.18-8"></script>
-    <script defer src="i18n.js?v=2026.12.18-8"></script>
-    <script defer src="clouds.js?v=2026.12.18-8"></script>
-    <script defer src="rain-renderer.js?v=2026.12.18-8"></script>
-    <script defer src="script.js?v=2026.12.18-8"></script>
-    <script defer src="album.js?v=2026.12.18-8"></script>
-    <script defer src="game.js?v=2026.12.18-8"></script>
+    <link rel="preload" href="images/ducks/web/non_glowing_version/duck.webp?v=2026.12.18-9" as="image" />
+    <link rel="stylesheet" href="style.css?v=2026.12.18-9" />
+    <link rel="stylesheet" href="album.css?v=2026.12.18-9" />
+    <script defer src="catalog.js?v=2026.12.18-9"></script>
+    <script defer src="i18n.js?v=2026.12.18-9"></script>
+    <script defer src="clouds.js?v=2026.12.18-9"></script>
+    <script defer src="rain-renderer.js?v=2026.12.18-9"></script>
+    <script defer src="script.js?v=2026.12.18-9"></script>
+    <script defer src="album.js?v=2026.12.18-9"></script>
+    <script defer src="game.js?v=2026.12.18-9"></script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -356,8 +356,24 @@
       </a>
     </footer>
     <div id="discovery" role="status" hidden>
-      <img alt="" width="44" height="44" />
-      <div><strong data-i18n="newDuck"></strong><span></span></div>
+      <div class="discovery-art" aria-hidden="true">
+        <svg viewBox="0 0 300 196">
+          <circle cx="150" cy="104" r="88" fill="var(--rarity)" stroke="var(--paper)" stroke-width="6"/>
+          <circle cx="150" cy="104" r="76" stroke="#fff" stroke-dasharray="4 8" stroke-linecap="round" stroke-width="3" fill="none"/>
+          <g class="discovery-stars" stroke="#203753" stroke-width="2.6" stroke-linejoin="round" fill="#ffce53">
+            <path d="M56 65q3 19 18 21-15 2-18 21-3-19-18-21 15-2 18-21Zm177-40q2 15 14 17-12 2-14 17-2-15-14-17 12-2 14-17Z"/>
+            <path d="M254 94q3 23 22 26-19 3-22 26-3-23-22-26 19-3 22-26Z"/>
+            <path d="m85 19 3 8 9 2-7 6 1 9-7-5-8 3 3-8-5-7 8 1Z" fill="#fffefa"/>
+            <path d="m42 129-19 6m25 6-10 12m210-75 22-7m-12-11 5-9" stroke="#fffefa" stroke-width="5" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <img alt="" draggable="false" />
+      </div>
+      <div class="discovery-caption">
+        <strong data-i18n="newDuck"></strong>
+        <span class="discovery-name"></span>
+        <span class="rarity-label"></span>
+      </div>
     </div>
     <dialog id="album" aria-labelledby="albumTitle">
       <div class="book">
@@ -387,7 +403,7 @@
             </div>
             <div class="specimen-info">
               <h3 id="albumName"></h3>
-              <strong id="albumRarity"></strong>
+              <strong id="albumRarity" class="rarity-label"></strong>
               <p id="albumNote"></p>
             </div>
           </div>
