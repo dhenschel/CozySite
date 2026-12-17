@@ -74,6 +74,7 @@ const root = document.documentElement;
 const duckRain = document.getElementById("duckRain");
 const duckBatch = document.getElementById("duckBatch");
 const cloudField = createCloudField();
+const cirrusField = createCirrusField(document.querySelector(".cirrus"));
 const windField = createWindField(document.querySelector(".wind"));
 let drawStars;
 let visibleClouds = [];
@@ -1155,7 +1156,13 @@ function updateSkyValue(range) {
   if (range.id === "skyGradient") {
     root.style.setProperty("--gradient-strength", value + "%");
     root.classList.toggle("flat-sky", value === 0);
+  } else if (range.id === "cloudSpeed" || range.id === "cirrusStrength") {
+    syncCirrus();
   }
+}
+
+function syncCirrus(paused = isRainPaused()) {
+  cirrusField(cloudToggle.checked ? skySettings.cirrusStrength : 0, skySettings.cloudSpeed, paused);
 }
 
 function syncWind() {
@@ -1830,6 +1837,7 @@ function renderDucks(reset = false) {
 }
 
 function pauseDuckAnimationClocks() {
+  syncCirrus(true);
   sampleStart = 0;
   const pausedAt = performance.now();
   for (const duck of duckPool) {
@@ -1845,6 +1853,7 @@ function resumeDuckAnimationClocks() {
     return;
   }
 
+  syncCirrus(false);
   const now = performance.now();
   for (const duck of duckPool) {
     if (duck.animationPausedAt) {
@@ -2372,7 +2381,7 @@ for (const button of skySections) {
       heading.setAttribute("aria-expanded", String(expanded));
       document.getElementById(heading.getAttribute("aria-controls")).hidden = !expanded;
     }
-    button.closest(".sky-group").scrollIntoView({ block: "nearest" });
+    button.closest(".sky-group").scrollIntoView({ block: opening ? "start" : "nearest" });
   });
 }
 for (const range of skyRanges) {
@@ -2384,6 +2393,7 @@ for (const range of skyRanges) {
   });
 }
 cloudToggle.addEventListener("change", () => {
+  syncCirrus();
   if (!cloudToggle.checked) restoreSkyQuality();
   requestDuckFrame();
 });

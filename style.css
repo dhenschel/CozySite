@@ -122,9 +122,11 @@ button:disabled { opacity: .6; cursor: default; }
 /* Sky and playing field share their day and night palettes. */
 :root {
   --gradient-strength: 65%;
-  --day-sky: linear-gradient(#85d2ff,
-    color-mix(in srgb, #aae4ff var(--gradient-strength), #85d2ff) 52%,
-    color-mix(in srgb, #e4f8ff var(--gradient-strength), #85d2ff));
+  --day-sky: linear-gradient(
+    color-mix(in srgb, #4db4e0 var(--gradient-strength), #85d2ff),
+    color-mix(in srgb, #6bc3e7 var(--gradient-strength), #85d2ff) 25%,
+    color-mix(in srgb, #bce6f4 var(--gradient-strength), #85d2ff) 57%,
+    color-mix(in srgb, #fff var(--gradient-strength), #85d2ff) 97%);
   --night-sky: linear-gradient(#101d49,
     color-mix(in srgb, #243e78 var(--gradient-strength), #101d49) 60%,
     color-mix(in srgb, #758abd var(--gradient-strength), #101d49));
@@ -147,6 +149,19 @@ button:disabled { opacity: .6; cursor: default; }
   transition: opacity .55s;
 }
 .night-mode .sky::before { opacity: 1; }
+
+.cirrus { --light: 1; }
+.night-mode .cirrus { --light: .29; }
+.cirrus i {
+  position: absolute;
+  left: 0;
+  aspect-ratio: 4;
+  background: url("images/cirrus.webp") center top / 100% 200% no-repeat;
+  opacity: calc(var(--light) * var(--density) * var(--strength));
+  transition: opacity .55s;
+}
+.cirrus i:nth-child(even) { background-position: center bottom; }
+.playing .cirrus { visibility: hidden; }
 
 .wind { position: absolute; inset: 0; }
 .playing .wind { display: none; }

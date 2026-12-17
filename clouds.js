@@ -154,6 +154,48 @@ function orderClouds(clouds, count) {
   });
 }
 
+// A single feathered texture drifts behind the canvas. Let the browser
+// composite it separately so it doesn't consume a rain texture or draw call.
+function createCirrusField(layer) {
+  // Height (%), width (vw), angle, mirror, density, phase, seconds per pass.
+  const tracks = [
+    [ 6, 73, -4,  1, .81, .46, 210],
+    [14, 58,  3, -1, .76, .71, 210],
+    [23, 64, -2, -1, .87, .33, 245],
+    [31, 69, -5,  1, .78, .96, 210],
+    [36, 44,  2,  1, .69, .58, 245],
+    [45, 70,  2, -1, .72, .21, 210],
+    [58, 49, -4,  1, .51, .08, 245],
+    [67, 69, -2,  1, .64, .83, 245],
+  ].map(([level, width, angle, mirror, density, phase, seconds]) => {
+    const wisp = document.createElement("i");
+    wisp.style.top = level + "%";
+    wisp.style.width = `max(${width}vw, ${width * 7}px)`;
+    wisp.style.setProperty("--density", density);
+    layer.append(wisp);
+    const pose = ` translateY(-50%) rotate(${angle}deg) scaleX(${mirror})`;
+    const motion = wisp.animate([
+      { transform: "translateX(-110%)" + pose },
+      { transform: "translateX(calc(100vw + 10%))" + pose },
+    ], { duration: seconds * 1000, iterations: Infinity });
+    motion.pause();
+    motion.currentTime = phase * seconds * 1000;
+    return motion;
+  });
+
+  return (strength, speed, paused) => {
+    layer.hidden = !strength;
+    layer.style.setProperty("--strength", (strength || 0) / 100);
+    for (const motion of tracks) {
+      if (paused || !strength || !speed) motion.pause();
+      else {
+        motion.updatePlaybackRate(speed / 100);
+        motion.play();
+      }
+    }
+  };
+}
+
 function createCloudField() {
   let sprites, palette;
   const cottonAtlas = new Image();

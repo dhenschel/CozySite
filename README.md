@@ -20,7 +20,8 @@ WebP-Konvertierung aus den unveränderten PNGs siehe [Konvertierungsskript](tool
 Die Tag- und Nachtansichten für **Watte** sind in `images/clouds.webp`
 enthalten. Sie werden beim Start gemeinsam geladen. Um sie nach Änderungen am
 Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
-`node tools/render-clouds.cjs` ausführen.
+`node tools/render-clouds.cjs` ausführen. Die Textur der Wolkenschleier
+entsteht mit `node tools/render-cirrus.cjs`.
 Bei Änderungen an den Webdateien die Versionsangaben in den HTML-Dateien
 und bei geänderten Bildern auch die App-Version anpassen.
 
@@ -41,7 +42,8 @@ und bei geänderten Bildern auch die App-Version anpassen.
   holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
-  65 % ist die Voreinstellung, 100 % ergibt den ursprünglichen Verlauf.
+  65 % ist die Voreinstellung. Bei 100 % geht das kräftigere Blau des
+  Tageshimmels zum unteren Rand hin in Weiß über.
   Der Wert gilt für Tag, Nacht und das Suchspiel.
 - Im Grafikmenü öffnet ein Klick auf **Wolken**, **Windspuren** oder
   **Sterne bei Nacht** die jeweiligen Regler. Der Schalter rechts blendet
@@ -59,6 +61,10 @@ und bei geänderten Bildern auch die App-Version anpassen.
   der Wert, desto stärker unterscheiden sich die zwölf Grundformen.
   Während die Wolken ziehen, wachsen einzelne Teile langsam und andere
   werden kleiner. Das Wolkentempo steuert auch diesen Formwandel.
+- **Wolkenschleier** regelt die Stärke der feinen, hoch liegenden
+  Federwolken zwischen 0 und 100 %. Sie starten bei 55 %, ziehen langsamer
+  als die großen Wolken und werden bei Nacht schwächer. Bei 0 % bleiben
+  nur die großen Wolken. Der Wolkenschalter und das Tempo gelten für beide.
 - **Watte** kombiniert unregelmäßige, dichte Kerne mit durchscheinenden Rändern.
   Die einzelnen Teile behalten beim Skalieren ihre Proportionen. **Pur**
   trennt die Ebenen mit abgestuften Blautönen, **Comic** hat runde Bögen
