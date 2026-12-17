@@ -874,7 +874,7 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
 .page-links .icon { width: 15px; height: 15px; }
 .ui-hidden .page-links, .playing .page-links { opacity: 0; visibility: hidden; }
 
-@media (max-width: 1160px) {
+@media (max-width: 1230px) {
   :root { --dock-bottom: calc(var(--safe-bottom) + 55px); }
   .page-links {
     bottom: calc(var(--safe-bottom) + 4px);

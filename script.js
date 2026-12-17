@@ -109,6 +109,7 @@ const skySettings = {};
 const pauseToggle = document.getElementById("pauseToggle");
 const languagePicker = document.getElementById("languagePicker");
 const game = document.getElementById("game");
+const album = document.getElementById("album");
 const gameToggle = document.getElementById("gameToggle");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const glowLevelInput = document.getElementById("glowLevel");
@@ -1125,7 +1126,7 @@ function setNightMode(isEnabled) {
 }
 
 function isRainPaused() {
-  return document.hidden || game.open || root.classList.contains("paused") ||
+  return document.hidden || game.open || album.open || root.classList.contains("paused") ||
     root.classList.contains("super-event-active");
 }
 
@@ -1860,10 +1861,23 @@ function isDuckPointHit(duck, x, y, now = performance.now()) {
   const rotatedY = localX * sin + localY * cos;
   const scale = getDuckScale(duck, now);
 
-  return (
-    Math.abs(rotatedX) <= visual.size * scale / 2 &&
-    Math.abs(rotatedY) <= visual.displayHeight * scale / 2
-  );
+  const u = rotatedX / (visual.size * scale) + .5;
+  const v = rotatedY / (visual.displayHeight * scale) + .5;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+  // Don't collect a transparent corner or a halo over a different duck.
+  const asset = duck.asset;
+  if (asset.hitMask === undefined) {
+    const sprite = getDuckSprite(asset, 64);
+    try {
+      asset.hitMask = sprite.getContext("2d").getImageData(0, 0, sprite.width, sprite.height);
+    } catch {
+      asset.hitMask = null;
+    }
+  }
+  const mask = asset.hitMask;
+  if (!mask) return true;
+  const pixel = Math.floor(v * mask.height) * mask.width + Math.floor(u * mask.width);
+  return mask.data[pixel * 4 + 3] >= 128;
 }
 
 function findDuckAtPoint(x, y, now = performance.now()) {
@@ -1941,6 +1955,9 @@ function handleDuckCanvasPointerDown(event) {
   activeDuckDrag = {
     duck: targetDuck,
     pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
     offsetX: pointer.x - visual.left,
     offsetY: pointer.y - visual.top,
     lastX: visual.left,
@@ -1949,7 +1966,6 @@ function handleDuckCanvasPointerDown(event) {
   };
 
   setDuckDragState(targetDuck, true, now);
-  moveDuckToFront(targetDuck);
   targetDuck.dragLeft = visual.left;
   targetDuck.dragTop = visual.top;
   targetDuck.currentRotation = visual.rotation;
@@ -1961,11 +1977,21 @@ function handleDuckCanvasPointerDown(event) {
   requestDuckFrame();
 }
 
+function isTapDistance(drag, event) {
+  const threshold = event.pointerType === "touch" ? 12 : 6;
+  return Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= threshold;
+}
+
 function handleDuckCanvasPointerMove(event) {
   if (!activeDuckDrag || activeDuckDrag.pointerId !== event.pointerId) {
     return;
   }
 
+  if (!activeDuckDrag.moved) {
+    if (isTapDistance(activeDuckDrag, event)) return;
+    activeDuckDrag.moved = true;
+    moveDuckToFront(activeDuckDrag.duck);
+  }
   const pointer = getCanvasPointerPosition(event);
   const nextLeft = pointer.x - activeDuckDrag.offsetX;
   const nextTop = pointer.y - activeDuckDrag.offsetY;
@@ -1979,6 +2005,11 @@ function handleDuckCanvasPointerMove(event) {
 }
 
 function handleDuckCanvasPointerUp(event) {
+  const drag = activeDuckDrag;
+  if (event.type === "pointerup" && drag?.pointerId === event.pointerId &&
+      !drag.moved && isTapDistance(drag, event)) {
+    duckAlbum.collect(drag.duck.familyKey, event.clientX, event.clientY);
+  }
   releaseDuck(event.pointerId);
 
   if (
@@ -2328,7 +2359,7 @@ document.getElementById("closePanel").addEventListener("click", () => {
   panelToggle.focus();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || game.open || attentionPopup.open || guardianEventActive || visionEventActive) return;
+  if (event.key !== "Escape" || game.open || album.open || attentionPopup.open || guardianEventActive || visionEventActive) return;
   if (root.classList.contains("ui-hidden")) {
     setUiHidden(false);
   } else if (!glassCard.inert) {

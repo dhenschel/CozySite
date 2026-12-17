@@ -1,6 +1,6 @@
 # CozySite
 
-Eine statische Spielwiese mit Entenregen und einem Suchspiel gegen die Zeit.
+Eine statische Spielwiese mit Entenregen, Sammelbuch und einem Suchspiel gegen die Zeit.
 Die Oberfläche unterstützt Deutsch, Englisch, Französisch und Spanisch.
 Die Sprache folgt beim Laden der Browsereinstellung. Die manuelle Sprachwahl
 und der Rekord gelten bis zum Neuladen. Impressum und Datenschutz sind
@@ -79,6 +79,46 @@ und bei geänderten Bildern auch die App-Version anpassen.
   oder kühlem Schimmer und einer Grundgröße von 2 bis 18 Pixeln einstellen.
   Bei 0 % Größenvariation funkeln alle in gleicher Größe.
   Voreingestellt sind 60 Sterne, bis 600 Pixel Bildschirmbreite sind es 27.
+
+## Sammelbuch
+
+Eine fallende Ente kurz antippen oder anklicken. Beim ersten Fund wird die
+Silhouette im Buch farbig, jeder weitere Treffer erhöht den Zähler. Ziehen
+und Runden im Suchspiel zählen nicht. Über das Buchsymbol in der unteren
+Leiste lassen sich die Motive ansehen. Die Pfeiltasten wechseln die Seite,
+Escape schließt das Buch. Währenddessen pausiert der Regen.
+
+Die drei Leuchtstufen teilen sich einen Eintrag. Das große Schild zählt zur
+Schildente. Die drei Zahlenenten erscheinen im Brillen-Event. Der Browser
+speichert pro entdecktem Motiv den Zähler unter `cozysite.ducks.<id>` im
+`localStorage` dieser Website. Einstellungen zurücksetzen lässt die Funde
+unberührt. Andere Browser, Geräte und Domains haben eigene Sammlungen.
+Wer die Website-Daten löscht, löscht auch den Sammelstand. Bei blockiertem
+Speicher bleiben neue Funde bis zum Neuladen erhalten.
+
+### Weitere Motive hinzufügen
+
+1. In [catalog.js](catalog.js) einen ähnlichen Eintrag in `DUCK_CATALOG`
+   kopieren. Eine neue, eindeutige `id` vergeben und die vier Namen anpassen.
+   **Veröffentlichte IDs nie ändern oder für ein anderes Motiv wiederverwenden.**
+   Anzeigenummern folgen der Reihenfolge im Buch. Die Speicherung nutzt nur
+   die ID. Auch vorübergehend entfernte Einträge behalten so ihren Zähler.
+2. Unter `family` den Bildnamen ohne Endung eintragen. Zu `example_duck`
+   gehören unter `images/ducks/` die Dateien
+   `non_glowing_version/example_duck.png`,
+   `halfglowing_version/example_duck_halfglow.png` und
+   `glowing_vesion/example_duck_glow.png`. Für vorhandene Motive mit
+   Verweisen aus Spiel oder Events den Familiennamen beibehalten.
+   Bei neuen Bildern die WebP-Versionen wie oben beschrieben erzeugen.
+3. Für eine Sonderente `rarity` auf `uncommon`, `rare` oder `epic` setzen.
+   Die Gewichte in `RARITY_WEIGHTS` sind 4, 2 und 1. Bei aktivierten
+   Sonderenten beträgt ihre gemeinsame Chance im normalen Regen 1 zu 100.
+   Innerhalb dieser Gruppe bestimmt das Gewicht eines Motivs geteilt durch
+   die Summe aller Gewichte seine Chance. `common` ist für die normale Ente
+   und `event` für die Zahlenenten reserviert.
+4. `node tools/check-catalog.cjs` prüft IDs, Familien, Namen, Gewichte,
+   Auswahl und Bilder. Bei Veröffentlichung die Version in `index.html`
+   aktualisieren. Die Sammlung ist von der App-Version unabhängig.
 
 ## Suchspiel
 
