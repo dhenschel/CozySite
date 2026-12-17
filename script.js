@@ -1808,6 +1808,12 @@ function isDuckPointHit(duck, x, y, now = performance.now()) {
 }
 
 function findDuckAtPoint(x, y, now = performance.now()) {
+  // The full-screen sign is drawn above the rain, regardless of which
+  // duck in the pool was chosen for the event.
+  if (superSignDuckActive) {
+    const sign = duckPool.find(duck => duck.spawnMode === "super-sign");
+    if (sign?.asset.image && isDuckPointHit(sign, x, y, now)) return sign;
+  }
   // Combine the opacity of all wisps in front of the current duck.
   let transmission = 1;
   let cloudIndex = visibleClouds.length - 1;
@@ -1960,7 +1966,7 @@ function markHiddenDucks(now) {
   else covered.fill(0, 0, cols * rows);
   for (let i = duckPool.length - 1; i >= 0; i--) {
     const duck = duckPool[i];
-    if (duck.isDragged || !duck.asset.image) continue;
+    if (duck.isDragged || duck.spawnMode === "super-sign" || !duck.asset.image) continue;
     const pose = duck.visual;
     const x = (pose.left + pose.size / 2) / tile;
     const y = (pose.top + pose.displayHeight / 2) / tile;
@@ -2081,17 +2087,24 @@ function drawDuckRainFrame(now = performance.now()) {
   visibleClouds = cloudToggle.checked
     ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings)
     : [];
+  let sign = null;
   let cloudIndex = 0;
   for (let index = 0; index < duckPool.length; index++) {
     while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before === index) {
       drawCloud(visibleClouds[cloudIndex++]);
     }
     const duck = duckPool[index];
-    if (duck.isDragged || (checkCoverage && duck.occluded)) continue;
+    if (duck.isDragged) continue;
+    if (duck.spawnMode === "super-sign") {
+      sign = duck;
+      continue;
+    }
+    if (checkCoverage && duck.occluded) continue;
     drawDuckToCanvas(duck, now);
   }
 
   while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
+  if (sign) drawDuckToCanvas(sign, now);
   if (activeDuckDrag) {
     getDuckVisualState(activeDuckDrag.duck, now, 0);
     drawDuckToCanvas(activeDuckDrag.duck, now);
