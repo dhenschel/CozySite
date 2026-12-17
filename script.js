@@ -1602,7 +1602,7 @@ function refreshDuckAssetVariant(duck, assetSet = getActiveDuckAssetSet()) {
 
 function continueDuckMotion(duck, left, top, rotation, now) {
   const remaining = Math.max(40, duckCanvasHeight + duckClearance(duck) - top);
-  const duration = Math.max(0.6, duck.duration * remaining / duck.fallDistance);
+  const duration = duck.duration * remaining / duck.fallDistance;
 
   if (duck.spawnMode !== "super-sign") {
     setDuckRotation(duck, createRotationProfileFromAngle(rotation, duck.rotationDirection));
@@ -1628,8 +1628,8 @@ function refreshDuckSpeed(duck, now) {
   }
 
   const progress = getDuckAnimationProgress(duck, now);
-  const fullDistance = duckCanvasHeight + Math.max(duck.size, duck.displayHeight) * 1.5;
-  duck.duration = Math.max(0.6, createDurationProfile() * duck.fallDistance / fullDistance);
+  const fullDistance = duckCanvasHeight + duck.size + 2 * duckClearance(duck);
+  duck.duration = createDurationProfile() * duck.fallDistance / fullDistance;
   duck.delay = -progress * duck.duration;
   restartDuckAnimation(duck, now);
 }
@@ -1660,8 +1660,8 @@ function refreshExistingDucks(updateType) {
   requestDuckFrame();
 }
 
-function pickDuckEntry(duck, occupied) {
-  // Choose the least crowded of several random starts, clear of the toolbars.
+function pickDuckEntry(duck, occupied, phaseY) {
+  // Spread the starts horizontally, keeping the flight phases independent of x.
   // Limit this to small flocks so setting the count to 1000 stays cheap.
   const marginX = Math.min(duckCanvasWidth * 0.3, duck.size / 2 + 12);
   const marginY = Math.min(duckCanvasHeight * 0.35, duck.displayHeight / 2 + 12);
@@ -1672,7 +1672,7 @@ function pickDuckEntry(duck, occupied) {
     const x = randomBetween(marginX, duckCanvasWidth - marginX);
     const nearHeader = x < 220 || x > duckCanvasWidth - 300;
     const nearFooter = Math.abs(x - duckCanvasWidth / 2) < 280;
-    const y = randomBetween(
+    const y = phaseY ?? randomBetween(
       nearHeader ? toolbarMargin : marginY,
       duckCanvasHeight - (nearFooter ? toolbarMargin : marginY)
     );
@@ -1690,7 +1690,7 @@ function pickDuckEntry(duck, occupied) {
   return best;
 }
 
-function configureFreshDuckSpawn(duck, occupied = null) {
+function configureFreshDuckSpawn(duck, occupied = null, phase = 0) {
   duck.scaleTransition = null;
   duck.sizeOffset = randomBetween(-1, 1);
   const logicalSize = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
@@ -1704,15 +1704,16 @@ function configureFreshDuckSpawn(duck, occupied = null) {
   let progress = 0;
 
   if (profile.mode !== "super-sign") {
+    progress = phase;
     if (occupied && occupied.length < 48) {
-      const entry = pickDuckEntry(duck, occupied);
+      const y = startTop + duck.displayHeight / 2 + phase * fallDistance;
+      const entry = pickDuckEntry(duck, occupied, duckPool.length < 5 ? null : y);
       progress = (entry.y - duck.displayHeight / 2 - startTop) / fallDistance;
       startLeft = entry.x - size / 2 - getDuckDrift(duck, progress);
     } else {
       const minLeft = -size * 0.35 - Math.min(duck.driftStart, duck.driftMid, duck.driftEnd);
       const maxLeft = duckCanvasWidth - size * 0.65 - Math.max(duck.driftStart, duck.driftMid, duck.driftEnd);
       startLeft = randomBetween(minLeft, maxLeft);
-      progress = occupied ? Math.random() : 0;
     }
   }
 
@@ -1765,10 +1766,14 @@ function renderDucks(reset = false) {
   syncDuckDepth();
   const now = performance.now();
   const occupied = [];
+  // A golden-ratio step keeps even a partial flock spread over the entire
+  // cycle, including ducks just outside the viewport. Never group by depth.
+  const phaseOrigin = randomBetween(.3, .7);
   for (let i = 0; i < count; i++) {
     const duck = duckPool[i];
     if (reset || !duck.asset) {
-      configureFreshDuckSpawn(duck, occupied);
+      const phase = (phaseOrigin + i * .61803398875 + randomBetween(-.2, .2) / count) % 1;
+      configureFreshDuckSpawn(duck, occupied, phase);
       restartDuckAnimation(duck, now);
     } else if (!duck.isDragged && duck.spawnMode !== "super-sign") {
       // Keep each duck's random size offset and its position while sliding.
@@ -2108,11 +2113,15 @@ function drawDuckRainFrame(now = performance.now()) {
     if (duck.isDragged) continue;
     let progress = getDuckAnimationProgress(duck, now);
     const top = duck.startTop + duck.fallDistance * progress;
-    if (top > duckCanvasHeight + duckClearance(duck) && !duck.animationPausedAt) {
+    const overshoot = top - duckCanvasHeight - duckClearance(duck);
+    if (overshoot > 0 && !duck.animationPausedAt) {
+      // Start at the actual crossing time. Rounding every crossing to the
+      // next frame gradually synchronizes the flock, especially on slow GPUs.
+      const elapsed = overshoot / duck.fallDistance * duck.duration;
       releaseSuperEventLockForDuck(duck);
       configureFreshDuckSpawn(duck);
-      restartDuckAnimation(duck, now);
-      progress = 0;
+      restartDuckAnimation(duck, now - (elapsed % duck.duration) * 1000);
+      progress = getDuckAnimationProgress(duck, now);
     }
 
     getDuckVisualState(duck, now, progress);
