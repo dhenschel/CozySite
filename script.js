@@ -242,6 +242,10 @@ function getManualCountMax() {
   return isDesktopLayout() ? DESKTOP_MANUAL_COUNT_MAX : MOBILE_MANUAL_COUNT_MAX;
 }
 
+function defaultCloudCount() {
+  return isDesktopLayout() ? cloudCount.defaultValue : "8";
+}
+
 function syncResponsiveControlLimits() {
   const countNumberInput = controls.count?.number;
   const nextManualCountMax = getManualCountMax();
@@ -661,10 +665,9 @@ function syncAllControls() {
 }
 
 function handleViewportResize() {
-  const wasNarrow = viewportWidth < 640;
   viewportWidth = window.innerWidth;
-  if (!customCloudCount && wasNarrow !== (viewportWidth < 640)) {
-    cloudCount.value = viewportWidth < 640 ? "8" : cloudCount.defaultValue;
+  if (!customCloudCount && cloudCount.value !== defaultCloudCount()) {
+    cloudCount.value = defaultCloudCount();
     updateSkyValue(cloudCount);
   }
   resizeDuckCanvas();
@@ -1380,7 +1383,9 @@ function requestDuckFrame() {
 
 function getDuckSprite(asset, size) {
   const pixels = size * duckDevicePixelRatio;
-  const width = pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512;
+  // Small, distant ducks lose their outlines if a rotating draw samples
+  // only a few pixels of a much larger sprite.
+  const width = pixels <= 32 ? 32 : pixels <= 64 ? 64 : pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512;
   if (pixels > width || asset.sourceWidth <= width) return asset.image;
 
   asset.thumbnails ??= {};
@@ -1867,7 +1872,7 @@ function isDuckPointHit(duck, x, y, now = performance.now()) {
   // Don't collect a transparent corner or a halo over a different duck.
   const asset = duck.asset;
   if (asset.hitMask === undefined) {
-    const sprite = getDuckSprite(asset, 64);
+    const sprite = getDuckSprite(asset, 128 / duckDevicePixelRatio);
     try {
       asset.hitMask = sprite.getContext("2d").getImageData(0, 0, sprite.width, sprite.height);
     } catch {
@@ -2285,7 +2290,7 @@ function resetToDefaults() {
   customCloudCount = false;
   for (const range of skyRanges) {
     range.value = range.id === "starCount" && viewportWidth <= 600 ? "27" : range.defaultValue;
-    if (range === cloudCount && viewportWidth < 640) range.value = "8";
+    if (range === cloudCount) range.value = defaultCloudCount();
     updateSkyValue(range);
   }
   form.elements.cloudStyle.value = "cotton";

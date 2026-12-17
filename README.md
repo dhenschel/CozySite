@@ -51,7 +51,7 @@ und bei geänderten Bildern auch die App-Version anpassen.
   von 0 bis 300 % einstellen. Der Wind startet bei 100 %, die Wolken bei 20 %.
   Bei 0 % bleibt der jeweilige Effekt an Ort und Stelle sichtbar.
 - Die Seite startet mit 16 **Wolken** im Stil **Watte** bei 300 % Größe,
-  85 % Größenvariation und 100 % Formvariation. Unter 640 Pixeln Breite
+  85 % Größenvariation und 100 % Formvariation. Unter 921 Pixeln Breite
   sind es acht größere Wolken. Eine manuell gewählte Anzahl bleibt beim
   Drehen des Geräts erhalten. Einstellbar sind 1 bis 20
   Wolken, Größen von 40 bis 400 % und eine Größenvariation bis 95 %. Bei 0 %

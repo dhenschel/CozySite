@@ -207,7 +207,7 @@ function createCloudField() {
       sprites = createCloudSprites(night, settings.cloudStyle, cottonAtlas);
       palette = key;
     }
-    const mobile = width < 640;
+    const mobile = width < DESKTOP_LAYOUT_BREAKPOINT;
     const unit = (mobile ? Math.min(width * .36, height * .30) : Math.min(width * .155, height * .27))
       * settings.cloudSize / 100;
     const sizeVariation = settings.cloudSizeVariance / 100 * (mobile ? .65 : 1);
