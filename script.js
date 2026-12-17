@@ -49,7 +49,6 @@ const MODE_DEFAULT_GLOW_LEVELS = {
   day: 0,
   night: 2,
 };
-const SPECIAL_DUCK_CHANCE = 1 / 100;
 const MOTION_UPDATE_KEYS = new Set([
   "speed",
   "speedVariance",
@@ -58,14 +57,15 @@ const MOTION_UPDATE_KEYS = new Set([
   "drift",
   "driftVariance",
 ]);
-const SPECIAL_DUCKS = ["bread_duck", "glasses_duck", "real_duck", "shaker_duck", "sign_duck", "spezi_duck"];
 const GLOWING_ASSET_SET = createDuckAssetSet("glowing_vesion", "_glow");
 const HALF_GLOWING_ASSET_SET = createDuckAssetSet("halfglowing_version", "_halfglow");
 const NON_GLOWING_ASSET_SET = createDuckAssetSet("non_glowing_version");
-const VISION_EVENT_NUMBER_DUCK_VARIANTS = ["30_duck", "50_duck", "80_duck"].map((key) => ({
-  key,
-  asset: createDuckAsset("non_glowing_version/" + key),
-}));
+const VISION_EVENT_NUMBER_DUCK_VARIANTS = DUCK_CATALOG
+  .filter(entry => entry.rarity === "event")
+  .map(({ family }) => ({
+    familyKey: family,
+    asset: createDuckAsset("non_glowing_version/" + family),
+  }));
 const VISION_EVENT_BACK_ASSET = createDuckAsset("back_version/duck_back");
 const VISION_EVENT_SQUINT_ASSET = createDuckAsset("non_glowing_version/squint_duck");
 const VISION_EVENT_GLASSES_ASSET = NON_GLOWING_ASSET_SET.byKey.glasses_duck;
@@ -184,12 +184,11 @@ function createDuckAsset(path, dimension = 950) {
 function createDuckAssetSet(folder, suffix = "") {
   const assetFor = (key) => createDuckAsset(`${folder}/${key}${suffix}`, suffix ? 1229 : 950);
   const base = assetFor("duck");
-  const specials = SPECIAL_DUCKS.map((key) => ({ key, asset: assetFor(key) }));
+  const specials = SPECIAL_DUCKS.map(({ family }) => [family, assetFor(family)]);
   return {
     baseKey: "duck",
     base,
-    specials,
-    byKey: Object.fromEntries([["duck", base], ...specials.map(({ key, asset }) => [key, asset])]),
+    byKey: Object.fromEntries([["duck", base], ...specials]),
   };
 }
 
@@ -380,14 +379,10 @@ function pickDuckVariant(assetSet) {
     };
   }
 
-  const index = Math.floor(Math.random() * assetSet.specials.length);
-  const variant = assetSet.specials[index];
-
-  loadDuckAsset(variant.asset);
-  return {
-    familyKey: variant.key,
-    asset: variant.asset,
-  };
+  const familyKey = pickSpecialFamily();
+  const asset = assetSet.byKey[familyKey];
+  loadDuckAsset(asset);
+  return { familyKey, asset };
 }
 
 function getRenderedDuckSize(baseSize, asset, familyKey) {
@@ -412,7 +407,7 @@ function hasActiveSuperEvent() {
 }
 
 function isVisionNumberDuckFamilyKey(familyKey) {
-  return VISION_EVENT_NUMBER_DUCK_VARIANTS.some(({ key }) => key === familyKey);
+  return DUCK_BY_FAMILY.get(familyKey)?.rarity === "event";
 }
 
 function isAttentionPopupBlockingSuperEvents() {
@@ -538,7 +533,7 @@ function triggerForcedRandomSuperEvent() {
 
 function preloadActiveSpecialDuckAssets() {
   const activeAssetSet = getActiveDuckAssetSet();
-  const specialAssets = activeAssetSet.specials.map((entry) => entry.asset);
+  const specialAssets = SPECIAL_DUCKS.map(({ family }) => activeAssetSet.byKey[family]);
 
   if (!specialAssets.length) {
     return Promise.resolve();

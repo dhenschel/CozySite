@@ -20,6 +20,7 @@ const types = {
 const pages = new Set([
   "/index.html", "/impressum/index.html", "/datenschutz/index.html",
   "/script.js", "/clouds.js", "/rain-renderer.js", "/i18n.js", "/game.js", "/style.css", "/legal.css",
+  "/catalog.js", "/album.js", "/album.css",
   "/robots.txt", "/sitemap.xml", "/manifest.webmanifest",
 ]);
 const asset = /^\/(?:images|fonts)\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:png|webp|svg|woff2|txt)$/i;

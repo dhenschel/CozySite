@@ -54,7 +54,7 @@ const translations = {
     duckDepth: "Größe nach Tiefe (Test)",
     special: "Besondere Enten",
     events: "Super-Events",
-    odds: "6 besondere Enten (1 zu 100) und 3 seltene Ereignisse (1 zu 5000).",
+    odds: `${SPECIAL_DUCKS.length} besondere Enten (1 zu ${1 / SPECIAL_DUCK_CHANCE}) und 3 seltene Ereignisse (1 zu 5000).`,
     reset: "Zurücksetzen",
     hint: "Du kannst die Enten greifen und ziehen.",
     variation: "Die Variation bestimmt, wie stark einzelne Enten vom eingestellten Wert abweichen.",
@@ -77,14 +77,7 @@ const translations = {
     loadError: "Die Enten konnten nicht geladen werden.",
     paused: "Pausiert",
     miss: "−5 s",
-    duck: "Ente",
-    glasses_duck: "Ente mit Brille",
-    bread_duck: "Ente mit Brot",
     squint_duck: "Blinzelnde Ente",
-    shaker_duck: "Ente mit Shaker",
-    spezi_duck: "Ente mit Limo",
-    real_duck: "Entenlampe",
-    sign_duck: "Ente mit Schild",
   },
   en: {
     language: "Language",
@@ -141,7 +134,7 @@ const translations = {
     duckDepth: "Depth scaling (test)",
     special: "Special ducks",
     events: "Super events",
-    odds: "6 special ducks (1 in 100) and 3 rare events (1 in 5,000).",
+    odds: `${SPECIAL_DUCKS.length} special ducks (1 in ${1 / SPECIAL_DUCK_CHANCE}) and 3 rare events (1 in 5,000).`,
     reset: "Reset",
     hint: "You can grab and drag the ducks.",
     variation: "Variation sets how far each duck can stray from your chosen value.",
@@ -164,14 +157,7 @@ const translations = {
     loadError: "Couldn’t load the ducks.",
     paused: "Paused",
     miss: "−5 s",
-    duck: "Duck",
-    glasses_duck: "Duck with glasses",
-    bread_duck: "Duck with bread",
     squint_duck: "Squinting duck",
-    shaker_duck: "Duck with a shaker",
-    spezi_duck: "Duck with a soda",
-    real_duck: "Duck night light",
-    sign_duck: "Duck with a sign",
   },
   fr: {
     language: "Langue",
@@ -228,7 +214,7 @@ const translations = {
     duckDepth: "Taille en perspective (test)",
     special: "Canards spéciaux",
     events: "Super événements",
-    odds: "6 canards spéciaux (1 sur 100) et 3 événements rares (1 sur 5 000).",
+    odds: `${SPECIAL_DUCKS.length} canards spéciaux (1 sur ${1 / SPECIAL_DUCK_CHANCE}) et 3 événements rares (1 sur 5 000).`,
     reset: "Réinitialiser",
     hint: "Tu peux attraper les canards et les déplacer.",
     variation: "La variation règle l’écart possible entre chaque canard et la valeur choisie.",
@@ -251,14 +237,7 @@ const translations = {
     loadError: "Impossible de charger les canards.",
     paused: "En pause",
     miss: "−5 s",
-    duck: "Canard",
-    glasses_duck: "Canard à lunettes",
-    bread_duck: "Canard avec du pain",
     squint_duck: "Canard aux yeux plissés",
-    shaker_duck: "Canard avec un shaker",
-    spezi_duck: "Canard avec un soda",
-    real_duck: "Veilleuse canard",
-    sign_duck: "Canard avec une pancarte",
   },
   es: {
     language: "Idioma",
@@ -315,7 +294,7 @@ const translations = {
     duckDepth: "Perspectiva (prueba)",
     special: "Patos especiales",
     events: "Supereventos",
-    odds: "6 patos especiales (1 de cada 100) y 3 eventos raros (1 de cada 5000).",
+    odds: `${SPECIAL_DUCKS.length} patos especiales (1 de cada ${1 / SPECIAL_DUCK_CHANCE}) y 3 eventos raros (1 de cada 5000).`,
     reset: "Restablecer",
     hint: "Puedes agarrar los patos y arrastrarlos.",
     variation: "La variación indica cuánto puede desviarse cada pato del valor elegido.",
@@ -338,14 +317,7 @@ const translations = {
     loadError: "No se pudieron cargar los patos.",
     paused: "En pausa",
     miss: "−5 s",
-    duck: "Pato",
-    glasses_duck: "Pato con gafas",
-    bread_duck: "Pato con pan",
     squint_duck: "Pato con los ojos entrecerrados",
-    shaker_duck: "Pato con coctelera",
-    spezi_duck: "Pato con refresco",
-    real_duck: "Lámpara de pato",
-    sign_duck: "Pato con cartel",
   },
 };
 
@@ -361,7 +333,8 @@ function initialLanguage() {
 }
 
 function t(key) {
-  return Object.hasOwn(translations[language], key) ? translations[language][key] : key;
+  if (Object.hasOwn(translations[language], key)) return translations[language][key];
+  return DUCK_BY_FAMILY.get(key)?.names[language] ?? key;
 }
 
 function setLanguage(code) {
