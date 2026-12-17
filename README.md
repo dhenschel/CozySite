@@ -82,9 +82,12 @@ und bei geänderten Bildern auch die App-Version anpassen.
 
 ## Sammelbuch
 
-Eine fallende Ente kurz antippen oder anklicken. Beim ersten Fund wird die
-Silhouette im Buch farbig, jeder weitere Treffer erhöht den Zähler. Ziehen
-und Runden im Suchspiel zählen nicht. Über das Buchsymbol in der unteren
+Eine fallende Ente antippen, anklicken oder greifen und ziehen. Sie zählt
+beim Loslassen genau einmal pro Fall. Beim ersten Fund wird die Silhouette
+im Buch farbig. Weitere Enten mit demselben Motiv erhöhen dessen Zähler.
+Beim Anheben bleibt der übrige Schwarm auf seiner jeweiligen Tiefe. Nach
+dem Loslassen fällt die Ente in ihrer ursprünglichen Tiefe weiter.
+Das Suchspiel zählt separat. Über das Buchsymbol in der unteren
 Leiste lassen sich die Motive ansehen. Die Pfeiltasten wechseln die Seite,
 Escape schließt das Buch. Währenddessen pausiert der Regen.
 

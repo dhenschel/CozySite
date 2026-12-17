@@ -52,13 +52,12 @@ const duckAlbum = (() => {
       storageBlocked = true;
     }
 
-    // Only the first encounter gets a full announcement. Repeat taps leave
-    // a small, short-lived stamp at the pointer, without covering the dock.
+    // Both a tap and a drag count on release. Only a new motif gets a reveal.
     if (!reducedMotion.matches && !root.classList.contains("ui-hidden")) {
       const stamp = document.createElement("strong");
       stamp.className = "album-stamp";
       stamp.setAttribute("aria-hidden", "true");
-      stamp.textContent = count === 1 ? "★" : "+1";
+      stamp.textContent = "+1";
       stamp.style.left = x + "px";
       stamp.style.top = y + "px";
       document.body.append(stamp);

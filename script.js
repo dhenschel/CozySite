@@ -1434,6 +1434,7 @@ function createCanvasDuck() {
     animationStartedAt: 0,
     animationPausedAt: 0,
     isDragged: false,
+    collected: false,
     scaleTransition: null,
     sizeOffset: 0,
     depthScale: 1,
@@ -1488,6 +1489,8 @@ function applyDuckMotionProfile(duck, profile) {
   duck.normalFamilyKey = normalFamilyKey;
   duck.logicalSize = logicalSize;
   duck.spawnMode = mode;
+  // A pool slot can be reused for another fall of the very same motif.
+  duck.collected = false;
   duck.size = size;
   duck.displayHeight = displayHeight;
 
@@ -1915,18 +1918,6 @@ function findDuckAtPoint(x, y, now = performance.now()) {
   return null;
 }
 
-function moveDuckToFront(duck) {
-  const duckIndex = duckPool.indexOf(duck);
-
-  if (duckIndex === -1 || duckIndex === duckPool.length - 1) {
-    return;
-  }
-
-  duckPool.splice(duckIndex, 1);
-  duckPool.push(duck);
-  syncDuckDepth();
-}
-
 function getCanvasPointerPosition(event) {
   const rect = duckRain.getBoundingClientRect();
 
@@ -1948,7 +1939,7 @@ function handleDuckCanvasPointerDown(event) {
   const pointer = getCanvasPointerPosition(event);
   const targetDuck = findDuckAtPoint(pointer.x, pointer.y);
 
-  if (!targetDuck) {
+  if (!targetDuck || targetDuck.collected) {
     return;
   }
 
@@ -1960,9 +1951,6 @@ function handleDuckCanvasPointerDown(event) {
   activeDuckDrag = {
     duck: targetDuck,
     pointerId: event.pointerId,
-    startX: event.clientX,
-    startY: event.clientY,
-    moved: false,
     offsetX: pointer.x - visual.left,
     offsetY: pointer.y - visual.top,
     lastX: visual.left,
@@ -1982,21 +1970,11 @@ function handleDuckCanvasPointerDown(event) {
   requestDuckFrame();
 }
 
-function isTapDistance(drag, event) {
-  const threshold = event.pointerType === "touch" ? 12 : 6;
-  return Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= threshold;
-}
-
 function handleDuckCanvasPointerMove(event) {
   if (!activeDuckDrag || activeDuckDrag.pointerId !== event.pointerId) {
     return;
   }
 
-  if (!activeDuckDrag.moved) {
-    if (isTapDistance(activeDuckDrag, event)) return;
-    activeDuckDrag.moved = true;
-    moveDuckToFront(activeDuckDrag.duck);
-  }
   const pointer = getCanvasPointerPosition(event);
   const nextLeft = pointer.x - activeDuckDrag.offsetX;
   const nextTop = pointer.y - activeDuckDrag.offsetY;
@@ -2011,11 +1989,11 @@ function handleDuckCanvasPointerMove(event) {
 
 function handleDuckCanvasPointerUp(event) {
   const drag = activeDuckDrag;
-  if (event.type === "pointerup" && drag?.pointerId === event.pointerId &&
-      !drag.moved && isTapDistance(drag, event)) {
+  releaseDuck(event.pointerId);
+  if (event.type === "pointerup" && drag?.pointerId === event.pointerId) {
+    drag.duck.collected = true;
     duckAlbum.collect(drag.duck.familyKey, event.clientX, event.clientY);
   }
-  releaseDuck(event.pointerId);
 
   if (
     typeof duckRain.releasePointerCapture === "function" &&
@@ -2212,6 +2190,8 @@ function drawDuckRainFrame(now = performance.now()) {
 
   while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
   if (sign) drawDuckToCanvas(sign, now);
+  // Only the held duck is temporarily in front. Reordering the pool would
+  // change every intervening duck's scale, speed and cloud occlusion.
   if (activeDuckDrag) {
     getDuckVisualState(activeDuckDrag.duck, now, 0);
     drawDuckToCanvas(activeDuckDrag.duck, now);
