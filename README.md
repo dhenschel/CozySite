@@ -92,7 +92,9 @@ Eine fallende Ente antippen, anklicken oder greifen und ziehen. Sie zählt
 beim Loslassen genau einmal pro Fall. Beim ersten Fund wird die Silhouette
 im Buch farbig. Weitere Enten mit demselben Motiv erhöhen dessen Zähler.
 Nach dem Loslassen fällt die Ente vor den Wolken und dem übrigen Schwarm
-weiter. Sie lässt sich beliebig oft wieder greifen. Bei mehreren angehobenen
+weiter. Sie bleibt mindestens 1,75-mal so groß wie der eingestellte
+Größenwert, auch bei ausgeschalteter Perspektive oder einer einzelnen Ente.
+Sie lässt sich beliebig oft wieder greifen. Bei mehreren angehobenen
 Enten liegt die zuletzt losgelassene vorne. Alle anderen behalten ihre Größe
 und ihre Tiefe. Erst mit dem nächsten Fall gilt wieder die normale Tiefe.
 Im Suchspiel gibt es keine Sammelfunde. Über das Buchsymbol in der unteren

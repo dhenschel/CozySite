@@ -25,6 +25,7 @@ const DESKTOP_MANUAL_COUNT_MAX = 1000;
 const DESKTOP_LAYOUT_BREAKPOINT = 921;
 const MIN_SPEED = 1;
 const MAX_SPEED = 200;
+const FRONT_SCALE = 1.75;
 const DRAG_SCALE = 2;
 const SUPER_EVENT_CHANCE = 1 / 5000;
 const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign"];
@@ -1572,14 +1573,21 @@ function syncDuckDepth() {
   }
 }
 
+// After a lift, even the smallest size variation should reach the front.
+// Use logical size so the transparent margin of a glow never changes the zoom.
+function duckDisplayScale(duck) {
+  if (duck.spawnMode === "super-sign") return duck.isDragged ? DRAG_SCALE : 1;
+  if (!duck.isDragged && !foregroundDucks.has(duck)) return duck.depthScale;
+  const zoom = duck.isDragged ? DRAG_SCALE : FRONT_SCALE;
+  return zoom * Math.max(1, state.size / duck.logicalSize);
+}
+
 function duckClearance(duck) {
-  const zoom = duck.spawnMode === "super-sign" ? 1 : Math.max(1, duck.depthScale);
-  return duck.size * (.75 * zoom - .5);
+  return duck.size * (.75 * Math.max(1, duckDisplayScale(duck)) - .5);
 }
 
 function getDuckScale(duck, now) {
-  const normal = duck.spawnMode === "super-sign" ? 1 : duck.depthScale;
-  const target = duck.isDragged ? DRAG_SCALE : normal;
+  const target = duckDisplayScale(duck);
   const transition = duck.scaleTransition;
   if (!transition) {
     return target;
