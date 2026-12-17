@@ -109,6 +109,29 @@ haben, fließen pro Bild höchstens 50 ms in den Durchschnitt ein. Die
 Bedienelemente bleiben scharf. Weniger Enten oder eine kleinere Größe geben
 die Auflösung wieder frei.
 
+### Lokaler Vergleich der Wolken
+
+Chrome 159 unter Windows bei Tag, 1366 × 768 Pixel, Pixeldichte 1,
+reguläre Enten mit 82 Pixeln Grundgröße, ohne Zufallsereignisse. Für
+jede Kombination wurden nach 2,4 Sekunden Aufwärmzeit 2,7 Sekunden lang
+die Aufrufe von `requestAnimationFrame` gezählt. Beide Fassungen mit Wolken
+nutzen Watte, 16 Wolken, 300 % Größe, 85 % Größenvariation, 100 %
+Formvariation und 20 % Tempo.
+
+| Animationsaufrufe pro Sekunde | Enten | Ohne Wolken¹ | Vorher | Mit Tiefenverteilung und optimiertem Filter |
+| --- | ---: | ---: | ---: | ---: |
+| Mit Grafikbeschleunigung | 15 | 99,9 | 99,2 | 99,9 |
+| Mit Grafikbeschleunigung | 1.000 | 99,9 | 99,9 | 99,9 |
+| Ohne Grafikbeschleunigung | 15 | 60,0 | 19,4 | 59,3 |
+| Ohne Grafikbeschleunigung | 1.000 | 41,6 | 33,0 | 39,4 |
+
+¹ Ohne Wolken wurde hier der neuere Stand als Referenz verwendet.
+Die Verteilung der Wolkengrößen ändert auch die zu zeichnende Fläche.
+Im Softwaretest mit 15 Enten blieb die interne Auflösung bei voller
+Größe, mit 1.000 Enten sank sie auf die Hälfte je Achse. Die kurzen
+Einzelmessungen geben Anhaltspunkte für diesen Rechner. Sie messen
+keine tatsächlich am Bildschirm ausgegebenen Bilder.
+
 ### Lokale Messung mit 1.000 Enten vor dem Ausbau der Grafikoptionen
 
 Verglichen wurde die vorherige lokale Canvas-Version mit der Überarbeitung
