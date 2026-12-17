@@ -1,7 +1,7 @@
 // This context belongs exclusively to the rain layer. The 2D fallback has its own canvas.
 function createRainRenderer(canvas, onFailure) {
   // A full flock, including clouds and stars, fits into one draw call.
-  const capacity = 1280; // 1,000 ducks + 200 stars + 16 clouds of four parts
+  const capacity = 1280; // 1,000 ducks + 200 stars + 20 clouds of four parts
   const floatsPerSprite = 7;
   const instances = new Float32Array(capacity * floatsPerSprite);
   // 16 RGBA layers at 512², including mipmaps, take about 21.3 MiB.

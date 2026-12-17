@@ -40,10 +40,11 @@ und bei geänderten Bildern auch die App-Version anpassen.
   den Effekt aus und wieder ein. Die Einstellungen bleiben dabei erhalten.
   Pause hält alle Bewegungen an.
 - Unter **Wolken** und **Windspuren** lässt sich das **Tempo** jeweils
-  von 0 bis 300 % einstellen. 100 % ist die normale Geschwindigkeit.
+  von 0 bis 300 % einstellen. Der Wind startet bei 100 %, die Wolken bei 20 %.
   Bei 0 % bleibt der jeweilige Effekt an Ort und Stelle sichtbar.
-- Die Seite startet mit sieben **Wolken** im Stil **Watte** bei 180 % Größe.
-  Einstellbar sind 1 bis 16 Wolken und Größen von 40 bis 300 %. Bei 0 %
+- Die Seite startet mit 16 **Wolken** im Stil **Watte** bei 300 % Größe,
+  85 % Größenvariation und 100 % Formvariation. Einstellbar sind 1 bis 20
+  Wolken, Größen von 40 bis 400 % und eine Größenvariation bis 95 %. Bei 0 %
   Formvariation haben alle Wolken dieselbe feste Silhouette. Je höher
   der Wert, desto stärker unterscheiden sich die zwölf Grundformen.
   Während die Wolken ziehen, wachsen einzelne Teile langsam und andere
@@ -53,7 +54,11 @@ und bei geänderten Bildern auch die App-Version anpassen.
   trennt die Ebenen mit abgestuften Blautönen, **Comic** hat runde Bögen
   und warme Weißtöne ohne Kontur. Der Stil lässt sich auch in der Pause wechseln.
   Jede Wolke liegt als Ganzes vor oder hinter einer anderen. Enten können
-  zwischen den vier Teilen einer Wolke hindurchfallen.
+  zwischen den vier Teilen einer Wolke hindurchfallen. Die große „Du bist toll“-
+  Ente erscheint vor allen Wolken.
+- Nahe Wolken wirken größer. Die Größenvariation erlaubt es auch einer
+  fernen Wolke, größer als eine nahe zu sein. Von den 16 Wolken der
+  Startansicht ziehen zwei ganz vorn am oberen oder unteren Rand entlang.
 - Jede der 1 bis 8 **Windspuren** besteht aus feinen Schleiern, die sich
   mit unterschiedlichem Tempo durch eine Böe bewegen. Bei gleicher
   Tempoeinstellung ist kräftiger Wind schneller und breiter als sanfter Wind.
@@ -91,9 +96,12 @@ Grafikbeschleunigung und nach Verlust des WebGL-Kontexts übernimmt Canvas 2D.
 Es nutzt vorverkleinerte Bilder und überspringt bei hoher Dichte vollständig
 verdeckte Enten. Ihre Bewegung läuft weiter.
 
-Sterne, Wolkenteile und Enten nutzen dieselbe Zeichenfläche. Bei großen
-Schwärmen begrenzt die Seite deren interne Auflösung anhand der Bildfläche
-und der gemessenen Bildabstände. Damit einzelne Aussetzer weniger Gewicht
+Sterne, Wolkenteile und Enten nutzen dieselbe Zeichenfläche. Canvas 2D
+verwendet für die Wolken einen einfacheren Bildfilter. Bei anhaltend
+langsamen Bildern kann die interne Auflösung auch bei wenigen Enten mit
+eingeschalteten Wolken bis auf 0,75 Bildpunkte pro CSS-Pixel sinken.
+Für große Schwärme gilt zusätzlich eine flächenabhängige Grenze.
+Damit einzelne Aussetzer weniger Gewicht
 haben, fließen pro Bild höchstens 50 ms in den Durchschnitt ein. Die
 Bedienelemente bleiben scharf. Weniger Enten oder eine kleinere Größe geben
 die Auflösung wieder frei.

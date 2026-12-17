@@ -144,8 +144,9 @@ function layoutCloud(cloud, variation, cotton) {
 function orderClouds(clouds, count) {
   const ordered = clouds.slice(0, count).sort((a, b) => a.depth - b.depth);
   return ordered.flatMap((cloud, i) => {
-    const start = i === 0 ? 0 : (ordered[i - 1].depth + cloud.depth) / 2;
-    const end = i === count - 1 ? 1 : (cloud.depth + ordered[i + 1].depth) / 2;
+    // A single distant cloud should not span the entire flock.
+    const start = Math.max(cloud.depth - .12, i === 0 ? 0 : (ordered[i - 1].depth + cloud.depth) / 2);
+    const end = Math.min(cloud.depth + .12, i === count - 1 ? 1 : (cloud.depth + ordered[i + 1].depth) / 2);
     cloud.parts.forEach((part, j) => {
       part.depth = start + (end - start) * (j + .5) / cloud.parts.length;
     });
@@ -161,23 +162,29 @@ function createCloudField() {
   cottonAtlas.src = versionedUrl("images/clouds.webp");
   let cotton = false;
   const clouds = [
-    // Center in viewport coordinates, depth, profile, size offset
-    [.43, .15, .12, 1, -.41],
-    [.76, .42, .22, 2, -.57],
-    [.32, .70, .31, 5,  .55],
-    [.81, .19, .44, 3,  .12],
-    [.54, .52, .56, 7, -.09],
-    [.18, .31, .69, 6,  .68],
-    [.77, .72, .82, 4,  .87],
-    [.48, .82, .36, 8, -.81],
-    [.69, .26, .58, 9,  .26],
-    [.13, .57, .16, 10, -.62],
-    [.59, .35, .77, 11, -.28],
-    [.94, .53, .39, 6,  .39],
-    [.38, .43, .72, 4, -.49],
-    [.61, .65, .26, 3, -.75],
-    [.26, .18, .54, 7,  .09],
-    [.16, .79, .85, 1,  .41],
+    // Center in viewport coordinates, depth, profile, independent size offset.
+    // Front slots arrive sparsely as count grows and track the upper/lower
+    // margins. The middle of the screen belongs to distant clouds.
+    [.43, .14, .13, 1, -.28],
+    [.76, .42, .07, 2, -.41],
+    [.28, .69, .24, 5,  .55],
+    [.83, .20, .43, 3,  .12],
+    [.63, .49, .19, 7, -.21],
+    [.15, .31, .32, 6,  .42],
+    [.81, .87, .72, 4,  .08],
+    [.44, .85, .27, 8, -.51],
+    [.66, .24, .38, 9, -.06],
+    [.14, .55, .09, 10, -.62],
+    [.55, .35, .04, 5, -.28],
+    [.97, .55, .46, 6, -.18],
+    [.34, .42, .22, 4, -.52],
+    [.62, .65, .16, 3, -.15],
+    [.18, .80, .54, 7,  .09],
+    [.12, .09, .84, 1,  .27],
+    [.05, .69, .30, 0, -.18],
+    [.49, .24, .11, 6, -.47],
+    [.92, .36, .34, 8,  .19],
+    [.59, .90, .60, 3, -.22],
   ].map(([center, level, depth, profile, offset]) => ({
     center, level, depth, profile, offset, wave: Math.random() * Math.PI * 2,
     parts: Array.from({ length: 4 }, () => ({})),
@@ -209,14 +216,22 @@ function createCloudField() {
     const margin = count >= 3 ? 1 : 0;
     for (let i = 0; i < active; i++) {
       const cloud = clouds[i];
-      let span = unit * (1 + cloud.offset * settings.cloudSizeVariance / 100);
+      const projected = unit * (.66 + .63 * cloud.depth);
+      let span = projected * (1 + cloud.offset * settings.cloudSizeVariance / 100);
       cloud.center += dt * (1 + span / width) / (145 - cloud.depth * 92);
       if (dt && cloud.center * width > width + span * extent) {
         // Keep this depth slot on re-entry so other clouds and ducks
         // never jump across one another when an off-screen cloud wraps.
-        cloud.profile = Math.floor(Math.random() * cloudProfiles.length);
-        cloud.offset = randomBetween(-1, 1);
-        span = unit * (1 + cloud.offset * settings.cloudSizeVariance / 100);
+        if (cloud.depth >= .6) {
+          // Prefer low, wide shapes where a tall bank could hide the ducks.
+          const shapes = [1, 3, 5, 7, 8, 11];
+          cloud.profile = shapes[Math.floor(Math.random() * shapes.length)];
+          cloud.offset = randomBetween(-.7, .45);
+        } else {
+          cloud.profile = Math.floor(Math.random() * cloudProfiles.length);
+          cloud.offset = randomBetween(-1, 1);
+        }
+        span = projected * (1 + cloud.offset * settings.cloudSizeVariance / 100);
         cloud.center = -span * extent / width;
         cloud.variation = undefined;
       }

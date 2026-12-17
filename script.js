@@ -1136,6 +1136,9 @@ function setRainPaused(paused) {
 
 function updateSkyValue(range) {
   const value = range.valueAsNumber;
+  if ((range.id === "cloudCount" || range.id === "cloudSize") && value < skySettings[range.id]) {
+    restoreSkyQuality();
+  }
   skySettings[range.id] = value;
   const unit = range.dataset.sky;
   const output = range.parentElement.querySelector("output");
@@ -1266,15 +1269,23 @@ function selectRainRenderer() {
 // Quantize the budget so moving a slider doesn't resize the canvas every tick.
 function rainResolution(width, height) {
   const native = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3840 * 2160 / (width * height)));
-  if (duckPool.length < 150) return native;
+  if (duckPool.length < 150) return Math.min(native, qualityLimit);
   const meanSquare = state.size ** 2 + state.sizeVariance ** 2 / 3;
   const area = duckPool.length * meanSquare * (getGlowLevel() ? 1.67 : 1);
   const limit = Math.sqrt((rainRenderer ? 42000000 : 12000000) / area);
   return Math.min(native, qualityLimit, Math.max(0.625, Math.round(limit * 4) / 4));
 }
 
+function restoreSkyQuality() {
+  if (qualityLimit === 2) return;
+  qualityLimit = 2;
+  sampleStart = 0;
+  resizeDuckCanvas();
+}
+
 function measureRainCadence(now) {
-  if (duckPool.length < 150 || !sampleStart || resizeRainSurface || now - lastRainFrame > 1000) {
+  const smallFlock = duckPool.length < 150;
+  if ((smallFlock && !cloudToggle.checked) || !sampleStart || resizeRainSurface || now - lastRainFrame > 1000) {
     sampleStart = lastRainFrame = now;
     sampleDuration = 0;
     sampleFrames = 0;
@@ -1291,8 +1302,9 @@ function measureRainCadence(now) {
   sampleStart = now;
   // Only reduce resolution after a full slow second. Reset when the user
   // reduces the load. Physics, UI and pointer positions stay in CSS pixels.
-  if (average > 23 && duckDevicePixelRatio > 0.5) {
-    qualityLimit = Math.max(0.5, Math.floor(duckDevicePixelRatio * 3) / 4);
+  const floor = smallFlock ? .75 : .5;
+  if (average > 23 && duckDevicePixelRatio > floor) {
+    qualityLimit = Math.max(floor, Math.floor(duckDevicePixelRatio * 3) / 4);
     resizeDuckCanvas();
   }
 }
@@ -2043,7 +2055,14 @@ function drawSkySprite(asset, x, y, width, height, opacity = 1) {
 }
 
 function drawCloud({ asset, x, y, width, height }) {
+  if (x + width / 2 <= 0 || y + height / 2 <= 0 ||
+      x - width / 2 >= duckCanvasWidth || y - height / 2 >= duckCanvasHeight) return;
+  // The cloud textures already have cached size levels. Bilinear filtering
+  // avoids rebuilding expensive filters on the software canvas every frame.
+  const switchFilter = !rainRenderer && duckPool.length < 150;
+  if (switchFilter) duckContext.imageSmoothingQuality = "low";
   drawSkySprite(asset, x, y, width, height);
+  if (switchFilter) duckContext.imageSmoothingQuality = "medium";
 }
 
 function drawDuckRainFrame(now = performance.now()) {
@@ -2291,7 +2310,10 @@ for (const range of skyRanges) {
     else if (range.id !== "skyGradient") requestDuckFrame();
   });
 }
-cloudToggle.addEventListener("change", requestDuckFrame);
+cloudToggle.addEventListener("change", () => {
+  if (!cloudToggle.checked) restoreSkyQuality();
+  requestDuckFrame();
+});
 for (const radio of form.elements.cloudStyle) radio.addEventListener("change", syncCloudStyle);
 starToggle.addEventListener("change", requestDuckFrame);
 windToggle.addEventListener("change", syncWind);
