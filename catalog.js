@@ -40,12 +40,16 @@ const DUCK_BY_FAMILY = new Map(DUCK_CATALOG.map(entry => [entry.family, entry]))
 // Event ducks are only available during the vision event.
 const SPECIAL_DUCK_CHANCE = 1 / 100;
 const RARITY_WEIGHTS = { uncommon: 4, rare: 2, epic: 1 };
-const SPECIAL_DUCKS = DUCK_CATALOG.filter(entry => Object.hasOwn(RARITY_WEIGHTS, entry.rarity));
-const SPECIAL_WEIGHT = SPECIAL_DUCKS.reduce((total, entry) => total + RARITY_WEIGHTS[entry.rarity], 0);
+const SPECIAL_DUCKS = DUCK_CATALOG.filter(isSpecialEntry);
 
-function pickSpecialFamily() {
-  let roll = Math.random() * SPECIAL_WEIGHT;
-  for (const entry of SPECIAL_DUCKS) {
+function isSpecialEntry(entry) {
+  return Object.hasOwn(RARITY_WEIGHTS, entry.rarity);
+}
+
+function pickSpecialFamily(entries = SPECIAL_DUCKS) {
+  const total = entries.reduce((sum, entry) => sum + RARITY_WEIGHTS[entry.rarity], 0);
+  let roll = Math.random() * total;
+  for (const entry of entries) {
     roll -= RARITY_WEIGHTS[entry.rarity];
     if (roll < 0) return entry.family;
   }

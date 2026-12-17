@@ -63,6 +63,11 @@ const specials = catalog.filter(entry => Object.hasOwn(weights, entry.rarity));
 const total = specials.reduce((sum, entry) => sum + weights[entry.rarity], 0);
 if (!Number.isFinite(total) || total <= 0) errors.push("Keine gültige Auswahl für Sonderenten.");
 if (!errors.length) {
+  if (pick([]) !== "duck") errors.push("Ohne Sonderenten muss die normale Ente erscheinen.");
+  for (const entry of specials) {
+    math.random = () => .999;
+    if (pick([entry]) !== entry.family) errors.push(`${entry.id} – Einzelauswahl wird ignoriert.`);
+  }
   let start = 0;
   for (const { id, family, rarity } of specials) {
     for (const fraction of [.001, .999]) {

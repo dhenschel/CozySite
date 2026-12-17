@@ -110,6 +110,16 @@ unberührt. Andere Browser, Geräte und Domains haben eigene Sammlungen.
 Wer die Website-Daten löscht, löscht auch den Sammelstand. Bei blockiertem
 Speicher bleiben neue Funde bis zum Neuladen erhalten.
 
+Das Auge neben dem großen Bild blendet eine Sonderente im Regen aus oder
+wieder ein. Das funktioniert auch bei noch unbekannten Motiven. Während
+sie ausgeblendet sind, erscheinen bereits fallende Exemplare als normale
+Enten. Die übrigen behalten ihre Flugbahn. Der Schalter **Besondere Enten**
+pausiert alle Sonderenten gemeinsam und merkt sich die Ausnahmen.
+**Alle wieder anzeigen** im Buch löscht die Ausnahmen und aktiviert den
+Schalter. Die normale Ente, Super-Events und das Suchspiel bleiben unabhängig.
+Die ausgeblendeten IDs stehen getrennt von den Funden unter
+`cozysite.hiddenDucks` und bleiben beim Zurücksetzen der Regler erhalten.
+
 ### Weitere Motive hinzufügen
 
 1. In [catalog.js](catalog.js) einen ähnlichen Eintrag in `DUCK_CATALOG`
@@ -127,8 +137,8 @@ Speicher bleiben neue Funde bis zum Neuladen erhalten.
 3. Für eine Sonderente `rarity` auf `uncommon`, `rare` oder `epic` setzen.
    Die Gewichte in `RARITY_WEIGHTS` sind 4, 2 und 1. Bei aktivierten
    Sonderenten beträgt ihre gemeinsame Chance im normalen Regen 1 zu 100.
-   Innerhalb dieser Gruppe bestimmt das Gewicht eines Motivs geteilt durch
-   die Summe aller Gewichte seine Chance. `common` ist für die normale Ente
+   Die Chance verteilt sich nach den Gewichten der eingeblendeten Motive.
+   Ist keines ausgewählt, fällt nur die normale Ente. `common` ist für die normale Ente
    und `event` für die Zahlenenten reserviert.
 4. `node tools/check-catalog.cjs` prüft IDs, Familien, Namen, Gewichte,
    Auswahl und Bilder. Bei Veröffentlichung die Version in `index.html`
@@ -237,11 +247,6 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 - Dezente Wetterereignisse wie einen kurzen Schauer mit anschließendem
   Regenbogen ausprobieren.
 - Kleine Sammelbelohnungen ohne tägliche Aufgaben überlegen.
-- Als Idee für das Sammelbuch prüfen, ob sich einzelne Sonderenten in der
-  Detailansicht über ein Auge ausblenden lassen. Der Schalter **Besondere
-  Enten** könnte alle gemeinsam pausieren und die Auswahl behalten.
-  **Alle wieder anzeigen** würde mit einem Klick die Ausnahmen löschen
-  und den Schalter aktivieren.
 - Statistiken haben niedrige Priorität.
 
 ## Sicherheit beim Veröffentlichen

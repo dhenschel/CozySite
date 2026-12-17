@@ -144,6 +144,10 @@ let visionEventRestoreUi = false;
 let superSignDuckActive = false;
 let numberedDuckRainMode = false;
 let specialDucksOnlyMode = false;
+const hiddenDucksKey = "cozysite.hiddenDucks";
+let duckStorageBlocked = false;
+const hiddenDuckIds = readHiddenDucks();
+let visibleSpecialDucks = SPECIAL_DUCKS.filter(entry => !isDuckHidden(entry));
 let specialDucksHoldTimeoutId = 0;
 let suppressSpecialDucksToggleClick = false;
 let superEventsHoldTimeoutId = 0;
@@ -345,6 +349,76 @@ function areSpecialDucksEnabled() {
   return specialDucksToggle.checked;
 }
 
+function readHiddenDucks() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(hiddenDucksKey) || "[]");
+    if (Array.isArray(ids)) return new Set(ids.filter(id => typeof id === "string"));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) duckStorageBlocked = true;
+  }
+  return new Set();
+}
+
+function isDuckHidden(entry) {
+  return isSpecialEntry(entry) && hiddenDuckIds.has(entry.id);
+}
+
+function hasHiddenDucks() {
+  return visibleSpecialDucks.length < SPECIAL_DUCKS.length;
+}
+
+function setDuckHidden(entry, hidden) {
+  if (!isSpecialEntry(entry)) return;
+  if (hidden) hiddenDuckIds.add(entry.id);
+  else hiddenDuckIds.delete(entry.id);
+  saveDuckVisibility();
+}
+
+function showAllDucks() {
+  hiddenDuckIds.clear();
+  specialDucksToggle.checked = true;
+  saveDuckVisibility();
+}
+
+function saveDuckVisibility() {
+  try {
+    if (hiddenDuckIds.size) localStorage.setItem(hiddenDucksKey, JSON.stringify([...hiddenDuckIds]));
+    else localStorage.removeItem(hiddenDucksKey);
+  } catch {
+    duckStorageBlocked = true;
+  }
+  visibleSpecialDucks = SPECIAL_DUCKS.filter(entry => !isDuckHidden(entry));
+  syncDuckVisibility();
+}
+
+function visibleRainFamily(family) {
+  if (family === "duck" || !areSpecialDucksEnabled()) return "duck";
+  return isDuckHidden(DUCK_BY_FAMILY.get(family)) ? "duck" : family;
+}
+
+function syncDuckOdds() {
+  const count = document.getElementById("specialCount");
+  count.hidden = !hasHiddenDucks();
+  count.textContent = "(" + visibleSpecialDucks.length + "/" + SPECIAL_DUCKS.length + ")";
+  const odds = document.getElementById("duckOdds");
+  const parts = [];
+  if (areSpecialDucksEnabled() && visibleSpecialDucks.length) parts.push(t("specialOdds"));
+  if (areSuperEventsEnabled()) parts.push(t("eventOdds"));
+  odds.hidden = !parts.length;
+  odds.textContent = parts.join(" · ");
+}
+
+function syncDuckVisibility() {
+  // Keep the original motif, flight and discovery state. Re-enabling a
+  // favourite can restore it even if it is still falling in the same spot.
+  for (const duck of duckPool) {
+    if (duck.spawnMode !== "normal" || duck.normalFamilyKey === "duck" || numberedDuckRainMode) continue;
+    if (duck.familyKey !== visibleRainFamily(duck.normalFamilyKey)) refreshDuckAssetVariant(duck);
+  }
+  syncDuckOdds();
+  requestDuckFrame();
+}
+
 function areSuperEventsEnabled() {
   return superEventsToggle.checked;
 }
@@ -380,7 +454,8 @@ function getReferenceAssetForFamily(familyKey) {
 }
 
 function pickDuckVariant(assetSet) {
-  if (!specialDucksOnlyMode && (!areSpecialDucksEnabled() || Math.random() >= SPECIAL_DUCK_CHANCE)) {
+  if (!areSpecialDucksEnabled() || !visibleSpecialDucks.length ||
+      (!specialDucksOnlyMode && Math.random() >= SPECIAL_DUCK_CHANCE)) {
     loadDuckAsset(assetSet.base);
     return {
       familyKey: assetSet.baseKey,
@@ -388,7 +463,7 @@ function pickDuckVariant(assetSet) {
     };
   }
 
-  const familyKey = pickSpecialFamily();
+  const familyKey = pickSpecialFamily(visibleSpecialDucks);
   const asset = assetSet.byKey[familyKey];
   loadDuckAsset(asset);
   return { familyKey, asset };
@@ -542,7 +617,7 @@ function triggerForcedRandomSuperEvent() {
 
 function preloadActiveSpecialDuckAssets() {
   const activeAssetSet = getActiveDuckAssetSet();
-  const specialAssets = SPECIAL_DUCKS.map(({ family }) => activeAssetSet.byKey[family]);
+  const specialAssets = visibleSpecialDucks.map(({ family }) => activeAssetSet.byKey[family]);
 
   if (!specialAssets.length) {
     return Promise.resolve();
@@ -1114,6 +1189,7 @@ function setActionLabel(button, key) {
 
 function syncLanguage(code) {
   setLanguage(code);
+  syncDuckOdds();
   languagePicker.value = language;
   document.getElementById("localeCode").textContent = language.toUpperCase();
   setActionLabel(uiVisibilityToggle, root.classList.contains("ui-hidden") ? "show" : "hide");
@@ -1237,16 +1313,10 @@ function applyDuckAssetVariant(
 ) {
   const referenceFamilyKey =
     normalFamilyKey || (isVisionNumberDuckFamilyKey(familyKey) ? "duck" : familyKey);
-  const resolvedVariant =
-    numberedDuckRainMode && mode === "normal"
-      ? pickVisionNumberDuckVariant()
-      : {
-          familyKey: isVisionNumberDuckFamilyKey(familyKey) ? referenceFamilyKey : familyKey,
-          asset: getDuckAssetForFamily(
-            assetSet,
-            isVisionNumberDuckFamilyKey(familyKey) ? referenceFamilyKey : familyKey
-          ),
-        };
+  const visibleFamily = mode === "normal" ? visibleRainFamily(referenceFamilyKey) : familyKey;
+  const resolvedVariant = numberedDuckRainMode && mode === "normal"
+    ? pickVisionNumberDuckVariant()
+    : { familyKey: visibleFamily, asset: getDuckAssetForFamily(assetSet, visibleFamily) };
   const asset = resolvedVariant.asset;
   const size = getDuckSizeForMode(logicalSize, asset, referenceFamilyKey, mode);
   const displayHeight = getDuckDisplayHeight(size, asset);
@@ -2309,6 +2379,7 @@ function resetToDefaults() {
   syncAllControls();
   syncGlowLevelForMode(getModeKey());
   syncSpawnToggleDefaults();
+  syncDuckOdds();
   duckDepthToggle.checked = false;
   cloudToggle.checked = starToggle.checked = windToggle.checked = true;
   customCloudCount = false;
@@ -2464,13 +2535,14 @@ duckDepthToggle.addEventListener("change", () => {
   requestDuckFrame();
 });
 specialDucksToggle.addEventListener("change", () => {
-  if (specialDucksToggle.checked) {
-    return;
+  if (!specialDucksToggle.checked) {
+    specialDucksOnlyMode = false;
+    clearSpecialDucksHoldTrigger();
   }
-
-  specialDucksOnlyMode = false;
-  clearSpecialDucksHoldTrigger();
+  syncDuckVisibility();
 });
+
+superEventsToggle.addEventListener("change", syncDuckOdds);
 
 specialDucksToggleRow.addEventListener("pointerdown", (event) => {
   if ((event.pointerType === "mouse" && event.button !== 0) || specialDucksHoldTimeoutId) {

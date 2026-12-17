@@ -4,6 +4,9 @@ const duckAlbum = (() => {
   const toggle = document.getElementById("albumToggle");
   const grid = document.getElementById("albumGrid");
   const portrait = document.getElementById("albumPicture");
+  const visibility = document.getElementById("albumVisibility");
+  const showAll = document.getElementById("albumShowAll");
+  const hiddenEye = visibility.querySelector(".eye-off");
   const prev = document.getElementById("albumPrev");
   const next = document.getElementById("albumNext");
   const notice = document.getElementById("discovery");
@@ -12,7 +15,6 @@ const duckAlbum = (() => {
   const counts = new Map();
   const unseen = new Set();
   let selected = 0;
-  let storageBlocked = false;
   let noticeTimer;
 
   // One counter per immutable ID. A new or temporarily absent entry never
@@ -22,7 +24,7 @@ const duckAlbum = (() => {
       const n = Number(localStorage.getItem("cozysite.ducks." + id));
       if (Number.isSafeInteger(n) && n > 0) counts.set(id, Math.max(n, counts.get(id) || 0));
     } catch {
-      storageBlocked = true;
+      duckStorageBlocked = true;
     }
     return counts.get(id) || 0;
   }
@@ -49,7 +51,7 @@ const duckAlbum = (() => {
     try {
       localStorage.setItem("cozysite.ducks." + entry.id, String(count));
     } catch {
-      storageBlocked = true;
+      duckStorageBlocked = true;
     }
 
     // Both a tap and a drag count on release. Only a new motif gets a reveal.
@@ -84,13 +86,46 @@ const duckAlbum = (() => {
     noticeTimer = setTimeout(() => { notice.hidden = true; }, 3100);
   }
 
+  function syncVisibility() {
+    const entry = DUCK_CATALOG[selected];
+    visibility.hidden = !isSpecialEntry(entry);
+    if (!visibility.hidden) {
+      const hidden = isDuckHidden(entry);
+      visibility.classList.toggle("excluded", hidden);
+      visibility.title = t(hidden ? "showDuck" : "hideDuck");
+      visibility.setAttribute("aria-label", visibility.title);
+    }
+
+    const enabled = areSpecialDucksEnabled();
+    document.getElementById("albumPaused").hidden = enabled;
+    showAll.hidden = enabled && !hasHiddenDucks();
+    document.getElementById("albumStorageWarning").hidden = !duckStorageBlocked;
+    for (const button of grid.children) {
+      const index = Number(button.dataset.index);
+      const excluded = isDuckHidden(DUCK_CATALOG[index]);
+      button.setAttribute("aria-pressed", String(index === selected));
+      button.classList.toggle("excluded", excluded);
+      if (excluded) button.setAttribute("aria-description", t("duckHidden"));
+      else button.removeAttribute("aria-description");
+    }
+  }
+
+  visibility.addEventListener("click", () => {
+    const entry = DUCK_CATALOG[selected];
+    setDuckHidden(entry, !isDuckHidden(entry));
+    syncVisibility();
+  });
+  showAll.addEventListener("click", () => {
+    showAllDucks();
+    syncVisibility();
+    grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  });
+
   function showEntry(index) {
     selected = index;
     const entry = DUCK_CATALOG[index];
     const count = counts.get(entry.id);
-    for (const button of grid.children) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.index) === index));
-    }
+    syncVisibility();
     showPicture(portrait, entry);
     portrait.classList.toggle("silhouette", !count);
     const rarity = document.getElementById("albumRarity");
@@ -133,6 +168,7 @@ const duckAlbum = (() => {
       button.classList.toggle("found", found);
       if (unseen.delete(entry.id)) button.classList.add("reveal");
       button.append(img, label);
+      if (isSpecialEntry(entry)) button.append(hiddenEye.cloneNode(true));
       button.addEventListener("click", () => showEntry(number));
       grid.append(button);
     });
@@ -164,7 +200,6 @@ const duckAlbum = (() => {
     const found = DUCK_CATALOG.filter(entry => readCount(entry.id)).length;
     document.getElementById("albumCount").textContent = found + " / " + total;
     dialog.querySelector(".album-track div").style.width = found / total * 100 + "%";
-    document.getElementById("albumStorageWarning").hidden = !storageBlocked;
     const fresh = DUCK_CATALOG.findIndex(entry => unseen.has(entry.id));
     showPage(fresh === -1 ? selected : fresh);
     dialog.showModal();

@@ -222,7 +222,7 @@
   display: grid;
   place-items: center;
 }
-.portrait svg { position: absolute; width: 100%; height: 100%; }
+.portrait > svg { position: absolute; width: 100%; height: 100%; }
 #albumPicture {
   position: absolute;
   height: 77%;
@@ -256,6 +256,33 @@
   font-weight: 700;
   text-wrap: balance;
 }
+
+#albumVisibility {
+  position: absolute;
+  left: 3%;
+  bottom: 1%;
+  background: var(--paper);
+  border: 2px solid var(--track);
+  box-shadow: 0 2px var(--track);
+}
+#albumVisibility:hover, #albumVisibility.excluded { background: var(--soft); }
+#albumVisibility.excluded .icon:first-child, #album :not(.excluded) > .eye-off { display: none; }
+#albumGrid .eye-off {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  color: var(--text);
+  background: var(--paper);
+  border: 1px solid var(--track);
+  border-radius: 50%;
+}
+.album-filters { text-align: center; }
+#albumPaused { display: block; color: var(--muted); font-size: .9rem; }
+#albumShowAll { font-size: .97rem; color: var(--text); gap: 7px; }
+#albumShowAll .icon { width: 18px; height: 18px; }
 
 .album-list {
   border-radius: 14px 21px 21px 14px;
@@ -351,10 +378,13 @@
   .specimen { display: flex; align-items: center; gap: 4px; min-height: 134px; }
   .portrait { flex: 0 0 43%; height: clamp(112px, 16vh, 150px); margin: 0; }
   #albumPicture { width: 65%; }
+  #albumVisibility { left: -9px; bottom: -3px; }
+  #albumGrid .eye-off { width: 22px; height: 22px; padding: 2px; }
   .specimen-info { flex: 1; }
   .specimen h3 { font-size: 1.2rem; margin-bottom: 7px; }
   #albumRarity { padding: 3px 9px; font-size: .86rem; }
   #albumNote { margin-top: 7px; font-size: .87rem; min-height: auto; line-height: 1.25; }
+  #albumPaused { margin-top: 6px; }
   .album-progress { padding: 0; margin: 17px 0 14px; }
   .album-progress > div:first-child { font-size: 1rem; }
   .album-track { height: 8px; margin-top: 4px; }
