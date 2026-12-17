@@ -243,7 +243,7 @@ function getManualCountMax() {
 }
 
 function defaultCloudCount() {
-  return isDesktopLayout() ? cloudCount.defaultValue : "8";
+  return isDesktopLayout() ? cloudCount.defaultValue : "5";
 }
 
 function syncResponsiveControlLimits() {

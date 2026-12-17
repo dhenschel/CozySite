@@ -161,7 +161,7 @@ function createCloudField() {
   cottonAtlas.onload = cottonAtlas.onerror = requestDuckFrame;
   cottonAtlas.src = versionedUrl("images/clouds.webp");
   let cotton = false;
-  const clouds = [
+  const desktopClouds = [
     // Phase of the journey, vertical position, depth, profile, size offset.
     // Each of the two speeds has four evenly spaced phases in the first
     // eight slots. Slots 9–16 fill their gaps without moving existing clouds.
@@ -191,6 +191,11 @@ function createCloudField() {
     phase, level, depth, profile, offset, wave: Math.random() * Math.PI * 2,
     parts: Array.from({ length: 4 }, () => ({})),
   }));
+  // Keep all four distant phases among the first five clouds, paired with
+  // the low foreground bank instead of a second cloud near the header.
+  const mobileClouds = desktopClouds.slice();
+  [mobileClouds[3], mobileClouds[6]] = [mobileClouds[6], mobileClouds[3]];
+  let clouds;
   let lastFrame = 0;
   let active = 0;
   let slices = [];
@@ -208,13 +213,19 @@ function createCloudField() {
       palette = key;
     }
     const mobile = width < DESKTOP_LAYOUT_BREAKPOINT;
-    const unit = (mobile ? Math.min(width * .36, height * .30) : Math.min(width * .155, height * .27))
-      * settings.cloudSize / 100;
-    const sizeVariation = settings.cloudSizeVariance / 100 * (mobile ? .65 : 1);
+    // Let banks extend beyond a phone's edges. In landscape allow extra
+    // width so rotating the device doesn't shrink them into small puffs.
+    const baseWidth = mobile
+      ? Math.min(width * .65, height * .32 + Math.max(width, height) * .08)
+      : Math.min(width * .155, height * .27);
+    const unit = baseWidth * settings.cloudSize / 100;
+    const sizeVariation = settings.cloudSizeVariance / 100 * (mobile ? .48 : 1);
     const variation = settings.cloudShapeVariance / 100;
     // Let even the widest moving shoulder clear the viewport before wrapping.
     const extent = .5 + .12 * variation;
-    if (active !== settings.cloudCount) {
+    const layout = mobile ? mobileClouds : desktopClouds;
+    if (clouds !== layout || active !== settings.cloudCount) {
+      clouds = layout;
       active = settings.cloudCount;
       slices = orderClouds(clouds, active);
     }
