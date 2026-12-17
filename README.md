@@ -91,8 +91,10 @@ und bei geänderten Bildern auch die App-Version anpassen.
 Eine fallende Ente antippen, anklicken oder greifen und ziehen. Sie zählt
 beim Loslassen genau einmal pro Fall. Beim ersten Fund wird die Silhouette
 im Buch farbig. Weitere Enten mit demselben Motiv erhöhen dessen Zähler.
-Beim Anheben bleibt der übrige Schwarm auf seiner jeweiligen Tiefe. Nach
-dem Loslassen fällt die Ente in ihrer ursprünglichen Tiefe weiter.
+Nach dem Loslassen fällt die Ente vor den Wolken und dem übrigen Schwarm
+weiter. Sie lässt sich beliebig oft wieder greifen. Bei mehreren angehobenen
+Enten liegt die zuletzt losgelassene vorne. Alle anderen behalten ihre Größe
+und ihre Tiefe. Erst mit dem nächsten Fall gilt wieder die normale Tiefe.
 Im Suchspiel gibt es keine Sammelfunde. Über das Buchsymbol in der unteren
 Leiste lassen sich die Motive ansehen. Die Farbe der Nummer entspricht
 der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Seite,

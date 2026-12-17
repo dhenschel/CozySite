@@ -123,6 +123,8 @@ const glassCard = document.getElementById("glassCard");
 const panelToggle = document.getElementById("panelToggle");
 const controlElements = Array.from(document.querySelectorAll("[data-setting]"));
 const duckPool = [];
+// Keep the rain's depth slots fixed. Insertion order puts the last lift on top.
+const foregroundDucks = new Set();
 let activeDuckDrag = null;
 let renderFrame = 0;
 let viewportWidth = window.innerWidth;
@@ -1444,6 +1446,7 @@ function createCanvasDuck() {
     collected: false,
     scaleTransition: null,
     sizeOffset: 0,
+    slotScale: 1,
     depthScale: 1,
     visual: { left: 0, top: 0, size: 0, displayHeight: 0, rotation: 0 },
     dragLeft: 0,
@@ -1498,6 +1501,8 @@ function applyDuckMotionProfile(duck, profile) {
   duck.spawnMode = mode;
   // A pool slot can be reused for another fall of the very same motif.
   duck.collected = false;
+  foregroundDucks.delete(duck);
+  duck.depthScale = duck.slotScale;
   duck.size = size;
   duck.displayHeight = displayHeight;
 
@@ -1541,15 +1546,21 @@ function getDuckDrift(duck, progress) {
     : interpolateValue(duck.driftMid, duck.driftEnd, eased);
 }
 
-// Pool order is also the depth order used to interleave clouds. Preserve
-// the current pose and random size, even while the clock is paused.
+function depthScaleAt(index) {
+  const last = duckPool.length - 1;
+  return duckDepthToggle.checked && last > 0 ? .45 + 1.3 * (index / last) ** 1.35 : 1;
+}
+
+// Pool order is the depth order used to interleave clouds. Lifted ducks
+// keep their original slot for the next fall, even if the pool is resized.
 function syncDuckDepth() {
   const last = duckPool.length - 1;
-  const enabled = duckDepthToggle.checked && last > 0;
+  const frontScale = depthScaleAt(last);
   const now = performance.now();
   for (let i = 0; i <= last; i++) {
     const duck = duckPool[i];
-    const scale = enabled ? .45 + 1.3 * (i / last) ** 1.35 : 1;
+    duck.slotScale = depthScaleAt(i);
+    const scale = foregroundDucks.has(duck) ? frontScale : duck.slotScale;
     if (duck.depthScale === scale) continue;
     if (duck.asset && duck.spawnMode !== "super-sign") {
       const progress = getDuckAnimationProgress(duck, now);
@@ -1762,13 +1773,20 @@ function discardActiveDuckDrag() {
   requestDuckFrame();
 }
 
-function releaseDuck(pointerId) {
+function releaseDuck(pointerId, keepInFront = false) {
   if (!activeDuckDrag || activeDuckDrag.pointerId !== pointerId) {
     return;
   }
 
   const { duck, lastX, lastY, currentRotation } = activeDuckDrag;
   const now = performance.now();
+  if (keepInFront && duck.spawnMode !== "super-sign") {
+    foregroundDucks.delete(duck);
+    foregroundDucks.add(duck);
+    const scale = depthScaleAt(duckPool.length - 1);
+    duck.duration *= Math.sqrt(duck.depthScale / scale);
+    duck.depthScale = scale;
+  }
   setDuckDragState(duck, false, now);
   activeDuckDrag = null;
   continueDuckMotion(duck, lastX, lastY, currentRotation, now);
@@ -1798,6 +1816,7 @@ function renderDucks(reset = false) {
 
   while (duckPool.length > count) {
     const duck = duckPool.pop();
+    foregroundDucks.delete(duck);
     if (activeDuckDrag?.duck === duck) {
       discardActiveDuckDrag();
     }
@@ -1904,6 +1923,12 @@ function findDuckAtPoint(x, y, now = performance.now()) {
     const sign = duckPool.find(duck => duck.spawnMode === "super-sign");
     if (sign?.asset.image && isDuckPointHit(sign, x, y, now)) return sign;
   }
+  // Hit-test the foreground in reverse draw order, above the cloud masks.
+  const lifted = Array.from(foregroundDucks);
+  for (let i = lifted.length - 1; i >= 0; i--) {
+    const duck = lifted[i];
+    if (duck.asset.image && isDuckPointHit(duck, x, y, now)) return duck;
+  }
   // Combine the opacity of all wisps in front of the current duck.
   let transmission = 1;
   let cloudIndex = visibleClouds.length - 1;
@@ -1919,7 +1944,7 @@ function findDuckAtPoint(x, y, now = performance.now()) {
       if (transmission < 0.22) return null;
     }
     const duck = duckPool[index];
-    if (duck.asset.image && isDuckPointHit(duck, x, y, now)) {
+    if (!foregroundDucks.has(duck) && duck.asset.image && isDuckPointHit(duck, x, y, now)) {
       return duck;
     }
   }
@@ -1948,7 +1973,7 @@ function handleDuckCanvasPointerDown(event) {
   const pointer = getCanvasPointerPosition(event);
   const targetDuck = findDuckAtPoint(pointer.x, pointer.y);
 
-  if (!targetDuck || targetDuck.collected) {
+  if (!targetDuck) {
     return;
   }
 
@@ -1998,8 +2023,9 @@ function handleDuckCanvasPointerMove(event) {
 
 function handleDuckCanvasPointerUp(event) {
   const drag = activeDuckDrag;
-  releaseDuck(event.pointerId);
-  if (event.type === "pointerup" && drag?.pointerId === event.pointerId) {
+  const released = event.type === "pointerup";
+  releaseDuck(event.pointerId, released);
+  if (released && drag?.pointerId === event.pointerId && !drag.duck.collected) {
     drag.duck.collected = true;
     duckAlbum.collect(drag.duck.familyKey, event.clientX, event.clientY);
   }
@@ -2048,7 +2074,7 @@ function markHiddenDucks(now) {
   else covered.fill(0, 0, cols * rows);
   for (let i = duckPool.length - 1; i >= 0; i--) {
     const duck = duckPool[i];
-    if (duck.isDragged || duck.spawnMode === "super-sign" || !duck.asset.image) continue;
+    if (duck.isDragged || foregroundDucks.has(duck) || duck.spawnMode === "super-sign" || !duck.asset.image) continue;
     const pose = duck.visual;
     const x = (pose.left + pose.size / 2) / tile;
     const y = (pose.top + pose.displayHeight / 2) / tile;
@@ -2188,7 +2214,7 @@ function drawDuckRainFrame(now = performance.now()) {
       drawCloud(visibleClouds[cloudIndex++]);
     }
     const duck = duckPool[index];
-    if (duck.isDragged) continue;
+    if (duck.isDragged || foregroundDucks.has(duck)) continue;
     if (duck.spawnMode === "super-sign") {
       sign = duck;
       continue;
@@ -2198,9 +2224,10 @@ function drawDuckRainFrame(now = performance.now()) {
   }
 
   while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
+  for (const duck of foregroundDucks) {
+    if (!duck.isDragged) drawDuckToCanvas(duck, now);
+  }
   if (sign) drawDuckToCanvas(sign, now);
-  // Only the held duck is temporarily in front. Reordering the pool would
-  // change every intervening duck's scale, speed and cloud occlusion.
   if (activeDuckDrag) {
     getDuckVisualState(activeDuckDrag.duck, now, 0);
     drawDuckToCanvas(activeDuckDrag.duck, now);
