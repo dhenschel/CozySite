@@ -232,6 +232,15 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 - Den Schriftzug und die Ente daneben als gemeinsames Logo überarbeiten.
 - Weitere Tiere und Sondervarianten entwerfen.
 - Die Sicherheitsmaßnahmen für den Livebetrieb separat prüfen.
+- Dezente Wetterereignisse wie einen kurzen Schauer mit anschließendem
+  Regenbogen ausprobieren.
+- Kleine Sammelbelohnungen ohne tägliche Aufgaben überlegen.
+- Als Idee für das Sammelbuch prüfen, ob sich einzelne Sonderenten in der
+  Detailansicht über ein Auge ausblenden lassen. Der Schalter **Besondere
+  Enten** könnte alle gemeinsam pausieren und die Auswahl behalten.
+  **Alle wieder anzeigen** würde mit einem Klick die Ausnahmen löschen
+  und den Schalter aktivieren.
+- Statistiken haben niedrige Priorität.
 
 ## Sicherheit beim Veröffentlichen
 
