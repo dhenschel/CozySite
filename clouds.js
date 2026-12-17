@@ -364,8 +364,7 @@ function createWindField(container) {
 
   // Let small packets travel through a gust at different speeds. A pair
   // of traveling waves drives the local height and direction of the flow.
-  function paint({ ctx, distance, phase }, strong, night) {
-    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+  function paintFibers({ ctx, distance, phase }, strong, night) {
     const flow = distance + phase;
     const density = (night ? .46 : 1.28) * (strong ? 1.3 : 1);
     const spread = strong ? 1.36 : 1;
@@ -396,7 +395,158 @@ function createWindField(container) {
     }
   }
 
-  function configure(value, count) {
+  // Earlier soft-edged gusts use a round brush rather than individual fibers.
+  function makeFog() {
+    const image = document.createElement("canvas");
+    image.width = image.height = 64;
+    const brush = image.getContext("2d");
+    const falloff = brush.createRadialGradient(32, 32, 0, 32, 32, 32);
+    falloff.addColorStop(0, "#ffffff");
+    falloff.addColorStop(.21, "#ffffffae");
+    falloff.addColorStop(.44, "#ffffff53");
+    falloff.addColorStop(.73, "#ffffff11");
+    falloff.addColorStop(1, "#ffffff00");
+    brush.fillStyle = falloff;
+    brush.fillRect(0, 0, 64, 64);
+    return image;
+  }
+  const fog = makeFog();
+
+  function wisp(ctx, flow, center, length, offset, thickness, density, rate) {
+    const count = 20;
+    const width = 4.5 * length / count;
+    const progress = flow * rate;
+    for (let i = 0; i < count; i++) {
+      const t = (i / count + progress) % 1;
+      const taper = Math.sin(t * Math.PI);
+      const x = center + length * (t - .5);
+      const y = 64 + 12 * Math.sin((x + flow * .48) / 75)
+        + 4 * Math.cos((x - flow * .31) / 37)
+        + offset * (.7 + .45 * Math.sin((x - flow) / 43));
+      const height = thickness * (.42 + .58 * taper) * (1 + .21 * Math.sin((x + flow) / 29));
+      ctx.globalAlpha = density * taper;
+      ctx.drawImage(fog, x - width / 2, y - height / 2, width, height);
+    }
+  }
+
+  function paintFog({ ctx, distance, phase }, strong, night) {
+    ctx.translate(canvasWidth / 2 - 170, canvasHeight / 2 - 64);
+    const flow = distance + phase;
+    const bend = Math.sin(flow / 98);
+    const shear = Math.cos(flow / 79);
+    const density = (night ? .43 : 1.25) * (strong ? 1.28 : 1);
+    const spread = strong ? 1.3 : 1;
+    wisp(ctx, flow, 170 + 12 * bend, 242 + 12 * shear, 0, 23 * spread, .15 * density, .002);
+    wisp(ctx, flow, 140 - 37 * shear, 132 + 24 * bend, 12 + 6 * shear, 13 * spread, .11 * density, .004);
+    wisp(ctx, flow, 194 + 44 * bend, 108 - 26 * shear, -10 + 7 * bend, 16 * spread, .09 * density, .003);
+  }
+
+  const points = new Float32Array(2 * 101);
+
+  // The two edges of the cartoon curl taper along the same moving path.
+  function ribbon(ctx, steps, thickness) {
+    ctx.beginPath();
+    for (let side = 1; side >= -1; side -= 2) {
+      for (let j = 0; j <= steps; j++) {
+        const i = side > 0 ? j : steps - j;
+        const prev = Math.max(i - 1, 0) * 2;
+        const next = Math.min(i + 1, steps) * 2;
+        const dx = points[next] - points[prev];
+        const dy = points[next + 1] - points[prev + 1];
+        const width = side * thickness * Math.sin(Math.PI * i / steps) / (Math.hypot(dx, dy) || 1);
+        ctx.lineTo(points[2 * i] - dy * width, points[2 * i + 1] + dx * width);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function paintCurl({ ctx, distance, phase }, strong, night) {
+    ctx.translate(canvasWidth / 2 - 160, canvasHeight / 2 - 64);
+    const flow = distance + phase;
+    ctx.globalAlpha = night ? .63 : 1;
+    ctx.fillStyle = "#ffffffcf";
+    const bend = 1 + .14 * Math.sin(flow / 67);
+    for (let i = 0; i <= 100; i++) {
+      const x = 20 + i * 2.2;
+      const turn = (x + flow * .78 + 390) % 470;
+      const angle = Math.min(turn / 110, 1) * Math.PI * 2;
+      const curveX = x + 37 * Math.sin(angle);
+      const y = 76 + 9 * Math.sin((curveX + flow * .54) / 50) + 4 * Math.cos((curveX - flow) / 83);
+      points[2 * i] = 30 + curveX;
+      points[2 * i + 1] = y - 20 * bend * (1 - Math.cos(angle));
+    }
+    ribbon(ctx, 100, strong ? 2.6 : 1.95);
+    ctx.fillStyle = "#ffffffa8";
+    for (let i = 0; i <= 36; i++) {
+      const x = 70 + 38 * Math.sin(flow / 73) + i * (2.5 + .55 * Math.cos(flow / 59));
+      points[2 * i] = 30 + x;
+      points[2 * i + 1] = 92 + 7 * Math.sin((x + flow * .54) / 50) + 3 * Math.cos(flow / 39);
+    }
+    ribbon(ctx, 36, strong ? 1.65 : 1.15);
+  }
+
+  function makeGlint(night) {
+    const image = document.createElement("canvas");
+    image.width = image.height = 32;
+    const brush = image.getContext("2d");
+    const glint = brush.createRadialGradient(16, 16, 0, 16, 16, 16);
+    glint.addColorStop(0, night ? "#e5f1ff" : "#fff9db");
+    glint.addColorStop(.26, "#fffde6c9");
+    glint.addColorStop(.65, "#fffde641");
+    glint.addColorStop(1, "#fffde600");
+    brush.fillStyle = glint;
+    brush.fillRect(0, 0, 32, 32);
+    return image;
+  }
+  const warmDust = makeGlint(false);
+  const coolDust = makeGlint(true);
+
+  function paintBreeze({ ctx, distance, phase }, strong, night) {
+    const flow = distance + phase;
+    const spread = strong ? 1.28 : 1;
+    const haze = night ? .105 : .29;
+    const glint = night ? coolDust : warmDust;
+
+    // Fine mist follows the airflow. Heavier grains lag behind it and
+    // travel in small arcs as the eddies carry them past one another.
+    for (let i = 0; i < (strong ? 56 : 43); i++) {
+      const vapor = i < 12;
+      const seed = i * 1.73 + phase * .03;
+      const mass = .5 + .5 * Math.sin(seed * 4.7);
+      const rate = vapor ? .0016 : .00145 - mass * .0009;
+      const t = (i * .618034 + flow * rate) % 1;
+      const wake = Math.sin(t * Math.PI);
+      const u = (t - .5) * (vapor ? 260 : 332);
+      const swirl = flow * .022 + seed;
+      const wave = (u - flow * .38) / 57;
+      const lane = Math.sin(seed) * spread * (vapor ? 12 : 28);
+      const x = u + (vapor ? 0 : 9 * Math.cos(swirl));
+      const y = 14 * Math.sin(wave) + lane * (.73 + .33 * Math.cos(wave))
+        + (vapor ? 3 : 10) * Math.sin(swirl);
+      ctx.save();
+      ctx.translate(canvasWidth / 2 + x, canvasHeight / 2 + y);
+      ctx.rotate(.245 * Math.cos(wave) - lane / 57 * .33 * Math.sin(wave));
+      if (vapor) {
+        const w = 88 + 48 * mass;
+        const h = (16 + 17 * (1 - t)) * spread;
+        ctx.globalAlpha = haze * wake * (.8 + .2 * Math.cos(swirl));
+        ctx.drawImage(mist[i % mist.length], -w / 2, -h / 2, w, h);
+      } else {
+        const radius = 1.24 + 1.8 * mass;
+        const rx = radius * (strong ? 1.8 : 1.28);
+        ctx.globalAlpha = (night ? .53 : .93) * wake * (.76 + .24 * Math.sin(swirl * .57));
+        ctx.drawImage(glint, -rx, -radius, 2 * rx, 2 * radius);
+      }
+      ctx.restore();
+    }
+  }
+
+  const painters = { fibers: paintFibers, fog: paintFog, curl: paintCurl, breeze: paintBreeze };
+  let paint = paintFibers;
+
+  function configure(value, count, style) {
+    paint = painters[style] || paintFibers;
     strength = value;
     active = value === "off" ? 0 : Math.min(count, trails.length);
     container.hidden = !active;
@@ -441,8 +591,12 @@ function createWindField(container) {
       const x = (width + span) * trail.progress - span;
       const y = trail.level * height + scale * (18 * Math.sin((trail.distance + trail.phase) / 165) - canvasHeight / 2);
       canvas.style.transform = "translate3d(" + x + "px," + y + "px,0)";
-      if (step || resize || trail.night !== night || trail.strong !== strong) {
+      if (step || resize || trail.night !== night || trail.strong !== strong || trail.paint !== paint) {
+        ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+        ctx.save();
         paint(trail, strong, night);
+        ctx.restore();
+        trail.paint = paint;
         trail.night = night;
         trail.strong = strong;
       }

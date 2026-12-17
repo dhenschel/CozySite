@@ -59,9 +59,12 @@ und bei geänderten Bildern auch die App-Version anpassen.
 - Nahe Wolken wirken größer. Die Größenvariation erlaubt es auch einer
   fernen Wolke, größer als eine nahe zu sein. Von den 16 Wolken der
   Startansicht ziehen zwei ganz vorn am oberen oder unteren Rand entlang.
-- Jede der 1 bis 8 **Windspuren** besteht aus feinen Schleiern, die sich
-  mit unterschiedlichem Tempo durch eine Böe bewegen. Bei gleicher
-  Tempoeinstellung ist kräftiger Wind schneller und breiter als sanfter Wind.
+- Bei den **Windspuren** stehen vier Stile zur Wahl. **Fäden** ist die
+  Voreinstellung mit feinen Fasern. **Dunst** und **Wirbel** bringen die
+  weichen Nebelspuren und die gezeichneten Bögen zurück. **Brise** zeigt
+  feine Partikel, die der Luftströmung folgen. Alle vier Stile unterstützen
+  1 bis 8 Spuren, Tempo und Windstärke. Bei gleicher Tempoeinstellung ist
+  kräftiger Wind schneller und breiter als sanfter Wind.
 - Unter **Sterne bei Nacht** lassen sich 1 bis 200 Lichtpunkte mit warmem
   oder kühlem Schimmer und einer Grundgröße von 2 bis 18 Pixeln einstellen.
   Bei 0 % Größenvariation funkeln alle in gleicher Größe.

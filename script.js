@@ -1152,7 +1152,8 @@ function updateSkyValue(range) {
 }
 
 function syncWind() {
-  windField.configure(windToggle.checked ? form.elements.wind.value : "off", skySettings.windCount);
+  windField.configure(windToggle.checked ? form.elements.wind.value : "off",
+    skySettings.windCount, form.elements.windStyle.value);
   requestDuckFrame();
 }
 
@@ -2205,6 +2206,7 @@ function resetToDefaults() {
   form.elements.cloudStyle.value = "cotton";
   syncCloudStyle();
   form.elements.wind.value = "soft";
+  form.elements.windStyle.value = "fibers";
   syncWind();
   requestRender(true);
 }
@@ -2318,6 +2320,7 @@ for (const radio of form.elements.cloudStyle) radio.addEventListener("change", s
 starToggle.addEventListener("change", requestDuckFrame);
 windToggle.addEventListener("change", syncWind);
 for (const radio of form.elements.wind) radio.addEventListener("change", syncWind);
+for (const radio of form.elements.windStyle) radio.addEventListener("change", syncWind);
 pauseToggle.addEventListener("click", () => setRainPaused(!root.classList.contains("paused")));
 reducedMotion.addEventListener("change", () => setRainPaused(reducedMotion.matches));
 
