@@ -29,6 +29,12 @@ und bei geänderten Bildern auch die App-Version anpassen.
 - Die Enten lassen sich mit der Maus oder einem Finger greifen und ziehen.
   Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
   auf kleinen Bildschirmen und 1.000 ab 921 Pixeln Breite.
+- Unter **Entenregen → Größe nach Tiefe (Test)** lässt sich die Perspektive
+  versuchsweise einschalten. Die hinterste Ente erscheint 20 % kleiner,
+  die vorderste 20 % größer. Die zufällige Größenvariation wirkt zusätzlich.
+  Eine einzelne Ente und das große Schild-Event behalten ihre Größe.
+  Zum direkten Vergleich den Regen pausieren und den Schalter umlegen.
+  Beim Start und nach dem Zurücksetzen ist der Versuch ausgeschaltet.
 - Das Auge blendet die Bedienleisten aus. Ein weiteres Antippen oder Escape
   holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels

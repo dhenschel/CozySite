@@ -112,6 +112,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const glowLevelInput = document.getElementById("glowLevel");
 const specialDucksToggleRow = document.getElementById("specialDucksToggleRow");
 const specialDucksToggle = document.getElementById("specialDucksToggle");
+const duckDepthToggle = document.getElementById("duckDepthToggle");
 const superEventsToggle = document.getElementById("superEventsToggle");
 const superEventsToggleRow = document.getElementById("superEventsToggleRow");
 const glassCard = document.getElementById("glassCard");
@@ -1427,6 +1428,7 @@ function createCanvasDuck() {
     isDragged: false,
     scaleTransition: null,
     sizeOffset: 0,
+    depthScale: 1,
     visual: { left: 0, top: 0, size: 0, displayHeight: 0, rotation: 0 },
     dragLeft: 0,
     dragTop: 0,
@@ -1521,8 +1523,24 @@ function getDuckDrift(duck, progress) {
     : interpolateValue(duck.driftMid, duck.driftEnd, eased);
 }
 
+// Pool order is also the depth order used to interleave clouds. Project
+// around the current center without resampling the random size or path.
+function syncDuckDepth() {
+  const last = duckPool.length - 1;
+  const enabled = duckDepthToggle.checked && last > 0;
+  for (let i = 0; i <= last; i++) {
+    duckPool[i].depthScale = enabled ? .8 + .4 * (i / last) : 1;
+  }
+}
+
+function duckClearance(duck) {
+  const zoom = duck.spawnMode === "super-sign" ? 1 : Math.max(1, duck.depthScale);
+  return duck.size * (.75 * zoom - .5);
+}
+
 function getDuckScale(duck, now) {
-  const target = duck.isDragged ? DRAG_SCALE : 1;
+  const normal = duck.spawnMode === "super-sign" ? 1 : duck.depthScale;
+  const target = duck.isDragged ? DRAG_SCALE : normal;
   const transition = duck.scaleTransition;
   if (!transition) {
     return target;
@@ -1583,8 +1601,7 @@ function refreshDuckAssetVariant(duck, assetSet = getActiveDuckAssetSet()) {
 }
 
 function continueDuckMotion(duck, left, top, rotation, now) {
-  const dimension = Math.max(duck.size, duck.displayHeight);
-  const remaining = Math.max(40, duckCanvasHeight + dimension * 0.25 - top);
+  const remaining = Math.max(40, duckCanvasHeight + duckClearance(duck) - top);
   const duration = Math.max(0.6, duck.duration * remaining / duck.fallDistance);
 
   if (duck.spawnMode !== "super-sign") {
@@ -1679,9 +1696,10 @@ function configureFreshDuckSpawn(duck, occupied = null) {
   const logicalSize = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
   const profile = createDuckMotionProfile({ logicalSize });
   const { size, duration } = applyDuckMotionProfile(duck, profile);
-  // 0.75 sizes beyond either edge, just clear of a rotating square's corners.
-  const fallDistance = duckCanvasHeight + size * 1.5;
-  const startTop = size * -1.25;
+  // Leave enough space beyond the viewport for a rotating foreground duck.
+  const clearance = duckClearance(duck);
+  const fallDistance = duckCanvasHeight + size + 2 * clearance;
+  const startTop = -size - clearance;
   let startLeft = 0;
   let progress = 0;
 
@@ -1742,13 +1760,12 @@ function renderDucks(reset = false) {
     releaseSuperEventLockForDuck(duck);
   }
 
+  const previousCount = duckPool.length;
+  while (duckPool.length < count) duckPool.push(createCanvasDuck());
+  syncDuckDepth();
   const now = performance.now();
   const occupied = [];
   for (let i = 0; i < count; i++) {
-    if (!duckPool[i]) {
-      duckPool.push(createCanvasDuck());
-    }
-
     const duck = duckPool[i];
     if (reset || !duck.asset) {
       configureFreshDuckSpawn(duck, occupied);
@@ -1761,7 +1778,7 @@ function renderDucks(reset = false) {
         refreshDuckAssetVariant(duck);
       }
 
-      if (occupied.length < 48 && duckPool.length < count) {
+      if (occupied.length < 48 && previousCount < count) {
         const pose = getDuckVisualState(duck, now);
         occupied.push({ x: pose.left + pose.size / 2, y: pose.top + pose.displayHeight / 2 });
       }
@@ -1859,6 +1876,7 @@ function moveDuckToFront(duck) {
 
   duckPool.splice(duckIndex, 1);
   duckPool.push(duck);
+  syncDuckDepth();
 }
 
 function getCanvasPointerPosition(event) {
@@ -1891,8 +1909,6 @@ function handleDuckCanvasPointerDown(event) {
   const now = performance.now();
   const visual = getDuckVisualState(targetDuck, now);
 
-  moveDuckToFront(targetDuck);
-
   activeDuckDrag = {
     duck: targetDuck,
     pointerId: event.pointerId,
@@ -1904,6 +1920,7 @@ function handleDuckCanvasPointerDown(event) {
   };
 
   setDuckDragState(targetDuck, true, now);
+  moveDuckToFront(targetDuck);
   targetDuck.dragLeft = visual.left;
   targetDuck.dragTop = visual.top;
   targetDuck.currentRotation = visual.rotation;
@@ -1983,7 +2000,8 @@ function markHiddenDucks(now) {
     const pose = duck.visual;
     const x = (pose.left + pose.size / 2) / tile;
     const y = (pose.top + pose.displayHeight / 2) / tile;
-    const outer = (Math.max(pose.size, pose.displayHeight) * getDuckScale(duck, now) * Math.SQRT1_2 + 2) / tile;
+    const scale = getDuckScale(duck, now);
+    const outer = (Math.max(pose.size, pose.displayHeight) * scale * Math.SQRT1_2 + 2) / tile;
     const left = Math.max(0, Math.floor(x - outer));
     const right = Math.min(cols, Math.ceil(x + outer));
     const bottom = Math.min(rows, Math.ceil(y + outer));
@@ -2000,7 +2018,7 @@ function markHiddenDucks(now) {
     if (hidden) continue;
 
     // Subtract half a tile diagonal so even its farthest corner is opaque.
-    const inner = pose.size * opaqueCore(duck.asset) / tile - Math.SQRT1_2;
+    const inner = pose.size * scale * opaqueCore(duck.asset) / tile - Math.SQRT1_2;
     if (inner <= 0) continue;
     for (let row = Math.max(0, Math.floor(y - inner)); row < rows && row < y + inner; row++) {
       const dy = row + 0.5 - y;
@@ -2090,7 +2108,7 @@ function drawDuckRainFrame(now = performance.now()) {
     if (duck.isDragged) continue;
     let progress = getDuckAnimationProgress(duck, now);
     const top = duck.startTop + duck.fallDistance * progress;
-    if (top > duckCanvasHeight + duck.size * 0.25 && !duck.animationPausedAt) {
+    if (top > duckCanvasHeight + duckClearance(duck) && !duck.animationPausedAt) {
       releaseSuperEventLockForDuck(duck);
       configureFreshDuckSpawn(duck);
       restartDuckAnimation(duck, now);
@@ -2198,6 +2216,7 @@ function resetToDefaults() {
   syncAllControls();
   syncGlowLevelForMode(getModeKey());
   syncSpawnToggleDefaults();
+  duckDepthToggle.checked = false;
   cloudToggle.checked = starToggle.checked = windToggle.checked = true;
   for (const range of skyRanges) {
     range.value = range.id === "starCount" && viewportWidth <= 600 ? "27" : range.defaultValue;
@@ -2343,6 +2362,10 @@ glowLevelInput.addEventListener("input", () => {
   refreshExistingDucks("asset");
 });
 
+duckDepthToggle.addEventListener("change", () => {
+  syncDuckDepth();
+  requestDuckFrame();
+});
 specialDucksToggle.addEventListener("change", () => {
   if (specialDucksToggle.checked) {
     return;
