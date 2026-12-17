@@ -100,6 +100,8 @@ const visionEventDuck = document.getElementById("visionEventDuck");
 const uiVisibilityToggle = document.getElementById("uiVisibilityToggle");
 const nightModeToggle = document.getElementById("nightModeToggle");
 const cloudToggle = document.getElementById("cloudToggle");
+const cloudCount = document.getElementById("cloudCount");
+let customCloudCount = false;
 const windToggle = document.getElementById("windToggle");
 const starToggle = document.getElementById("starToggle");
 const skyRanges = form.querySelectorAll("[data-sky]");
@@ -663,7 +665,12 @@ function syncAllControls() {
 }
 
 function handleViewportResize() {
+  const wasNarrow = viewportWidth < 640;
   viewportWidth = window.innerWidth;
+  if (!customCloudCount && wasNarrow !== (viewportWidth < 640)) {
+    cloudCount.value = viewportWidth < 640 ? "8" : cloudCount.defaultValue;
+    updateSkyValue(cloudCount);
+  }
   resizeDuckCanvas();
   if (syncResponsiveControlLimits()) requestRender();
 }
@@ -2227,8 +2234,10 @@ function resetToDefaults() {
   syncSpawnToggleDefaults();
   duckDepthToggle.checked = false;
   cloudToggle.checked = starToggle.checked = windToggle.checked = true;
+  customCloudCount = false;
   for (const range of skyRanges) {
     range.value = range.id === "starCount" && viewportWidth <= 600 ? "27" : range.defaultValue;
+    if (range === cloudCount && viewportWidth < 640) range.value = "8";
     updateSkyValue(range);
   }
   form.elements.cloudStyle.value = "cotton";
@@ -2335,6 +2344,7 @@ for (const button of skySections) {
 }
 for (const range of skyRanges) {
   range.addEventListener("input", () => {
+    if (range === cloudCount) customCloudCount = true;
     updateSkyValue(range);
     if (range.id === "windCount") syncWind();
     else if (range.id !== "skyGradient") requestDuckFrame();

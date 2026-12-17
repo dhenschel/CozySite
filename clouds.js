@@ -162,31 +162,33 @@ function createCloudField() {
   cottonAtlas.src = versionedUrl("images/clouds.webp");
   let cotton = false;
   const clouds = [
-    // Center in viewport coordinates, depth, profile, independent size offset.
+    // Phase of the journey, vertical position, depth, profile, size offset.
+    // Each of the two speeds has four evenly spaced phases in the first
+    // eight slots. Slots 9–16 fill their gaps without moving existing clouds.
     // Front slots arrive sparsely as count grows and track the upper/lower
     // margins. The middle of the screen belongs to distant clouds.
-    [.43, .14, .13, 1, -.28],
-    [.76, .42, .07, 2, -.41],
-    [.28, .69, .24, 5,  .55],
-    [.83, .20, .43, 3,  .12],
-    [.63, .49, .19, 7, -.21],
-    [.15, .31, .32, 6,  .42],
-    [.81, .87, .72, 4,  .08],
-    [.44, .85, .27, 8, -.51],
-    [.66, .24, .38, 9, -.06],
-    [.14, .55, .09, 10, -.62],
-    [.55, .35, .04, 5, -.28],
-    [.97, .55, .46, 6, -.18],
-    [.34, .42, .22, 4, -.52],
-    [.62, .65, .16, 3, -.15],
-    [.18, .80, .54, 7,  .09],
-    [.12, .09, .84, 1,  .27],
-    [.05, .69, .30, 0, -.18],
-    [.49, .24, .11, 6, -.47],
-    [.92, .36, .34, 8,  .19],
-    [.59, .90, .60, 3, -.22],
-  ].map(([center, level, depth, profile, offset]) => ({
-    center, level, depth, profile, offset, wave: Math.random() * Math.PI * 2,
+    [.410, .14, .13, 1, -.28],
+    [.660, .55, .07, 2, -.33],
+    [.160, .69, .24, 5,  .55],
+    [.785, .20, .43, 3,  .12],
+    [.910, .45, .19, 7, -.21],
+    [.285, .32, .32, 6,  .42],
+    [.535, .89, .72, 7,  .08],
+    [.035, .85, .27, 8, -.51],
+    [.660, .24, .38, 9, -.06],
+    [.285, .53, .09, 10, -.49],
+    [.535, .35, .04, 5, -.28],
+    [.910, .65, .46, 6, -.18],
+    [.035, .42, .22, 4, -.52],
+    [.785, .78, .16, 3, -.15],
+    [.410, .80, .54, 7,  .09],
+    [.160, .09, .84, 1,  .27],
+    [.225, .69, .30, 0, -.18],
+    [.475, .24, .11, 6, -.47],
+    [.725, .36, .34, 8,  .19],
+    [.975, .90, .60, 3, -.22],
+  ].map(([phase, level, depth, profile, offset]) => ({
+    phase, level, depth, profile, offset, wave: Math.random() * Math.PI * 2,
     parts: Array.from({ length: 4 }, () => ({})),
   }));
   let lastFrame = 0;
@@ -205,7 +207,10 @@ function createCloudField() {
       sprites = createCloudSprites(night, settings.cloudStyle, cottonAtlas);
       palette = key;
     }
-    const unit = Math.min(Math.max(width * .155, 90), height * .27) * settings.cloudSize / 100;
+    const mobile = width < 640;
+    const unit = (mobile ? Math.min(width * .36, height * .30) : Math.min(width * .155, height * .27))
+      * settings.cloudSize / 100;
+    const sizeVariation = settings.cloudSizeVariance / 100 * (mobile ? .65 : 1);
     const variation = settings.cloudShapeVariance / 100;
     // Let even the widest moving shoulder clear the viewport before wrapping.
     const extent = .5 + .12 * variation;
@@ -214,30 +219,33 @@ function createCloudField() {
       slices = orderClouds(clouds, active);
     }
     const margin = count >= 3 ? 1 : 0;
-    for (let i = 0; i < active; i++) {
+    // Keep hidden slots in phase too, so increasing the count after a
+    // long pause at a low setting doesn't introduce a cluster.
+    for (let i = 0; i < clouds.length; i++) {
       const cloud = clouds[i];
-      const projected = unit * (.66 + .63 * cloud.depth);
-      let span = projected * (1 + cloud.offset * settings.cloudSizeVariance / 100);
-      cloud.center += dt * (1 + span / width) / (145 - cloud.depth * 92);
-      if (dt && cloud.center * width > width + span * extent) {
+      cloud.phase += dt / (cloud.depth < .26 ? 130 : 94);
+      if (cloud.phase >= 1) {
         // Keep this depth slot on re-entry so other clouds and ducks
         // never jump across one another when an off-screen cloud wraps.
+        cloud.phase--;
         if (cloud.depth >= .6) {
           // Prefer low, wide shapes where a tall bank could hide the ducks.
           const shapes = [1, 3, 5, 7, 8, 11];
           cloud.profile = shapes[Math.floor(Math.random() * shapes.length)];
-          cloud.offset = randomBetween(-.7, .45);
+          cloud.offset = randomBetween(-.55, .45);
         } else {
           cloud.profile = Math.floor(Math.random() * cloudProfiles.length);
-          cloud.offset = randomBetween(-1, 1);
+          cloud.offset = randomBetween(-.65, .75);
         }
-        span = projected * (1 + cloud.offset * settings.cloudSizeVariance / 100);
-        cloud.center = -span * extent / width;
         cloud.variation = undefined;
       }
+      if (i >= active) continue;
+      const span = unit * (.66 + .63 * cloud.depth) * (1 + cloud.offset * sizeVariation);
       if (cloud.variation !== variation || cloud.cotton !== cotton) layoutCloud(cloud, variation, cotton);
       cloud.wave += dt * (.15 + cloud.depth * .16);
-      const x = cloud.center * width;
+      // Include both off-screen margins in the journey. A new size changes
+      // the distance travelled per second without changing the wrap time.
+      const x = cloud.phase * width + (2 * cloud.phase - 1) * extent * span;
       const y = height * cloud.level + Math.cos(cloud.wave) * unit * .05;
       for (let j = 0; j < cloud.parts.length; j++) {
         const slice = cloud.parts[j];
