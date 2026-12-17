@@ -1530,13 +1530,23 @@ function getDuckDrift(duck, progress) {
     : interpolateValue(duck.driftMid, duck.driftEnd, eased);
 }
 
-// Pool order is also the depth order used to interleave clouds. Project
-// around the current center without resampling the random size or path.
+// Pool order is also the depth order used to interleave clouds. Preserve
+// the current pose and random size, even while the clock is paused.
 function syncDuckDepth() {
   const last = duckPool.length - 1;
   const enabled = duckDepthToggle.checked && last > 0;
+  const now = performance.now();
   for (let i = 0; i <= last; i++) {
-    duckPool[i].depthScale = enabled ? .8 + .4 * (i / last) : 1;
+    const duck = duckPool[i];
+    const scale = enabled ? .45 + 1.3 * (i / last) ** 1.35 : 1;
+    if (duck.depthScale === scale) continue;
+    if (duck.asset && duck.spawnMode !== "super-sign") {
+      const progress = getDuckAnimationProgress(duck, now);
+      duck.duration *= Math.sqrt(duck.depthScale / scale);
+      duck.delay = -progress * duck.duration;
+      restartDuckAnimation(duck, now);
+    }
+    duck.depthScale = scale;
   }
 }
 
@@ -1636,7 +1646,7 @@ function refreshDuckSpeed(duck, now) {
 
   const progress = getDuckAnimationProgress(duck, now);
   const fullDistance = duckCanvasHeight + duck.size + 2 * duckClearance(duck);
-  duck.duration = createDurationProfile() * duck.fallDistance / fullDistance;
+  duck.duration = createDurationProfile() / Math.sqrt(duck.depthScale) * duck.fallDistance / fullDistance;
   duck.delay = -progress * duck.duration;
   restartDuckAnimation(duck, now);
 }
@@ -1702,7 +1712,10 @@ function configureFreshDuckSpawn(duck, occupied = null, phase = 0) {
   duck.sizeOffset = randomBetween(-1, 1);
   const logicalSize = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
   const profile = createDuckMotionProfile({ logicalSize });
-  const { size, duration } = applyDuckMotionProfile(duck, profile);
+  const { size } = applyDuckMotionProfile(duck, profile);
+  // Near ducks cross the view faster. A square root tempers the effect so
+  // even a small, distant duck still moves at a comfortable pace.
+  const duration = profile.mode === "super-sign" ? profile.duration : profile.duration / Math.sqrt(duck.depthScale);
   // Leave enough space beyond the viewport for a rotating foreground duck.
   const clearance = duckClearance(duck);
   const fallDistance = duckCanvasHeight + size + 2 * clearance;
@@ -1751,6 +1764,18 @@ function releaseDuck(pointerId) {
   requestDuckFrame();
 }
 
+function staggeredStarts(count) {
+  // Give every new duck its own slice of the flight. Shuffle before assigning
+  // depths, otherwise the faster foreground can catch the entire row ahead.
+  const phases = [];
+  for (let i = 0; i < count; i++) {
+    const slot = Math.floor(Math.random() * (i + 1));
+    phases[i] = phases[slot];
+    phases[slot] = (i + randomBetween(.15, .85)) / count;
+  }
+  return phases;
+}
+
 function renderDucks(reset = false) {
   const count = clamp(Math.round(state.count), 1, getManualCountMax());
   const wasDense = duckPool.length >= 150;
@@ -1773,14 +1798,11 @@ function renderDucks(reset = false) {
   syncDuckDepth();
   const now = performance.now();
   const occupied = [];
-  // A golden-ratio step keeps even a partial flock spread over the entire
-  // cycle, including ducks just outside the viewport. Never group by depth.
-  const phaseOrigin = randomBetween(.3, .7);
+  const phases = staggeredStarts(reset ? count : count - previousCount);
   for (let i = 0; i < count; i++) {
     const duck = duckPool[i];
     if (reset || !duck.asset) {
-      const phase = (phaseOrigin + i * .61803398875 + randomBetween(-.2, .2) / count) % 1;
-      configureFreshDuckSpawn(duck, occupied, phase);
+      configureFreshDuckSpawn(duck, occupied, phases.pop());
       restartDuckAnimation(duck, now);
     } else if (!duck.isDragged && duck.spawnMode !== "super-sign") {
       // Keep each duck's random size offset and its position while sliding.

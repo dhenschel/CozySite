@@ -30,8 +30,10 @@ und bei geänderten Bildern auch die App-Version anpassen.
   Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
   auf kleinen Bildschirmen und 1.000 ab 921 Pixeln Breite.
 - Unter **Entenregen → Größe nach Tiefe (Test)** lässt sich die Perspektive
-  versuchsweise einschalten. Die hinterste Ente erscheint 20 % kleiner,
-  die vorderste 20 % größer. Die zufällige Größenvariation wirkt zusätzlich.
+  versuchsweise einschalten. Die hinterste Ente erscheint 55 % kleiner,
+  die vorderste 75 % größer. Bei gleichem Grundtempo benötigt die hinterste
+  Ente ungefähr doppelt so lange für einen Durchlauf wie die vorderste.
+  Die zufällige Größen- und Tempovariation wirkt zusätzlich.
   Eine einzelne Ente und das große Schild-Event behalten ihre Größe.
   Zum direkten Vergleich den Regen pausieren und den Schalter umlegen.
   Beim Start und nach dem Zurücksetzen ist der Versuch ausgeschaltet.
