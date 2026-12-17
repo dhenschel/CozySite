@@ -1,16 +1,24 @@
 {
   "name": "CozySite",
   "short_name": "CozySite",
-  "description": "Gestalte deinen eigenen Entenregen: Passe Anzahl, Größe, Geschwindigkeit, seitliche Bewegung und Leuchtkraft der fallenden Enten live an.",
+  "description": "Gestalte deinen Entenregen oder finde die gesuchte Ente im bewegten Schwarm, bevor die Zeit abläuft.",
   "lang": "de",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#bae9ff",
-  "background_color": "#bae9ff",
-  "categories": ["entertainment"],
+  "theme_color": "#85d2ff",
+  "background_color": "#85d2ff",
+  "categories": [
+    "entertainment"
+  ],
   "icons": [
+    {
+      "src": "/images/ducks/web/icon.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/images/ducks/non_glowing_version/duck.png",
       "sizes": "950x950",

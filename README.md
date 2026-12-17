@@ -1,2 +1,174 @@
 # CozySite
-Just a website project of mine
+
+Eine statische Spielwiese mit Entenregen und einem Suchspiel gegen die Zeit.
+Die Oberfläche unterstützt Deutsch, Englisch, Französisch und Spanisch.
+Die Sprache folgt beim Laden der Browsereinstellung. Die manuelle Sprachwahl
+und der Rekord gelten bis zum Neuladen. Impressum und Datenschutz sind
+deutschsprachig.
+
+## Lokale Vorschau
+
+Im Projektordner mit Node.js starten und [CozySite](http://127.0.0.1:8173/) öffnen.
+
+```sh
+node tools/preview.cjs
+```
+
+Der Server lauscht nur auf der lokalen IPv4-Adresse. Strg+C beendet ihn.
+Die Website selbst benötigt weder Node.js noch einen Build. Für die
+WebP-Konvertierung aus den unveränderten PNGs siehe [Konvertierungsskript](tools/convert-ducks.cjs).
+Die Tag- und Nachtansichten für **Watte** sind in `images/clouds.webp`
+enthalten. Sie werden beim Start gemeinsam geladen. Um sie nach Änderungen am
+Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
+`node tools/render-clouds.cjs` ausführen.
+Bei Änderungen an den Webdateien die Versionsangaben in den HTML-Dateien
+und bei geänderten Bildern auch die App-Version anpassen.
+
+## Bedienung
+
+- Die Enten lassen sich mit der Maus oder einem Finger greifen und ziehen.
+  Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
+  auf kleinen Bildschirmen und 1.000 ab 921 Pixeln Breite.
+- Das Auge blendet die Bedienleisten aus. Ein weiteres Antippen oder Escape
+  holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
+- Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
+  zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
+  65 % ist die Voreinstellung, 100 % ergibt den ursprünglichen Verlauf.
+  Der Wert gilt für Tag, Nacht und das Suchspiel.
+- Im Grafikmenü öffnet ein Klick auf **Wolken**, **Windspuren** oder
+  **Sterne bei Nacht** die jeweiligen Regler. Der Schalter rechts blendet
+  den Effekt aus und wieder ein. Die Einstellungen bleiben dabei erhalten.
+  Pause hält alle Bewegungen an.
+- Unter **Wolken** und **Windspuren** lässt sich das **Tempo** jeweils
+  von 0 bis 300 % einstellen. 100 % ist die normale Geschwindigkeit.
+  Bei 0 % bleibt der jeweilige Effekt an Ort und Stelle sichtbar.
+- Die Seite startet mit sieben **Wolken** im Stil **Watte** bei 180 % Größe.
+  Einstellbar sind 1 bis 16 Wolken und Größen von 40 bis 300 %. Bei 0 %
+  Formvariation haben alle Wolken dieselbe feste Silhouette. Je höher
+  der Wert, desto stärker unterscheiden sich die zwölf Grundformen.
+  Während die Wolken ziehen, wachsen einzelne Teile langsam und andere
+  werden kleiner. Das Wolkentempo steuert auch diesen Formwandel.
+- **Watte** kombiniert unregelmäßige, dichte Kerne mit durchscheinenden Rändern.
+  Die einzelnen Teile behalten beim Skalieren ihre Proportionen. **Pur**
+  trennt die Ebenen mit abgestuften Blautönen, **Comic** hat runde Bögen
+  und warme Weißtöne ohne Kontur. Der Stil lässt sich auch in der Pause wechseln.
+  Jede Wolke liegt als Ganzes vor oder hinter einer anderen. Enten können
+  zwischen den vier Teilen einer Wolke hindurchfallen.
+- Jede der 1 bis 8 **Windspuren** besteht aus feinen Schleiern, die sich
+  mit unterschiedlichem Tempo durch eine Böe bewegen. Bei gleicher
+  Tempoeinstellung ist kräftiger Wind schneller und breiter als sanfter Wind.
+- Unter **Sterne bei Nacht** lassen sich 1 bis 200 Lichtpunkte mit warmem
+  oder kühlem Schimmer und einer Grundgröße von 2 bis 18 Pixeln einstellen.
+  Bei 0 % Größenvariation funkeln alle in gleicher Größe.
+  Voreingestellt sind 60 Sterne, bis 600 Pixel Bildschirmbreite sind es 27.
+
+## Suchspiel
+
+- Vor dem Start zwischen Leicht, Normal und Schwer sowie 30, 45 und
+  60 Sekunden wählen. Voreingestellt sind Leicht und 45 Sekunden.
+- Die abgebildete Ente antippen oder mit den Pfeiltasten auswählen und
+  mit Eingabe bestätigen. Ein Treffer bringt 100 Punkte und 3 Sekunden
+  bis zu einem Maximum von 60 Sekunden. Ein Fehlgriff kostet 5 Sekunden.
+  Die Zielente hat beim Antippen Vorrang, auch wenn andere Enten sie
+  vollständig verdecken. Eine Bewegungstoleranz von 100 ms berücksichtigt
+  Stellen, an denen die Zielente gerade noch war. Ein Tipp auf eine freie
+  Stelle bleibt ohne Zeitabzug.
+  Der Stern zeigt den Punktestand und das nächste Ziel in 500er-Schritten.
+  Die Rekorde gelten jeweils für eine Kombination aus Schwierigkeit und Zeit.
+- Auf Leicht startet die Suche mit zwei Motiven. Der Schwarm wächst bis
+  zur Gerätegrenze und wird schneller. Alle drei Runden kommt ein neues
+  Motiv hinzu, bis alle sechs im Spiel sind. Normal und Schwer steigen in
+  diese Entwicklung zwei bzw. fünf Stufen später ein.
+- Das Spielfeld übernimmt Tageszeit und Farbverlauf des Himmels. Die
+  Abprallpunkte richten sich nach den sichtbaren Rändern des jeweiligen
+  Motivs. Beim Verlassen des Tabs pausiert die Runde. Escape beendet das Spiel.
+
+## Darstellung bei großen Schwärmen
+
+Ab 200 Enten kann WebGL 2 die Bilder gebündelt zeichnen. Unter 150 Enten
+werden die dafür reservierten Texturen wieder freigegeben. Ohne geeignete
+Grafikbeschleunigung und nach Verlust des WebGL-Kontexts übernimmt Canvas 2D.
+Es nutzt vorverkleinerte Bilder und überspringt bei hoher Dichte vollständig
+verdeckte Enten. Ihre Bewegung läuft weiter.
+
+Sterne, Wolkenteile und Enten nutzen dieselbe Zeichenfläche. Bei großen
+Schwärmen begrenzt die Seite deren interne Auflösung anhand der Bildfläche
+und der gemessenen Bildabstände. Damit einzelne Aussetzer weniger Gewicht
+haben, fließen pro Bild höchstens 50 ms in den Durchschnitt ein. Die
+Bedienelemente bleiben scharf. Weniger Enten oder eine kleinere Größe geben
+die Auflösung wieder frei.
+
+### Lokale Messung mit 1.000 Enten vor dem Ausbau der Grafikoptionen
+
+Verglichen wurde die vorherige lokale Canvas-Version mit der Überarbeitung
+bei 1366 × 768 Pixeln, Pixeldichte 1, aktiven Wolken, regulären Enten und
+deaktivierten Zufallsereignissen. Pro Durchlauf wurden nach dem Aufwärmen
+vier Sekunden lang die Aufrufe von `requestAnimationFrame` gezählt.
+
+| Browser | Entengröße | Vorher pro Sekunde | Danach pro Sekunde |
+| --- | ---: | ---: | ---: |
+| Firefox 162 | 82 px | 18–24 | 100 |
+| Opera GX | 82 px | 100 | 100 |
+| Chrome 159 ohne GPU | 82 px | 9 | 51 |
+| Chrome 159 ohne GPU | 220 px | 5 | 30 |
+| Chrome 159 ohne GPU | 420 px | 3 | 26 |
+
+Firefox und Opera GX liefen zweimal in wechselnder Reihenfolge. Der zusätzliche
+Chrome-Test mit abgeschalteter Beschleunigung lief einmal je Bildgröße. In
+diesem Test sank die interne Auflösung des Regens auf 683 × 384 Pixel.
+Alle Tests liefen ohne sichtbares Browserfenster. Die Aufrufe messen die
+Animationsschleife. Die Zahl der tatsächlich angezeigten Bilder und die
+Leistung auf einem anderen Gerät können abweichen.
+
+Ein weiterer Vergleich mit zweigeteilten Wolken und sanften Windspuren
+ergab in Firefox und Opera GX jeweils rund 100 Animationsaufrufe pro Sekunde
+bei 82 Pixeln Entengröße. Opera GX erreichte diesen Wert auch bei Nacht mit
+Sternen, kräftigem Wind und maximaler Leuchtkraft. Beide Browser nutzten
+WebGL 2. Gemessen wurde jeweils ein Durchlauf über vier Sekunden.
+
+Beim Start mit regulären Enten lieferte der lokale Server in Chrome rund
+0,27 MB in 13 Anfragen aus. Das schließt Schriften und Icons ein. Weitere
+Motive werden bei Bedarf geladen. Der frühere Git-Stand `e943983` benötigte
+im ersten Vergleich 12,75 MB in 33 Anfragen.
+
+## Für später vorgemerkt
+
+- Den Schriftzug und die Ente daneben als gemeinsames Logo überarbeiten.
+- Weitere Tiere und Sondervarianten entwerfen.
+- Die Sicherheitsmaßnahmen für den Livebetrieb separat prüfen.
+
+## Sicherheit beim Veröffentlichen
+
+Die HTML-Dateien begrenzen per Content Security Policy die zulässigen
+Ressourcen auf lokale Dateien. Die Hauptseite nutzt zusätzlich
+[Trusted Types](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/require-trusted-types-for)
+in unterstützten Browsern. Der externe Unterstützungslink hat kein eingebettetes
+Widget. Ein normaler Seitenaufruf benötigt keine Drittanbieteranfragen.
+
+1. In den [Pages-Einstellungen](https://github.com/dhenschel/CozySite/settings/pages)
+   [Enforce HTTPS](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https)
+   aktivieren und die Weiterleitung prüfen. Ein direkter HTTP-Aufruf sollte
+   mit einem Redirect zur HTTPS-Adresse antworten.
+2. Die zusätzlichen HTTP-Header in [tools/preview.cjs](tools/preview.cjs)
+   gelten nur für die Vorschau. Für die Live-Seite müssen der Hostingdienst
+   oder ein vorgeschalteter Proxy sie ausliefern. Insbesondere wirkt
+   [frame-ancestors](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)
+   nur als HTTP-Header. Er verhindert hier die Einbettung in fremde Seiten.
+   [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html)
+   beschreibt die einzelnen Schutzmaßnahmen.
+3. Nach dem Veröffentlichen die tatsächlichen Antworten prüfen.
+
+```sh
+curl.exe --head http://www.cozysite.de/
+curl.exe --head https://www.cozysite.de/
+```
+
+Die lokale Vorschau sendet zusätzlich zu den Meta-Angaben diese Header.
+
+```http
+Content-Security-Policy: frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Referrer-Policy: no-referrer
+```

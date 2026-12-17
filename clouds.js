@@ -1,0 +1,438 @@
+// Seven reusable pieces share the rain renderer's texture array with the ducks
+// and stars. Keep their canvases for picking ducks through transparent areas.
+// Each volume is 512 pixels wide. Its natural height also determines its
+// row in the two-column texture baked by tools/render-clouds.cjs.
+const cottonRows = { crown: 416, left: 304, right: 248, base: 176, mound: 480, billow: 224, bank: 120 };
+if (typeof module !== "undefined") module.exports = { cottonRows };
+
+function createCloudSprites(night, style, atlas) {
+  function sprite(height, paint) {
+    const image = document.createElement("canvas");
+    image.width = 512;
+    image.height = height;
+    paint(image.getContext("2d", { willReadFrequently: true }));
+    return { image, sourceWidth: image.width, sourceHeight: image.height };
+  }
+
+  if (style === "cotton" && atlas?.naturalWidth) {
+    // tools/render-clouds.cjs bakes two lighting conditions for every volume.
+    const width = atlas.naturalWidth / 2;
+    let top = 0;
+    const sprites = {};
+    for (const [name, height] of Object.entries(cottonRows)) {
+      sprites[name] = sprite(height, ctx => {
+        ctx.drawImage(atlas, night ? width : 0, top, width, height, 0, 0, 512, height);
+      });
+      top += height;
+    }
+    return sprites;
+  }
+
+  function puff(height, color, shape) {
+    return sprite(height * 2, ctx => {
+      ctx.scale(2, 2);
+      ctx.fillStyle = color;
+      ctx.fill(new Path2D(shape));
+    });
+  }
+
+  if (style === "plain") {
+    const [back, left, right, front] = night
+      ? ["#5d7cae", "#738fc0", "#85a1cf", "#9eb6df"]
+      : ["#d3ebff", "#e2f3ff", "#edf8ff", "#ffffff"];
+    return {
+      crown: puff(198, back, "M4 123 C4 53 60 4 131 4 C205 4 252 54 252 121 Q252 194 123 194 Q4 194 4 123Z"),
+      left: puff(150, left, "M4 94 Q4 52 52 47 C91 -22 243 -7 252 94 Q252 146 117 146 Q4 146 4 94Z"),
+      right: puff(146, right, "M4 97 C4 38 63 4 132 4 C198 4 252 45 252 91 Q252 142 137 142 Q4 142 4 97Z"),
+      base: puff(82, front, "M4 49 C4 25 36 14 67 19 C112 -9 167 4 184 24 C221 15 252 30 252 49 Q252 78 181 78 H80 Q4 78 4 49Z"),
+      mound: puff(190, back, "M4 120 C4 91 25 65 64 58 C96 -26 252 -17 252 111 Q252 186 143 186 Q4 186 4 120Z"),
+      billow: puff(190, back, "M4 112 C4 2 117 -28 174 45 C222 47 252 80 252 121 Q252 186 125 186 Q4 186 4 112Z"),
+      bank: puff(82, front, "M4 54 C4 27 42 13 83 23 C126 -8 181 3 202 30 Q252 24 252 55 Q252 77 218 77 H38 Q4 77 4 54Z"),
+    };
+  }
+
+  // Rounded shoulders and a warm, scalloped front echo the duck's feathers.
+  const [back, left, right, front] = night
+    ? ["#96acdc", "#6e88bc", "#8099cb", "#b3c7ed"]
+    : ["#fffaf0", "#e0eff9", "#f1f5f9", "#fffef8"];
+  return {
+    crown: puff(206, back, `M4 128 C4 89 26 58 61 51 C76 17 108 3 143 3
+      C202 3 252 54 252 123 C252 185 193 202 124 202 C41 202 4 185 4 128Z`),
+    left: puff(156, left, `M5 101 C5 73 23 54 52 54 C61 22 89 5 124 5
+      C189 5 251 43 251 98 Q251 145 146 146 C113 146 93 141 89 137
+      C58 163 5 143 5 101Z`),
+    right: puff(160, right, `M4 87 C4 33 49 4 104 4 C150 4 177 27 185 49
+      C224 44 252 68 252 103 C252 143 210 157 177 144 C158 162 122 156 112 149
+      C50 156 4 147 4 87Z`),
+    base: puff(92, front, `M4 53 C4 31 30 18 57 23 C78 -1 124 0 147 17
+      C176 7 202 14 212 30 C235 25 252 40 252 56 C252 75 225 83 196 77
+      C177 90 151 90 126 83 C98 94 70 88 60 81 C27 86 4 73 4 53Z`),
+    mound: puff(190, back, `M5 129 C5 80 46 61 71 65 C78 34 104 28 123 31
+      C155 -16 228 3 233 71 C269 103 254 166 198 174 Q152 194 82 182
+      Q5 182 5 129Z`),
+    billow: puff(190, back, `M3 121 C3 61 37 4 91 4 C127 4 151 18 168 48
+      C205 35 250 64 252 113 C255 169 221 188 130 186 Q3 188 3 121Z`),
+    bank: puff(84, front, `M16 63 Q16 37 52 39 C68 10 97 12 111 19 C146 -6 190 6 207 37
+      Q242 33 248 62 C249 75 223 76 201 76 H45 Q16 77 16 63Z`),
+  };
+}
+
+// Relative height, crown center and span, left and right spans and rises,
+// then the width and rise of the lower bank. Interpolate these dimensions
+// together so every position of the shape slider keeps the pieces joined.
+const cloudProfiles = [
+  [.46, .48, .57, .47, .60, .51, .67, .78, .38],
+  [.26, .63, .42, .62, .68, .39, .58, .88, .40],
+  [.66, .40, .72, .46, .50, .58, .69, .78, .44],
+  [.34, .29, .52, .43, .55, .66, .77, .83, .41],
+  [.52, .60, .61, .57, .68, .46, .51, .72, .45],
+  [.235, .40, .44, .49, .57, .59, .76, .88, .47],
+  [.57, .45, .54, .52, .72, .47, .52, .76, .43],
+  [.41, .67, .55, .64, .79, .40, .56, .70, .44],
+  [.23, .54, .58, .48, .62, .46, .71, .91, .39],
+  [.53, .39, .66, .53, .51, .57, .86, .86, .43],
+  [.46, .39, .75, .41, .63, .53, .52, .66, .43],
+  [.36, .51, .78, .35, .39, .54, .90, .85, .42],
+];
+
+// The volume shapes differ in height as well as silhouette. Vary their
+// scale and placement, never stretch their texture to fit a cartoon outline.
+const cottonProfiles = [
+  ["crown", "left", "right", "base"],
+  ["right", "billow", "base", "bank"],
+  ["mound", "right", "left", "base"],
+  ["left", "base", "billow", "bank"],
+  ["crown", "billow", "right", "base"],
+  ["billow", "base", "bank", "bank"],
+  ["left", "mound", "billow", "base"],
+  ["left", "right", "base", "bank"],
+  ["billow", "bank", "base", "bank"],
+  ["crown", "billow", "mound", "base"],
+  ["left", "right", "billow", "base"],
+  ["right", "base", "left", "bank"],
+];
+
+function layoutCloud(cloud, variation, cotton) {
+  const shape = cloudProfiles[cloud.profile];
+  const [height, x, span, left, leftRise, right, rightRise, base, baseRise] =
+    cloudProfiles[0].map((v, i) => v + (shape[i] - v) * variation);
+  const profile = variation === 0 ? 0 : cloud.profile;
+  const names = cotton ? cottonProfiles[profile] : [
+    ["crown", "mound", "billow"][profile % 3], "left", "right", profile % 2 ? "bank" : "base",
+  ];
+  function place(i, center, width, bottom, rise) {
+    const part = cloud.parts[i];
+    part.part = names[i];
+    part.span = width;
+    part.rise = cotton ? width * cottonRows[part.part] / 512 : rise * height;
+    part.offsetX = center - .5;
+    // The tall volumes have a larger translucent fringe at the foot.
+    // Align their dense lower edges with the rest of the cloud.
+    part.offsetY = (bottom - .5) * height - part.rise / 2;
+    if (cotton) part.offsetY += .13 * (part.rise - .2);
+  }
+  place(0, x, span, .89, .89);
+  place(1, left / 2, left, .93, leftRise);
+  place(2, 1 - right / 2, right, .93, rightRise);
+  place(3, .50 + (x - .5) * .22, base, 1, baseRise);
+  cloud.variation = variation;
+  cloud.cotton = cotton;
+}
+
+// Give each cloud the space between the midpoints to its neighbors. Ducks
+// can pass through that interval, but no other cloud can cut into it.
+function orderClouds(clouds, count) {
+  const ordered = clouds.slice(0, count).sort((a, b) => a.depth - b.depth);
+  return ordered.flatMap((cloud, i) => {
+    const start = i === 0 ? 0 : (ordered[i - 1].depth + cloud.depth) / 2;
+    const end = i === count - 1 ? 1 : (cloud.depth + ordered[i + 1].depth) / 2;
+    cloud.parts.forEach((part, j) => {
+      part.depth = start + (end - start) * (j + .5) / cloud.parts.length;
+    });
+    return cloud.parts;
+  });
+}
+
+function createCloudField() {
+  let sprites, palette;
+  const cottonAtlas = new Image();
+  cottonAtlas.decoding = "async";
+  cottonAtlas.onload = cottonAtlas.onerror = requestDuckFrame;
+  cottonAtlas.src = versionedUrl("images/clouds.webp");
+  let cotton = false;
+  const clouds = [
+    // Center in viewport coordinates, depth, profile, size offset
+    [.43, .15, .12, 1, -.41],
+    [.76, .42, .22, 2, -.57],
+    [.32, .70, .31, 5,  .55],
+    [.81, .19, .44, 3,  .12],
+    [.54, .52, .56, 7, -.09],
+    [.18, .31, .69, 6,  .68],
+    [.77, .72, .82, 4,  .87],
+    [.48, .82, .36, 8, -.81],
+    [.69, .26, .58, 9,  .26],
+    [.13, .57, .16, 10, -.62],
+    [.59, .35, .77, 11, -.28],
+    [.94, .53, .39, 6,  .39],
+    [.38, .43, .72, 4, -.49],
+    [.61, .65, .26, 3, -.75],
+    [.26, .18, .54, 7,  .09],
+    [.16, .79, .85, 1,  .41],
+  ].map(([center, level, depth, profile, offset]) => ({
+    center, level, depth, profile, offset, wave: Math.random() * Math.PI * 2,
+    parts: Array.from({ length: 4 }, () => ({})),
+  }));
+  let lastFrame = 0;
+  let active = 0;
+  let slices = [];
+
+  function update(now, width, height, count, night, paused, settings) {
+    const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 : 0;
+    lastFrame = paused ? 0 : now;
+    const key = settings.cloudStyle + (night ? "-night" : "-day");
+    if (palette !== key) {
+      // Avoid flashing cartoon shapes while the default sky is loading.
+      // A failed download falls back to Comic, even on a paused frame.
+      if (settings.cloudStyle === "cotton" && !cottonAtlas.complete) return [];
+      cotton = settings.cloudStyle === "cotton" && cottonAtlas.naturalWidth > 0;
+      sprites = createCloudSprites(night, settings.cloudStyle, cottonAtlas);
+      palette = key;
+    }
+    const unit = Math.min(Math.max(width * .155, 90), height * .27) * settings.cloudSize / 100;
+    const variation = settings.cloudShapeVariance / 100;
+    // Let even the widest moving shoulder clear the viewport before wrapping.
+    const extent = .5 + .12 * variation;
+    if (active !== settings.cloudCount) {
+      active = settings.cloudCount;
+      slices = orderClouds(clouds, active);
+    }
+    const margin = count >= 3 ? 1 : 0;
+    for (let i = 0; i < active; i++) {
+      const cloud = clouds[i];
+      let span = unit * (1 + cloud.offset * settings.cloudSizeVariance / 100);
+      cloud.center += dt * (1 + span / width) / (145 - cloud.depth * 92);
+      if (dt && cloud.center * width > width + span * extent) {
+        // Keep this depth slot on re-entry so other clouds and ducks
+        // never jump across one another when an off-screen cloud wraps.
+        cloud.profile = Math.floor(Math.random() * cloudProfiles.length);
+        cloud.offset = randomBetween(-1, 1);
+        span = unit * (1 + cloud.offset * settings.cloudSizeVariance / 100);
+        cloud.center = -span * extent / width;
+        cloud.variation = undefined;
+      }
+      if (cloud.variation !== variation || cloud.cotton !== cotton) layoutCloud(cloud, variation, cotton);
+      cloud.wave += dt * (.15 + cloud.depth * .16);
+      const x = cloud.center * width;
+      const y = height * cloud.level + Math.cos(cloud.wave) * unit * .05;
+      for (let j = 0; j < cloud.parts.length; j++) {
+        const slice = cloud.parts[j];
+        slice.asset = sprites[slice.part];
+        // Stagger the build-up and decay of neighboring lobes. Grow upward
+        // from their lower edges and keep both texture axes at the same scale.
+        const phase = cloud.wave * (1 + j * .09) + j * 2.2;
+        const change = .68 * Math.sin(phase) + .32 * Math.sin(phase * .57 + j);
+        const amplitude = j === 0 ? .19 : j === 3 ? .06 : .14;
+        const growth = variation * amplitude * change;
+        const drift = variation * amplitude * .28 * Math.cos(phase * .81);
+        slice.width = slice.span * span * (1 + growth);
+        slice.height = slice.rise * span * (1 + growth);
+        slice.x = x + (slice.offsetX + drift) * span;
+        slice.y = y + (slice.offsetY - .38 * slice.rise * growth) * span;
+        slice.before = Math.max(margin, Math.min(count - margin, Math.round(count * slice.depth)));
+      }
+    }
+    return slices;
+  }
+
+  return { update };
+}
+
+// Bake the luminous core and diffuse halo together. Two color temperatures
+// fit alongside the cloud and duck textures in the rain renderer.
+function createStarField() {
+  function sprite(tint) {
+    const image = document.createElement("canvas");
+    image.width = image.height = 64;
+    const ctx = image.getContext("2d", { willReadFrequently: true });
+    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, "#ffffff");
+    glow.addColorStop(.18, "#ffffff");
+    glow.addColorStop(.28, tint + "eb");
+    glow.addColorStop(.4, tint + "54");
+    glow.addColorStop(.64, tint + "19");
+    glow.addColorStop(1, tint + "00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 64, 64);
+    return { image, sourceWidth: 64, sourceHeight: 64 };
+  }
+
+  const warm = sprite("#ffe2b6");
+  const cool = sprite("#c5dfff");
+  const stars = [];
+  let lastFrame = 0;
+  return function draw(now, width, height, paused, drawSprite, settings) {
+    const dt = lastFrame && !paused ? Math.min(now - lastFrame, 100) : 0;
+    lastFrame = paused ? 0 : now;
+    // Keep existing stars in place when the user changes count or size.
+    while (stars.length < settings.starCount) {
+      const bright = stars.length % 4 === 0;
+      stars.push({
+        asset: Math.random() < .35 ? warm : cool,
+        brightness: bright ? 1 : randomBetween(.67, .97),
+        offset: bright ? randomBetween(.35, 1) : randomBetween(-.7, -.1),
+        x: randomBetween(.02, .98),
+        y: randomBetween(.02, .94),
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.PI / randomBetween(900, 2600),
+      });
+    }
+    const spread = settings.starSizeVariance / 100;
+    for (let i = 0; i < settings.starCount; i++) {
+      const star = stars[i];
+      star.phase += star.speed * dt;
+      const light = .83 + .11 * Math.sin(star.phase) + .06 * Math.sin(star.phase * 2.71);
+      const size = Math.max(1, settings.starSize * (1 + spread * star.offset));
+      drawSprite(star.asset, star.x * width, star.y * height, size, size, star.brightness * light);
+    }
+  };
+}
+
+// A gust carries several wisps of mist. Each wisp advects at its own speed
+// through the same changing flow, separating and rejoining its neighbors.
+function createWindField(container) {
+  const trails = [
+    { level: .30, progress: .43, speed: 110, phase: 0 },
+    { level: .55, progress: .24, speed: 92, phase: 230 },
+    { level: .18, progress: .52, speed: 130, phase: 350 },
+    { level: .78, progress: .37, speed: 100, phase: 85 },
+    { level: .45, progress: .90, speed: 120, phase: 275 },
+    { level: .12, progress: .19, speed: 98, phase: 155 },
+    { level: .26, progress: .81, speed: 111, phase: 405 },
+    { level: .70, progress: .58, speed: 136, phase: 45 },
+  ];
+  let lastFrame = 0;
+  let strength = "soft";
+  let active = 0;
+  const canvasWidth = 416;
+  const canvasHeight = 192;
+
+  // A small library of windblown fibers. Drawing them into transparent
+  // brushes once keeps individual hairlines out of the animation loop.
+  function makeMist() {
+    const image = document.createElement("canvas");
+    image.width = 224;
+    image.height = 96;
+    const ctx = image.getContext("2d");
+    const taper = ctx.createLinearGradient(0, 0, image.width, 0);
+    taper.addColorStop(0, "#ffffff00");
+    taper.addColorStop(.4, "#ffffff");
+    taper.addColorStop(1, "#ffffff00");
+    ctx.strokeStyle = taper;
+    for (let group = 0; group < 7; group++) {
+      const y = randomBetween(29, 67);
+      const curl = randomBetween(-21, 21);
+      const slope = randomBetween(-16, 16);
+      for (let strand = 0; strand < 32; strand++) {
+        const base = y + randomBetween(-9, 9);
+        const lift = curl + randomBetween(-7, 7);
+        ctx.globalAlpha = randomBetween(.024, .085);
+        ctx.lineWidth = randomBetween(.6, 2.8);
+        ctx.beginPath();
+        ctx.moveTo(0, base - slope);
+        ctx.bezierCurveTo(84, base + lift, 138, base - lift, 224, base + slope);
+        ctx.stroke();
+      }
+    }
+    return image;
+  }
+  const mist = Array.from({ length: 6 }, makeMist);
+
+  // Let small packets travel through a gust at different speeds. A pair
+  // of traveling waves drives the local height and direction of the flow.
+  function paint({ ctx, distance, phase }, strong, night) {
+    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+    const flow = distance + phase;
+    const density = (night ? .46 : 1.28) * (strong ? 1.3 : 1);
+    const spread = strong ? 1.36 : 1;
+    const bend = .11 * Math.sin(flow / 189);
+    const reach = 229 + 48 * Math.cos(flow / 135);
+    for (let i = 0; i < 24; i++) {
+      const lane = i % 3 - 1;
+      const t = (i / 24 + flow * (.0022 + lane * .00049)) % 1;
+      const fade = Math.sin(t * Math.PI);
+      const x = (t - .5) * reach;
+      const wave = (x - flow * .31) / 61;
+      const eddy = (x - flow * .64 + 12 * lane) / 29;
+      const shear = lane * (12 + 10 * Math.sin(wave + .4)) * spread;
+      const y = x * bend + 11 * Math.sin(wave) + 3 * Math.cos(eddy) + shear;
+      const angle = bend + .18 * Math.cos(wave) - .1 * Math.sin(eddy)
+        + lane * .16 * spread * Math.cos(wave + .4);
+      const length = 92 + 35 * Math.sin(flow / 92 + i * 7.5);
+      const breadth = (16 + 32 * (1 - t)) * spread * (1 + .2 * Math.cos(eddy));
+      ctx.save();
+      ctx.translate(canvasWidth / 2 + x, canvasHeight / 2 + y);
+      ctx.rotate(angle);
+      // Localized patches pass through the flow instead of brightening
+      // the entire gust at once.
+      const patch = .82 + .28 * Math.sin(eddy + lane + i * 1.3);
+      ctx.globalAlpha = density * fade * patch * (lane ? .17 : .26);
+      ctx.drawImage(mist[i % mist.length], -length / 2, -breadth / 2, length, breadth);
+      ctx.restore();
+    }
+  }
+
+  function configure(value, count) {
+    strength = value;
+    active = value === "off" ? 0 : Math.min(count, trails.length);
+    container.hidden = !active;
+    for (const [i, trail] of trails.entries()) {
+      if (i < active && !trail.ctx) {
+        const canvas = document.createElement("canvas");
+        container.append(canvas);
+        trail.ctx = canvas.getContext("2d");
+        trail.distance = 0;
+      }
+      if (trail.ctx) trail.ctx.canvas.hidden = i >= active;
+    }
+    if (container.hidden) lastFrame = 0;
+  }
+
+  function update(now, width, height, paused, night, speed) {
+    if (container.hidden) return;
+    const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * speed / 100 : 0;
+    lastFrame = paused ? 0 : now;
+    const strong = strength === "fresh";
+    const scale = Math.min(1.2, Math.max(.58, width / 1320));
+    const span = canvasWidth * scale;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    for (let i = 0; i < active; i++) {
+      const trail = trails[i];
+      const { ctx } = trail;
+      const canvas = ctx.canvas;
+      const resize = trail.scale !== scale || trail.ratio !== ratio;
+      if (resize) {
+        trail.scale = scale;
+        trail.ratio = ratio;
+        canvas.width = Math.round(span * ratio);
+        canvas.height = Math.round(canvasHeight * scale * ratio);
+        canvas.style.width = span + "px";
+        canvas.style.height = canvasHeight * scale + "px";
+        ctx.setTransform(canvas.width / canvasWidth, 0, 0, canvas.height / canvasHeight, 0, 0);
+      }
+      const gust = 1 + .21 * Math.sin((trail.distance + trail.phase) / 58);
+      const step = dt * trail.speed * gust * (strong ? 1.7 : 1);
+      trail.distance += step;
+      trail.progress = (trail.progress + step * scale / (width + span)) % 1;
+      const x = (width + span) * trail.progress - span;
+      const y = trail.level * height + scale * (18 * Math.sin((trail.distance + trail.phase) / 165) - canvasHeight / 2);
+      canvas.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+      if (step || resize || trail.night !== night || trail.strong !== strong) {
+        paint(trail, strong, night);
+        trail.night = night;
+        trail.strong = strong;
+      }
+    }
+  }
+
+  return { configure, update };
+}

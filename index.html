@@ -1,17 +1,16 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" class="panel-collapsed">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Expires" content="0" />
-    <meta name="theme-color" content="rgb(186, 233, 255)" />
-    <meta name="app-version" content="2026.03.22-7" />
+    <meta name="theme-color" content="#85d2ff" />
+    <meta name="app-version" content="2026.12.17-10" />
     <title>CozySite</title>
     <meta
       name="description"
-      content="Gestalte deinen eigenen Entenregen: Passe Anzahl, Größe, Geschwindigkeit, seitliche Bewegung und Leuchtkraft der fallenden Enten live an."
+      content="Gestalte deinen Entenregen oder finde die gesuchte Ente im bewegten Schwarm, bevor die Zeit abläuft."
     />
     <meta
       name="robots"
@@ -25,7 +24,7 @@
     <meta property="og:title" content="CozySite" />
     <meta
       property="og:description"
-      content="Gestalte deinen eigenen Entenregen: Passe Anzahl, Größe, Geschwindigkeit, seitliche Bewegung und Leuchtkraft der fallenden Enten live an."
+      content="Gestalte deinen Entenregen oder finde die gesuchte Ente im bewegten Schwarm, bevor die Zeit abläuft."
     />
     <meta property="og:url" content="https://www.cozysite.de/" />
     <meta
@@ -41,24 +40,24 @@
     <meta name="twitter:title" content="CozySite" />
     <meta
       name="twitter:description"
-      content="Gestalte deinen eigenen Entenregen: Passe Anzahl, Größe, Geschwindigkeit, seitliche Bewegung und Leuchtkraft der fallenden Enten live an."
+      content="Gestalte deinen Entenregen oder finde die gesuchte Ente im bewegten Schwarm, bevor die Zeit abläuft."
     />
     <meta
       name="twitter:image"
       content="https://www.cozysite.de/images/ducks/non_glowing_version/duck.png"
     />
     <meta name="twitter:image:alt" content="Weiße Cartoon-Ente aus dem CozySite Entenregen" />
-
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="950x950"
-      href="/images/ducks/non_glowing_version/duck.png"
-    />
     <link rel="apple-touch-icon" href="/images/ducks/non_glowing_version/duck.png" />
-    <link rel="manifest" href="/manifest.webmanifest?v=2026.07.22-1" />
-    <link rel="stylesheet" href="style.css?v=2026.08.11-mobile-3" />
-    <script src="script.js?v=2026.03.22-7" defer></script>
+    <link rel="icon" type="image/png" href="images/ducks/web/icon.png" />
+    <link rel="manifest" href="manifest.webmanifest?v=2026.12.17-10" />
+    <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="images/ducks/web/non_glowing_version/duck.webp?v=2026.12.17-10" as="image" />
+    <link rel="stylesheet" href="style.css?v=2026.12.17-10" />
+    <script defer src="i18n.js?v=2026.12.17-10"></script>
+    <script defer src="clouds.js?v=2026.12.17-10"></script>
+    <script defer src="rain-renderer.js?v=2026.12.17-10"></script>
+    <script defer src="script.js?v=2026.12.17-10"></script>
+    <script defer src="game.js?v=2026.12.17-10"></script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -68,18 +67,18 @@
             "@id": "https://www.cozysite.de/#website",
             "url": "https://www.cozysite.de/",
             "name": "CozySite",
-            "description": "Gestalte deinen eigenen Entenregen: Passe Anzahl, Größe, Geschwindigkeit, seitliche Bewegung und Leuchtkraft der fallenden Enten live an.",
-            "inLanguage": "de"
+            "description": "Gestalte deinen Entenregen oder finde die gesuchte Ente im bewegten Schwarm, bevor die Zeit abläuft.",
+            "inLanguage": ["de", "en", "fr", "es"]
           },
           {
             "@type": "WebApplication",
             "@id": "https://www.cozysite.de/#application",
             "url": "https://www.cozysite.de/",
-            "name": "Entenregen-Konfigurator",
-            "description": "Gestalte deinen eigenen Entenregen: Passe Anzahl, Größe, Geschwindigkeit, seitliche Bewegung und Leuchtkraft der fallenden Enten live an.",
+            "name": "CozySite",
+            "description": "Gestalte deinen Entenregen oder finde die gesuchte Ente im bewegten Schwarm, bevor die Zeit abläuft.",
             "applicationCategory": "EntertainmentApplication",
             "operatingSystem": "Any",
-            "inLanguage": "de",
+            "inLanguage": ["de", "en", "fr", "es"],
             "isAccessibleForFree": true,
             "image": "https://www.cozysite.de/images/ducks/non_glowing_version/duck.png",
             "isPartOf": {
@@ -91,340 +90,323 @@
     </script>
   </head>
   <body>
-    <button
-      class="ui-visibility-toggle"
-      id="uiVisibilityToggle"
-      type="button"
-      aria-pressed="false"
-      aria-label="Bedienelemente ausblenden"
-    >
-      <span class="ui-visibility-icon ui-visibility-icon--visible" aria-hidden="true">
-        <svg viewBox="0 0 24 24" focusable="false">
-          <path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z" />
-          <circle cx="12" cy="12" r="3.2" />
-        </svg>
-      </span>
-      <span class="ui-visibility-icon ui-visibility-icon--hidden" aria-hidden="true">
-        <svg viewBox="0 0 24 24" focusable="false">
-          <path d="M3 3 21 21" />
-          <path d="M10.7 6.2A11 11 0 0 1 12 6c6.3 0 10 6 10 6a18.7 18.7 0 0 1-4 4.2" />
-          <path d="M6.3 6.8A17.8 17.8 0 0 0 2 12s3.7 6 10 6c.5 0 1 0 1.5-.1" />
-          <path d="M9.9 9.9a3.2 3.2 0 0 0 4.2 4.2" />
-        </svg>
-      </span>
-    </button>
-    <label class="theme-switch" for="nightModeToggle">
-      <span class="theme-switch-label" id="themeSwitchLabel">Tagmodus</span>
-      <span class="theme-switch-control">
-        <input id="nightModeToggle" type="checkbox" />
-        <span class="theme-switch-slider" aria-hidden="true"></span>
-      </span>
-    </label>
-    <div class="glass-blur-sentinel" aria-hidden="true"></div>
+    <div class="sky" aria-hidden="true">
+      <div class="wind"></div>
+    </div>
     <canvas class="duck-rain" id="duckRain" aria-hidden="true"></canvas>
-    <main class="page-shell">
-      <div class="panel-stack">
-        <section class="glass-card" id="glassCard">
-          <div class="card-copy">
-            <p class="eyebrow">CozySite Playground</p>
-            <h1>Entenregen Konfigurator</h1>
-            <p class="intro">
-              Passe die fallenden Enten live an. Jeder Regler steuert einen Basiswert,
-              und der passende Abweichungs-Regler bestimmt, wie stark einzelne Enten
-              zufällig davon abweichen dürfen.
-            </p>
+    <canvas class="duck-rain" id="duckBatch" aria-hidden="true" hidden></canvas>
+    <header>
+      <h1><img src="images/ducks/web/icon.png" width="46" height="46" alt="" draggable="false" />CozySite</h1>
+      <div class="toolbar">
+        <label class="locale">
+          <svg class="icon icon-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5q-8 9.5 0 19 8-9.5 0-19Z"/></svg>
+          <span id="localeCode" aria-hidden="true">DE</span>
+          <svg class="icon icon-down" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <select id="languagePicker" data-label="language">
+            <option lang="de" value="de">Deutsch</option>
+            <option lang="en" value="en">English</option>
+            <option lang="fr" value="fr">Français</option>
+            <option lang="es" value="es">Español</option>
+          </select>
+        </label>
+        <label class="theme-switch">
+          <input id="nightModeToggle" type="checkbox" data-label="night" />
+          <svg class="icon icon-day" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/></svg>
+          <svg class="icon icon-night" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 14.3A9.2 9.2 0 0 1 9.7 3.1a9.1 9.1 0 1 0 11.2 11.2Z"/></svg>
+        </label>
+      </div>
+    </header>
+    <main>
+      <div class="dock">
+        <button id="panelToggle" type="button" aria-controls="glassCard" aria-expanded="false" data-label="settings">
+          <svg class="icon icon-settings" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg><span data-i18n="settings">Einstellungen</span>
+        </button>
+        <button class="primary" id="gameToggle" type="button" aria-haspopup="dialog">
+          <svg class="icon icon-find" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7 10q.3-2.6 3-3"/></svg><span data-i18n="play">Suchspiel</span>
+        </button>
+        <span class="divider"></span>
+        <button class="icon-button" id="pauseToggle" type="button" data-label="pause"><svg class="icon icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg><svg class="icon icon-resume" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4v16l12-8Z"/></svg></button>
+        <button class="icon-button" id="uiVisibilityToggle" type="button" data-label="hide"><svg class="icon icon-hide" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="icon icon-show" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10 5.8a9 9 0 0 1 2-.3C18.3 5.5 22 12 22 12a19 19 0 0 1-3 3.8M6 7.7A18 18 0 0 0 2 12s3.7 6.5 10 6.5a11 11 0 0 0 4-.8M10 10a3 3 0 0 0 4.2 4.2"/></svg></button>
+      </div>
+      <section id="glassCard" class="settings" aria-labelledby="panelTitle" inert>
+        <div class="panel-head">
+          <h2 id="panelTitle" data-i18n="settings">Einstellungen</h2>
+          <button class="icon-button" type="reset" form="duckControls" data-label="reset"><svg class="icon icon-reset" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+          <button id="closePanel" class="icon-button" type="button" data-label="close"><svg class="icon icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+        </div>
+        <div class="tabs">
+          <button type="button" aria-controls="sceneSettings" aria-pressed="true" data-i18n="rain">Entenregen</button>
+          <button type="button" aria-controls="motionSettings" aria-pressed="false" data-i18n="motion">Bewegung</button>
+          <button type="button" aria-controls="graphicsSettings" aria-pressed="false" data-i18n="graphics">Grafik</button>
+        </div>
+        <form id="duckControls" autocomplete="off">
+          <div id="sceneSettings">
+            <div class="setting">
+              <label for="count" data-i18n="count"></label>
+              <input id="countNumber" type="number" min="1" max="1000" step="1" value="15" data-setting="count" data-label="count" />
+              <input id="count" type="range" min="1" max="150" step="1" value="15" data-setting="count" />
+            </div>
+            <div class="setting">
+              <label for="size" data-i18n="size"></label>
+              <input id="sizeNumber" type="number" min="24" max="420" step="1" value="82" data-setting="size" data-label="size" />
+              <input id="size" type="range" min="24" max="420" step="1" value="82" data-setting="size" />
+            </div>
+            <div class="setting">
+              <label for="sizeVariance" data-i18n="sizeVariance"></label>
+              <input id="sizeVarianceNumber" type="number" min="0" max="240" step="1" value="26" data-setting="sizeVariance" data-label="sizeVariance" />
+              <input id="sizeVariance" type="range" min="0" max="240" step="1" value="26" data-setting="sizeVariance" />
+            </div>
+            <label id="specialDucksToggleRow" class="switch-row">
+              <span data-i18n="special"></span>
+              <input type="checkbox" id="specialDucksToggle" checked />
+            </label>
+            <label id="superEventsToggleRow" class="switch-row">
+              <span data-i18n="events"></span>
+              <input type="checkbox" id="superEventsToggle" checked />
+            </label>
+            <p data-i18n="odds"></p>
+            <p data-i18n="hint"></p>
           </div>
-
-          <form class="control-panel" id="duckControls" autocomplete="off">
-            <div class="control-group">
-              <div class="control-heading">
-                <label for="count">Anzahl</label>
-                <input
-                  class="value-input"
-                  id="countNumber"
-                  name="countNumber"
-                  type="number"
-                  min="1"
-                  max="1000"
-                  step="1"
-                  value="15"
-                  data-setting="count"
-                />
-              </div>
-              <input id="count" name="count" type="range" min="1" max="150" step="1" value="15" data-setting="count" />
+          <div id="motionSettings" hidden>
+            <div class="setting">
+              <label for="speed" data-i18n="speed"></label>
+              <input id="speedNumber" type="number" min="1" max="200" step="0.5" value="14" data-setting="speed" data-label="speed" />
+              <input id="speed" type="range" min="1" max="200" step="0.5" value="14" data-setting="speed" />
             </div>
-
-            <div class="control-group">
-              <div class="control-heading">
-                <label for="size">Größe</label>
-                <input
-                  class="value-input"
-                  id="sizeNumber"
-                  name="sizeNumber"
-                  type="number"
-                  min="24"
-                  max="420"
-                  step="1"
-                  value="72"
-                  data-setting="size"
-                />
-              </div>
-              <input id="size" name="size" type="range" min="24" max="420" step="1" value="72" data-setting="size" />
-
-              <div class="control-heading">
-                <label for="sizeVariance">Max. Abweichung</label>
-                <input
-                  class="value-input"
-                  id="sizeVarianceNumber"
-                  name="sizeVarianceNumber"
-                  type="number"
-                  min="0"
-                  max="240"
-                  step="1"
-                  value="20"
-                  data-setting="sizeVariance"
-                />
-              </div>
-              <input id="sizeVariance" name="sizeVariance" type="range" min="0" max="240" step="1" value="20" data-setting="sizeVariance" />
+            <div class="setting">
+              <label for="speedVariance" data-i18n="speedVariance"></label>
+              <input id="speedVarianceNumber" type="number" min="0" max="200" step="0.5" value="4" data-setting="speedVariance" data-label="speedVariance" />
+              <input id="speedVariance" type="range" min="0" max="200" step="0.5" value="4" data-setting="speedVariance" />
             </div>
-
-            <div class="control-group">
-              <div class="control-heading">
-                <label for="rotation">Rotation</label>
-                <input
-                  class="value-input"
-                  id="rotationNumber"
-                  name="rotationNumber"
-                  type="number"
-                  min="0"
-                  max="360"
-                  step="1"
-                  value="45"
-                  data-setting="rotation"
-                />
-              </div>
-              <input id="rotation" name="rotation" type="range" min="0" max="360" step="1" value="45" data-setting="rotation" />
-
-              <div class="control-heading">
-                <label for="rotationVariance">Max. Abweichung</label>
-                <input
-                  class="value-input"
-                  id="rotationVarianceNumber"
-                  name="rotationVarianceNumber"
-                  type="number"
-                  min="0"
-                  max="360"
-                  step="1"
-                  value="45"
-                  data-setting="rotationVariance"
-                />
-              </div>
-              <input id="rotationVariance" name="rotationVariance" type="range" min="0" max="360" step="1" value="45" data-setting="rotationVariance" />
+            <div class="setting">
+              <label for="rotation" data-i18n="rotation"></label>
+              <input id="rotationNumber" type="number" min="0" max="360" step="1" value="17" data-setting="rotation" data-label="rotation" />
+              <input id="rotation" type="range" min="0" max="360" step="1" value="17" data-setting="rotation" />
             </div>
-
-            <div class="control-group">
-              <div class="control-heading">
-                <label for="speed">Geschwindigkeit</label>
-                <input
-                  class="value-input"
-                  id="speedNumber"
-                  name="speedNumber"
-                  type="number"
-                  min="1"
-                  max="200"
-                  step="0.5"
-                  value="14"
-                  data-setting="speed"
-                />
-              </div>
-              <input id="speed" name="speed" type="range" min="1" max="200" step="0.5" value="14" data-setting="speed" />
-
-              <div class="control-heading">
-                <label for="speedVariance">Max. Abweichung</label>
-                <input
-                  class="value-input"
-                  id="speedVarianceNumber"
-                  name="speedVarianceNumber"
-                  type="number"
-                  min="0"
-                  max="200"
-                  step="0.5"
-                  value="4"
-                  data-setting="speedVariance"
-                />
-              </div>
-              <input id="speedVariance" name="speedVariance" type="range" min="0" max="200" step="0.5" value="4" data-setting="speedVariance" />
+            <div class="setting">
+              <label for="rotationVariance" data-i18n="rotationVariance"></label>
+              <input id="rotationVarianceNumber" type="number" min="0" max="360" step="1" value="17" data-setting="rotationVariance" data-label="rotationVariance" />
+              <input id="rotationVariance" type="range" min="0" max="360" step="1" value="17" data-setting="rotationVariance" />
             </div>
-
-            <div class="control-group">
-              <div class="control-heading">
-                <label for="drift">Seitliche Bewegung</label>
-                <input
-                  class="value-input"
-                  id="driftNumber"
-                  name="driftNumber"
-                  type="number"
-                  min="0"
-                  max="360"
-                  step="1"
-                  value="26"
-                  data-setting="drift"
-                />
-              </div>
-              <input id="drift" name="drift" type="range" min="0" max="360" step="1" value="26" data-setting="drift" />
-
-              <div class="control-heading">
-                <label for="driftVariance">Max. Abweichung</label>
-                <input
-                  class="value-input"
-                  id="driftVarianceNumber"
-                  name="driftVarianceNumber"
-                  type="number"
-                  min="0"
-                  max="220"
-                  step="1"
-                  value="14"
-                  data-setting="driftVariance"
-                />
-              </div>
-              <input id="driftVariance" name="driftVariance" type="range" min="0" max="220" step="1" value="14" data-setting="driftVariance" />
+            <div class="setting">
+              <label for="drift" data-i18n="drift"></label>
+              <input id="driftNumber" type="number" min="0" max="360" step="1" value="26" data-setting="drift" data-label="drift" />
+              <input id="drift" type="range" min="0" max="360" step="1" value="26" data-setting="drift" />
             </div>
-
-            <div class="control-group control-group--glow">
-              <div class="control-heading">
-                <label for="glowLevel">Leuchtkraft</label>
+            <div class="setting">
+              <label for="driftVariance" data-i18n="driftVariance"></label>
+              <input id="driftVarianceNumber" type="number" min="0" max="220" step="1" value="14" data-setting="driftVariance" data-label="driftVariance" />
+              <input id="driftVariance" type="range" min="0" max="220" step="1" value="14" data-setting="driftVariance" />
+            </div>
+            <p data-i18n="variation"></p>
+          </div>
+          <div id="graphicsSettings" hidden>
+            <div class="setting">
+              <label for="glowLevel" data-i18n="glow"></label>
+              <input id="glowLevel" type="range" min="0" max="2" step="1" value="0" />
+            </div>
+            <div class="setting">
+              <label for="skyGradient" data-i18n="gradient"></label>
+              <output for="skyGradient" id="gradientValue">65 %</output>
+              <input id="skyGradient" type="range" min="0" max="100" step="1" value="65" data-sky="%" />
+            </div>
+            <div class="sky-group">
+              <div class="sky-heading">
+                <button type="button" aria-expanded="false" aria-controls="cloudOptions">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19h10a5 5 0 1 0-.8-9.9A6.2 6.2 0 0 0 4.1 11 4.2 4.2 0 0 0 7 19Z"/></svg>
+                  <span id="cloudLabel" data-i18n="clouds"></span>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <label class="switch-row">
+                  <input type="checkbox" id="cloudToggle" aria-labelledby="cloudLabel" checked />
+                </label>
               </div>
-              <div class="glow-level-slider">
-                <input
-                id="glowLevel"
-                name="glowLevel"
-                type="range"
-                min="0"
-                max="2"
-                step="1"
-                value="0"
-              />
-                <div class="glow-level-ticks" aria-hidden="true">
-                  <span></span>
-                  <span></span>
-                  <span></span>
+              <div id="cloudOptions" class="sky-options" role="group" aria-labelledby="cloudLabel" hidden>
+                <fieldset class="choice">
+                  <legend class="sr-only" data-i18n="cloudStyle"></legend>
+                  <div>
+                    <label><input type="radio" name="cloudStyle" value="plain" /><span data-i18n="plain"></span></label>
+                    <label><input type="radio" name="cloudStyle" value="comic" /><span data-i18n="comic"></span></label>
+                    <label><input type="radio" name="cloudStyle" value="cotton" checked /><span data-i18n="cotton"></span></label>
+                  </div>
+                </fieldset>
+                <div class="setting">
+                  <label for="cloudCount" data-i18n="count"></label>
+                  <output for="cloudCount">7</output>
+                  <input id="cloudCount" type="range" min="1" max="16" step="1" value="7" data-sky="" />
+                </div>
+                <div class="setting">
+                  <label for="cloudSpeed" data-i18n="speed"></label>
+                  <output for="cloudSpeed">100 %</output>
+                  <input id="cloudSpeed" type="range" min="0" max="300" step="5" value="100" data-sky="%" />
+                </div>
+                <div class="setting">
+                  <label for="cloudSize" data-i18n="size"></label>
+                  <output for="cloudSize">180 %</output>
+                  <input id="cloudSize" type="range" min="40" max="300" step="5" value="180" data-sky="%" />
+                </div>
+                <div class="setting">
+                  <label for="cloudSizeVariance" data-i18n="sizeVariance"></label>
+                  <output for="cloudSizeVariance">60 %</output>
+                  <input id="cloudSizeVariance" type="range" min="0" max="85" step="5" value="60" data-sky="%" />
+                </div>
+                <div class="setting">
+                  <label for="cloudShapeVariance" data-i18n="shapeVariance"></label>
+                  <output for="cloudShapeVariance">90 %</output>
+                  <input id="cloudShapeVariance" type="range" min="0" max="100" step="5" value="90" data-sky="%" />
                 </div>
               </div>
             </div>
-
-            <div class="control-group control-group--toggles">
-              <div class="control-toggle-list" aria-label="Weitere Spawn-Optionen">
-                <label class="control-toggle-row" id="specialDucksToggleRow" for="specialDucksToggle">
-                  <span class="control-toggle-text">Special Enten</span>
-                  <span class="mini-switch">
-                    <input id="specialDucksToggle" name="specialDucksToggle" type="checkbox" checked />
-                    <span class="mini-switch-slider" aria-hidden="true"></span>
-                  </span>
-                </label>
-                <label class="control-toggle-row" id="superEventsToggleRow" for="superEventsToggle">
-                  <span class="control-toggle-text">Super Events</span>
-                  <span class="mini-switch">
-                    <input id="superEventsToggle" name="superEventsToggle" type="checkbox" checked />
-                    <span class="mini-switch-slider" aria-hidden="true"></span>
-                  </span>
+            <div class="sky-group">
+              <div class="sky-heading">
+                <button type="button" aria-expanded="false" aria-controls="windOptions">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></svg>
+                  <span id="windLabel" data-i18n="wind"></span>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <label class="switch-row">
+                  <input type="checkbox" id="windToggle" aria-labelledby="windLabel" checked />
                 </label>
               </div>
-              <p class="control-toggle-note">
-                6 Special-Enten (Chance 1/100),<br /> 3 Super-Events (Chance 1/5000).
-              </p>
+              <div id="windOptions" class="sky-options" role="group" aria-labelledby="windLabel" hidden>
+                <div class="setting">
+                  <label for="windCount" data-i18n="count"></label>
+                  <output for="windCount">2</output>
+                  <input id="windCount" type="range" min="1" max="8" step="1" value="2" data-sky="" />
+                </div>
+                <div class="setting">
+                  <label for="windSpeed" data-i18n="speed"></label>
+                  <output for="windSpeed">100 %</output>
+                  <input id="windSpeed" type="range" min="0" max="300" step="5" value="100" data-sky="%" />
+                </div>
+                <fieldset class="choice">
+                  <legend data-i18n="windStrength"></legend>
+                  <div>
+                    <label><input type="radio" name="wind" value="soft" checked /><span data-i18n="soft"></span></label>
+                    <label><input type="radio" name="wind" value="fresh" /><span data-i18n="fresh"></span></label>
+                  </div>
+                </fieldset>
+              </div>
             </div>
-          </form>
-
-          <p class="collapse-hint">
-            Der Pfeil rechts kann die Einstellungen verstecken.<br />
-            Enten lassen sich auch festhalten.<br />
-            Vielleicht siehst du ja sogar eine besondere Ente!
-          </p>
-        </section>
-
-        <button
-          class="panel-toggle"
-          id="panelToggle"
-          type="button"
-          aria-controls="glassCard"
-          aria-expanded="true"
-          aria-label="Einstellungen nach rechts einklappen"
-        >
-          <span class="panel-toggle-icon" id="panelToggleIcon">&gt;</span>
-        </button>
-      </div>
+            <div class="sky-group">
+              <div class="sky-heading">
+                <button type="button" aria-expanded="false" aria-controls="starOptions">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v5m-2.5-2.5h5M19 16v5m-2.5-2.5h5"/></svg>
+                  <span id="starLabel" data-i18n="stars"></span>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <label class="switch-row">
+                  <input type="checkbox" id="starToggle" aria-labelledby="starLabel" checked />
+                </label>
+              </div>
+              <div id="starOptions" class="sky-options" role="group" aria-labelledby="starLabel" hidden>
+                <div class="setting">
+                  <label for="starCount" data-i18n="count"></label>
+                  <output for="starCount">60</output>
+                  <input id="starCount" type="range" min="1" max="200" step="1" value="60" data-sky="" />
+                </div>
+                <div class="setting">
+                  <label for="starSize" data-i18n="size"></label>
+                  <output for="starSize">6 px</output>
+                  <input id="starSize" type="range" min="2" max="18" step="1" value="6" data-sky="px" />
+                </div>
+                <div class="setting">
+                  <label for="starSizeVariance" data-i18n="sizeVariance"></label>
+                  <output for="starSizeVariance">75 %</output>
+                  <input id="starSizeVariance" type="range" min="0" max="100" step="5" value="75" data-sky="%" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
     </main>
-    <a
-      class="support-link"
-      href="https://buymeacoffee.com/dhenschel"
-      target="_blank"
-      rel="noreferrer"
-      aria-label="Projekt über Buy Me a Coffee unterstützen"
-    >
-      <img
-        class="support-link__logo"
-        src="/images/buy-me-a-coffee-logo.svg"
-        alt=""
-        width="884"
-        height="1279"
-      />
-      <span class="support-link__copy">
-        <strong>Unterstützen</strong>
-        <small>Buy Me a Coffee ↗</small>
-      </span>
-    </a>
-    <footer class="site-legal-nav" aria-label="Rechtliches">
-      <a href="/impressum/">Impressum</a>
-      <span aria-hidden="true">·</span>
-      <a href="/datenschutz/">Datenschutz</a>
+    <footer class="page-links" data-label="legal">
+      <nav>
+        <a href="/impressum/" hreflang="de" data-i18n="imprint">Impressum</a>
+        <span aria-hidden="true">·</span>
+        <a href="/datenschutz/" hreflang="de" data-i18n="privacy">Datenschutz</a>
+      </nav>
+      <a class="support-link" href="https://buymeacoffee.com/dhenschel" target="_blank" rel="noopener noreferrer" data-label="supportLabel">
+        <img src="/images/buy-me-a-coffee-logo.svg" width="21" height="31" alt="" />
+        <span data-i18n="support">Unterstützen</span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+      </a>
     </footer>
-    <div
-      class="attention-popup"
-      id="attentionPopup"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="attentionPopupTitle"
-      aria-describedby="attentionPopupMessage"
-      hidden
-    >
-      <div class="attention-popup__panel">
-        <button
-          class="attention-popup__close"
-          id="attentionPopupClose"
-          type="button"
-          aria-label="Hinweis schliessen"
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
-        <div class="attention-popup__content">
-          <p class="attention-popup__title" id="attentionPopupTitle">
-            Du schaust diesen Enten jetzt schon seit &uuml;ber 10 Minuten zu...
-          </p>
-          <p class="attention-popup__message" id="attentionPopupMessage">
-            Ich entscheide mich einfach daf&uuml;r, das als gutes Zeichen zu werten :)
-          </p>
+    <dialog id="game" aria-labelledby="gameTitle">
+      <div id="gameIntro" class="game-card">
+        <button id="gameClose" class="icon-button" type="button" data-label="close"><svg class="icon icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+        <div class="lineup" aria-hidden="true">
+          <img alt="" /><img alt="" /><img alt="" />
         </div>
+        <h2 id="gameTitle" data-i18n="find"></h2>
+        <p id="gameMessage" aria-live="polite"></p>
+        <div id="gameOptions">
+          <fieldset class="choice">
+            <legend data-i18n="difficulty"></legend>
+            <div>
+              <label><input type="radio" name="difficulty" value="easy" checked /><span data-i18n="easy"></span></label>
+              <label><input type="radio" name="difficulty" value="normal" /><span data-i18n="normal"></span></label>
+              <label><input type="radio" name="difficulty" value="hard" /><span data-i18n="hard"></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="choice">
+            <legend data-i18n="duration"></legend>
+            <div>
+              <label><input type="radio" name="duration" value="30" /><span>30 s</span></label>
+              <label><input type="radio" name="duration" value="45" checked /><span>45 s</span></label>
+              <label><input type="radio" name="duration" value="60" /><span>60 s</span></label>
+            </div>
+          </fieldset>
+        </div>
+        <strong id="gameBest" hidden></strong>
+        <button class="primary" id="gameStart" type="button"></button>
+        <button id="gameLeave" type="button" data-i18n="leave"></button>
       </div>
-    </div>
+      <div id="gamePlay" hidden>
+        <div class="game-bar">
+          <div class="target">
+            <img id="targetImage" alt="" />
+            <div>
+              <small id="roundNumber"></small>
+              <strong id="targetName" aria-live="polite"></strong>
+            </div>
+          </div>
+          <div class="timer"><svg class="icon icon-time" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="8"/><path d="M10 2h4M12 10v4l2 1m5-7 1.5-1.5"/></svg><span id="gameTime"></span></div>
+          <div class="game-score">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3a1.1 1.1 0 0 1 2 0l2.4 5 5.4.7a1.1 1.1 0 0 1 .6 1.9l-3.9 3.9.9 5.5a1.1 1.1 0 0 1-1.6 1.1L12 18.5l-4.8 2.6A1.1 1.1 0 0 1 5.6 20l.9-5.5-3.9-3.9a1.1 1.1 0 0 1 .6-1.9L8.6 8Z"/></svg>
+            <span class="sr-only" data-i18n="score"></span>
+            <strong id="gameScore" aria-live="polite"></strong>
+            <span class="goal">/ <span class="sr-only" data-i18n="goal"></span><span id="gameGoal"></span></span>
+          </div>
+          <div class="game-actions">
+            <button id="gamePause" class="icon-button" type="button" data-label="pause"><svg class="icon icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
+            <button id="gameExit" class="icon-button" type="button" data-label="leave"><svg class="icon icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+          </div>
+          <div class="time-track" aria-hidden="true"><div id="timeLeft"></div></div>
+        </div>
+        <canvas id="gameBoard" tabindex="0" role="application" aria-labelledby="targetName" aria-describedby="gameKeys"></canvas>
+        <span class="sr-only" id="gameKeys" data-i18n="gameKeys"></span>
+        <span class="sr-only" id="gameFocus" aria-live="polite"></span>
+        <div id="gameFeedback" role="status"></div>
+      </div>
+    </dialog>
+    <dialog id="attentionPopup" class="game-card" aria-labelledby="attentionPopupTitle" aria-describedby="attentionPopupMessage">
+      <button id="attentionPopupClose" class="icon-button" type="button" data-label="close"><svg class="icon icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      <h2 id="attentionPopupTitle" data-i18n="popupTitle"></h2>
+      <p id="attentionPopupMessage" data-i18n="popupMessage"></p>
+    </dialog>
     <div class="vision-event" id="visionEvent" aria-hidden="true" hidden>
       <div class="vision-event__blur-layer"></div>
       <div class="vision-event__content">
-        <img class="vision-event__duck" id="visionEventDuck" src="" alt="" />
+        <img class="vision-event__duck" id="visionEventDuck" alt="" />
       </div>
     </div>
     <div class="guardian-event" id="guardianEvent" aria-hidden="true" hidden>
       <div class="guardian-event__content">
-        <img
-          class="guardian-event__duck"
-          id="guardianEventDuck"
-          src="images/ducks/glowing_vesion/real_duck_glow.png?v=2026.03.22-7"
-          alt=""
-        />
-        <div class="guardian-event__bubble" id="guardianEventBubble">
-          Keine Sorge, ich pass auf dich auf, wenn es dunkel ist!
-        </div>
+        <img class="guardian-event__duck" id="guardianEventDuck" alt="" />
+        <div class="guardian-event__bubble" id="guardianEventBubble" data-i18n="guardian"></div>
       </div>
     </div>
   </body>
 </html>
-

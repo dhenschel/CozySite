@@ -1,9 +1,9 @@
 const defaults = {
-  count: 15,
-  size: 72,
-  sizeVariance: 20,
-  rotation: 45,
-  rotationVariance: 45,
+  count: window.innerWidth < 640 ? 10 : 15,
+  size: window.innerWidth < 640 ? 62 : 82,
+  sizeVariance: window.innerWidth < 640 ? 14 : 26,
+  rotation: 17,
+  rotationVariance: 17,
   speed: 14,
   speedVariance: 4,
   drift: 26,
@@ -13,8 +13,6 @@ const defaults = {
 const state = { ...defaults };
 const APP_VERSION =
   document.querySelector('meta[name="app-version"]')?.content || "dev";
-const FALLBACK_ASSET_SIZE = 1024;
-const UI_REVEAL_PREWARM_MS = 140;
 const SUPER_EVENTS_HOLD_TRIGGER_MS = 10 * 1000;
 const ATTENTION_POPUP_DELAY_MS = 10 * 60 * 1000;
 const ATTENTION_RESET_INACTIVE_MS = 60 * 60 * 1000;
@@ -44,11 +42,9 @@ const VISION_EVENT_POST_CLEAR_LOOK_MS = 5000;
 const VISION_EVENT_DUCK_EXIT_MS = 6200;
 const SUPER_SIGN_DUCK_FAMILY_KEY = "sign_duck";
 const SUPER_SIGN_DUCK_SPEED = 5;
-const THEME_COLOR_DAY = "rgb(186, 233, 255)";
-const THEME_COLOR_NIGHT = "rgb(9, 24, 56)";
+const THEME_COLOR_DAY = "#85d2ff";
+const THEME_COLOR_NIGHT = "#101d49";
 const THEME_COLOR_BLACKOUT = "#000000";
-const PROTECTED_DUCK_IMAGE_SELECTOR =
-  ".duck, .vision-event__duck, .guardian-event__duck";
 const MODE_DEFAULT_GLOW_LEVELS = {
   day: 0,
   night: 2,
@@ -62,49 +58,38 @@ const MOTION_UPDATE_KEYS = new Set([
   "drift",
   "driftVariance",
 ]);
-const SPECIAL_DUCK_FAMILY_ENTRIES = [
-  ["bread_duck", "bread_duck_glow.png", "bread_duck_halfglow.png", "bread_duck.png"],
-  ["glasses_duck", "glasses_duck_glow.png", "glasses_duck_halfglow.png", "glasses_duck.png"],
-  ["real_duck", "real_duck_glow.png", "real_duck_halfglow.png", "real_duck.png"],
-  ["shaker_duck", "shaker_duck_glow.png", "shaker_duck_halfglow.png", "shaker_duck.png"],
-  ["sign_duck", "sign_duck_glow.png", "sign_duck_halfglow.png", "sign_duck.png"],
-  ["spezi_duck", "spezi_duck_glow.png", "spezi_duck_halfglow.png", "spezi_duck.png"],
-];
-const GLOWING_ASSET_SET = createDuckAssetSet(
-  "images/ducks/glowing_vesion",
-  ["duck", "duck_glow.png"],
-  SPECIAL_DUCK_FAMILY_ENTRIES.map(([key, glowFilename]) => [key, glowFilename])
-);
-const HALF_GLOWING_ASSET_SET = createDuckAssetSet(
-  "images/ducks/halfglowing_version",
-  ["duck", "duck_halfglow.png"],
-  SPECIAL_DUCK_FAMILY_ENTRIES.map(([key, , halfGlowFilename]) => [key, halfGlowFilename])
-);
-const NON_GLOWING_ASSET_SET = createDuckAssetSet(
-  "images/ducks/non_glowing_version",
-  ["duck", "duck.png"],
-  SPECIAL_DUCK_FAMILY_ENTRIES.map(([key, , , nonGlowFilename]) => [key, nonGlowFilename])
-);
-const VISION_EVENT_NUMBER_DUCK_VARIANTS = [
-  ["30_duck", createDuckAsset("images/ducks/non_glowing_version/30_duck.png")],
-  ["50_duck", createDuckAsset("images/ducks/non_glowing_version/50_duck.png")],
-  ["80_duck", createDuckAsset("images/ducks/non_glowing_version/80_duck.png")],
-].map(([key, asset]) => ({ key, asset }));
-const VISION_EVENT_NUMBER_DUCKS_BY_KEY = Object.fromEntries(
-  VISION_EVENT_NUMBER_DUCK_VARIANTS.map((entry) => [entry.key, entry.asset])
-);
-const VISION_EVENT_BACK_ASSET = createDuckAsset("images/ducks/back_version/duck_back.png");
-const VISION_EVENT_SQUINT_ASSET = createDuckAsset("images/ducks/non_glowing_version/squint_duck.png");
-const VISION_EVENT_GLASSES_ASSET = createDuckAsset("images/ducks/non_glowing_version/glasses_duck.png");
+const SPECIAL_DUCKS = ["bread_duck", "glasses_duck", "real_duck", "shaker_duck", "sign_duck", "spezi_duck"];
+const GLOWING_ASSET_SET = createDuckAssetSet("glowing_vesion", "_glow");
+const HALF_GLOWING_ASSET_SET = createDuckAssetSet("halfglowing_version", "_halfglow");
+const NON_GLOWING_ASSET_SET = createDuckAssetSet("non_glowing_version");
+const VISION_EVENT_NUMBER_DUCK_VARIANTS = ["30_duck", "50_duck", "80_duck"].map((key) => ({
+  key,
+  asset: createDuckAsset("non_glowing_version/" + key),
+}));
+const VISION_EVENT_BACK_ASSET = createDuckAsset("back_version/duck_back");
+const VISION_EVENT_SQUINT_ASSET = createDuckAsset("non_glowing_version/squint_duck");
+const VISION_EVENT_GLASSES_ASSET = NON_GLOWING_ASSET_SET.byKey.glasses_duck;
 
 const root = document.documentElement;
 const duckRain = document.getElementById("duckRain");
+const duckBatch = document.getElementById("duckBatch");
+const cloudField = createCloudField();
+const windField = createWindField(document.querySelector(".wind"));
+let drawStars;
+let visibleClouds = [];
+let rainRenderer = null;
+let batchUnavailable = false;
+let qualityLimit = 2;
+let resizeRainSurface = true;
+let sampleStart = 0;
+let lastRainFrame = 0;
+let sampleDuration = 0;
+let sampleFrames = 0;
 const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 const duckContext =
   duckRain instanceof HTMLCanvasElement
     ? duckRain.getContext("2d", { alpha: true })
     : null;
-const pageShell = document.querySelector(".page-shell");
 const form = document.getElementById("duckControls");
 const attentionPopup = document.getElementById("attentionPopup");
 const attentionPopupClose = document.getElementById("attentionPopupClose");
@@ -114,33 +99,34 @@ const visionEvent = document.getElementById("visionEvent");
 const visionEventDuck = document.getElementById("visionEventDuck");
 const uiVisibilityToggle = document.getElementById("uiVisibilityToggle");
 const nightModeToggle = document.getElementById("nightModeToggle");
-const themeSwitchLabel = document.getElementById("themeSwitchLabel");
+const cloudToggle = document.getElementById("cloudToggle");
+const windToggle = document.getElementById("windToggle");
+const starToggle = document.getElementById("starToggle");
+const skyRanges = form.querySelectorAll("[data-sky]");
+const skySettings = {};
+const pauseToggle = document.getElementById("pauseToggle");
+const languagePicker = document.getElementById("languagePicker");
+const game = document.getElementById("game");
+const gameToggle = document.getElementById("gameToggle");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const glowLevelInput = document.getElementById("glowLevel");
 const specialDucksToggleRow = document.getElementById("specialDucksToggleRow");
 const specialDucksToggle = document.getElementById("specialDucksToggle");
 const superEventsToggle = document.getElementById("superEventsToggle");
 const superEventsToggleRow = document.getElementById("superEventsToggleRow");
-const panelStack = document.querySelector(".panel-stack");
 const glassCard = document.getElementById("glassCard");
 const panelToggle = document.getElementById("panelToggle");
-const panelToggleIcon = document.getElementById("panelToggleIcon");
 const controlElements = Array.from(document.querySelectorAll("[data-setting]"));
 const duckPool = [];
 let activeDuckDrag = null;
 let renderFrame = 0;
-let panelHeightFrame = 0;
-let activeCardTouchScroll = null;
-let activeRangeTouchScroll = null;
 let viewportWidth = window.innerWidth;
-let viewportHeight = window.innerHeight;
 let attentionElapsedMs = 0;
 let attentionActiveStartedAt = 0;
 let attentionInactiveStartedAt = 0;
 let attentionTimeoutId = 0;
 let attentionPopupTriggered = false;
 let attentionPopupPending = false;
-let uiRevealFrameId = 0;
-let uiRevealTimeoutId = 0;
 let guardianEventActive = false;
 let guardianEventRunId = 0;
 let guardianEventRestoreUi = false;
@@ -157,21 +143,18 @@ let suppressSuperEventsToggleClick = false;
 
 const controls = controlElements.reduce((map, element) => {
   const key = element.dataset.setting;
-  const nextMap = map;
-
-  if (!nextMap[key]) {
-    nextMap[key] = {};
+  if (!map[key]) {
+    map[key] = {};
   }
 
   if (element.type === "range") {
-    nextMap[key].range = element;
+    map[key].range = element;
   } else if (element.type === "number") {
-    nextMap[key].number = element;
+    map[key].number = element;
   }
 
-  return nextMap;
+  return map;
 }, {});
-const rangeInputs = Array.from(form.querySelectorAll('input[type="range"]'));
 let duckRenderLoopFrame = 0;
 let duckDevicePixelRatio = 1;
 let duckCanvasWidth = 0;
@@ -183,138 +166,59 @@ function versionedUrl(path) {
   return `${path}${separator}v=${encodeURIComponent(APP_VERSION)}`;
 }
 
-function createDuckAsset(path) {
+function createDuckAsset(path, dimension = 950) {
+  // Glowing images have extra transparent margins. Keep the same size before load.
   return {
     path,
-    url: versionedUrl(path),
-    sourceWidth: FALLBACK_ASSET_SIZE,
-    sourceHeight: FALLBACK_ASSET_SIZE,
-    dimensionsReady: false,
+    url: versionedUrl(`images/ducks/web/${path}.webp`),
+    sourceWidth: dimension,
+    sourceHeight: dimension,
     loadPromise: null,
     image: null,
   };
 }
 
-function createDuckAssetSet(folderPath, baseEntry, specialEntries) {
-  const [baseKey, baseFilename] = baseEntry;
-  const base = createDuckAsset(`${folderPath}/${baseFilename}`);
-  const specials = specialEntries.map(([key, filename]) => ({
-    key,
-    asset: createDuckAsset(`${folderPath}/${filename}`),
-  }));
-
+function createDuckAssetSet(folder, suffix = "") {
+  const assetFor = (key) => createDuckAsset(`${folder}/${key}${suffix}`, suffix ? 1229 : 950);
+  const base = assetFor("duck");
+  const specials = SPECIAL_DUCKS.map((key) => ({ key, asset: assetFor(key) }));
   return {
-    baseKey,
+    baseKey: "duck",
     base,
     specials,
-    byKey: Object.fromEntries([
-      [baseKey, base],
-      ...specials.map((entry) => [entry.key, entry.asset]),
-    ]),
+    byKey: Object.fromEntries([["duck", base], ...specials.map(({ key, asset }) => [key, asset])]),
   };
 }
 
-function loadDuckAssetDimensions(asset) {
-  if (asset.dimensionsReady) {
-    return Promise.resolve(asset);
-  }
-
-  if (asset.loadPromise) {
-    return asset.loadPromise;
-  }
+function loadDuckAsset(asset) {
+  if (asset.loadPromise) return asset.loadPromise;
 
   asset.loadPromise = new Promise((resolve) => {
     const probe = new Image();
-
     probe.decoding = "async";
-    probe.onload = () => {
+    probe.onload = async () => {
+      // Decode off the draw path when many rare variants arrive together.
+      try {
+        await probe.decode();
+      } catch {
+        // onload succeeded, so the browser can still decode during drawing.
+      }
       asset.image = probe;
-      asset.sourceWidth = probe.naturalWidth || FALLBACK_ASSET_SIZE;
-      asset.sourceHeight = probe.naturalHeight || FALLBACK_ASSET_SIZE;
-      asset.dimensionsReady = true;
+      requestDuckFrame();
       resolve(asset);
     };
     probe.onerror = () => {
-      asset.image = null;
-      asset.dimensionsReady = true;
+      if (asset.url.includes(".webp")) {
+        asset.url = versionedUrl(`images/ducks/${asset.path}.png`);
+        probe.src = asset.url;
+        return;
+      }
+      asset.loadPromise = null;
       resolve(asset);
     };
     probe.src = asset.url;
   });
-
   return asset.loadPromise;
-}
-
-function getDuckAssetSetAssets(assetSet) {
-  return [assetSet.base, ...assetSet.specials.map((entry) => entry.asset)];
-}
-
-function dedupeDuckAssets(assets) {
-  const seenUrls = new Set();
-
-  return assets.filter((asset) => {
-    if (!asset?.url || seenUrls.has(asset.url)) {
-      return false;
-    }
-
-    seenUrls.add(asset.url);
-    return true;
-  });
-}
-
-function scheduleAssetWarmup(callback, timeout = 1500) {
-  if ("requestIdleCallback" in window) {
-    window.requestIdleCallback(callback, { timeout });
-    return;
-  }
-
-  window.setTimeout(callback, 120);
-}
-
-function warmDuckAssets() {
-  const activeAssetSet = getActiveDuckAssetSet();
-  const primaryAssets = dedupeDuckAssets(getDuckAssetSetAssets(activeAssetSet));
-  const deferredAssets = dedupeDuckAssets([
-    ...getDuckAssetSetAssets(GLOWING_ASSET_SET),
-    ...getDuckAssetSetAssets(HALF_GLOWING_ASSET_SET),
-    ...getDuckAssetSetAssets(NON_GLOWING_ASSET_SET),
-    getDuckAssetForFamily(GLOWING_ASSET_SET, GUARDIAN_EVENT_FAMILY_KEY),
-    ...VISION_EVENT_NUMBER_DUCK_VARIANTS.map((entry) => entry.asset),
-    VISION_EVENT_BACK_ASSET,
-    VISION_EVENT_SQUINT_ASSET,
-    VISION_EVENT_GLASSES_ASSET,
-  ]).filter((asset) => !primaryAssets.some((primaryAsset) => primaryAsset.url === asset.url));
-
-  const warmDeferredAssetsInChunks = (remainingAssets) => {
-    if (!remainingAssets.length) {
-      return;
-    }
-
-    const nextChunk = remainingAssets.splice(0, 6);
-
-    Promise.allSettled(nextChunk.map(loadDuckAssetDimensions)).finally(() => {
-      if (!remainingAssets.length) {
-        return;
-      }
-
-      scheduleAssetWarmup(() => {
-        warmDeferredAssetsInChunks(remainingAssets);
-      }, 2000);
-    });
-  };
-
-  Promise.allSettled(primaryAssets.map(loadDuckAssetDimensions)).then(() => {
-    requestRender();
-  });
-
-  scheduleAssetWarmup(() => {
-    warmDeferredAssetsInChunks([...deferredAssets]);
-  }, 2000);
-}
-
-function syncSpecialEventAssets() {
-  guardianEventDuck.src = getDuckAssetForFamily(GLOWING_ASSET_SET, GUARDIAN_EVENT_FAMILY_KEY).url;
-  visionEventDuck.src = VISION_EVENT_BACK_ASSET.url;
 }
 
 function clamp(value, min, max) {
@@ -367,7 +271,7 @@ function normalizeValue(key, rawValue, sourceElement = controls[key].range) {
   const precision = countDecimals(step);
   const numericValue = Number(rawValue);
 
-  if (Number.isNaN(numericValue)) {
+  if (rawValue === "" || !Number.isFinite(numericValue)) {
     return state[key];
   }
 
@@ -398,34 +302,13 @@ function speedValueToDuration(speedValue) {
 function createRotationProfile() {
   const direction = Math.random() < 0.5 ? -1 : 1;
   const startMagnitude = randomAround(state.rotation, state.rotationVariance, 0, 360);
-  const midExtraMagnitude = randomAround(state.rotation * 0.9, state.rotationVariance, 0, 320);
-  const endExtraMagnitude = randomAround(state.rotation * 1.05, state.rotationVariance, 0, 360);
-
-  return createRotationProfileFromAngle(direction * startMagnitude, direction, {
-    midExtraMagnitude,
-    endExtraMagnitude,
-  });
+  return createRotationProfileFromAngle(direction * startMagnitude, direction);
 }
 
-function createRotationProfileFromAngle(startAngle, direction, extras = {}) {
-  const resolvedDirection = direction === -1 ? -1 : 1;
-  const midExtraMagnitude =
-    extras.midExtraMagnitude ??
-    randomAround(state.rotation * 0.9, state.rotationVariance, 0, 320);
-  const endExtraMagnitude =
-    extras.endExtraMagnitude ??
-    randomAround(state.rotation * 1.05, state.rotationVariance, 0, 360);
-
-  const start = startAngle;
-  const mid = start + resolvedDirection * midExtraMagnitude;
-  const end = mid + resolvedDirection * endExtraMagnitude;
-
-  return {
-    start: `${start.toFixed(1)}deg`,
-    mid: `${mid.toFixed(1)}deg`,
-    end: `${end.toFixed(1)}deg`,
-    direction: String(resolvedDirection),
-  };
+function createRotationProfileFromAngle(start, direction) {
+  const mid = start + direction * randomAround(state.rotation * 0.9, state.rotationVariance, 0, 320);
+  const end = mid + direction * randomAround(state.rotation * 1.05, state.rotationVariance, 0, 360);
+  return { start, mid, end, direction };
 }
 
 function getGlowLevel() {
@@ -477,7 +360,7 @@ function pickVisionNumberDuckVariant() {
   const index = Math.floor(Math.random() * VISION_EVENT_NUMBER_DUCK_VARIANTS.length);
   const variant = VISION_EVENT_NUMBER_DUCK_VARIANTS[index];
 
-  loadDuckAssetDimensions(variant.asset);
+  loadDuckAsset(variant.asset);
   return variant;
 }
 
@@ -485,29 +368,9 @@ function getReferenceAssetForFamily(familyKey) {
   return NON_GLOWING_ASSET_SET.byKey[familyKey] || NON_GLOWING_ASSET_SET.base;
 }
 
-function isProtectedDuckImageTarget(target) {
-  return target instanceof Element && Boolean(target.closest(PROTECTED_DUCK_IMAGE_SELECTOR));
-}
-
-function protectDuckImage(image) {
-  if (!(image instanceof HTMLImageElement)) {
-    return;
-  }
-
-  image.draggable = false;
-}
-
 function pickDuckVariant(assetSet) {
-  if (!assetSet.specials.length) {
-    loadDuckAssetDimensions(assetSet.base);
-    return {
-      familyKey: assetSet.baseKey,
-      asset: assetSet.base,
-    };
-  }
-
   if (!specialDucksOnlyMode && (!areSpecialDucksEnabled() || Math.random() >= SPECIAL_DUCK_CHANCE)) {
-    loadDuckAssetDimensions(assetSet.base);
+    loadDuckAsset(assetSet.base);
     return {
       familyKey: assetSet.baseKey,
       asset: assetSet.base,
@@ -517,7 +380,7 @@ function pickDuckVariant(assetSet) {
   const index = Math.floor(Math.random() * assetSet.specials.length);
   const variant = assetSet.specials[index];
 
-  loadDuckAssetDimensions(variant.asset);
+  loadDuckAsset(variant.asset);
   return {
     familyKey: variant.key,
     asset: variant.asset,
@@ -546,11 +409,11 @@ function hasActiveSuperEvent() {
 }
 
 function isVisionNumberDuckFamilyKey(familyKey) {
-  return Boolean(VISION_EVENT_NUMBER_DUCKS_BY_KEY[familyKey]);
+  return VISION_EVENT_NUMBER_DUCK_VARIANTS.some(({ key }) => key === familyKey);
 }
 
 function isAttentionPopupBlockingSuperEvents() {
-  return attentionPopupPending || !attentionPopup.hidden;
+  return attentionPopupPending || attentionPopup.open || isRainPaused();
 }
 
 function isMobileSuperEventVibrationEligible() {
@@ -630,8 +493,8 @@ function triggerForcedSuperSignEvent() {
     logicalSize: window.innerWidth,
   });
   const { size, duration } = applyDuckMotionProfile(targetDuck, profile);
-  const fallDistance = window.innerHeight + size * 2.8;
-  const startTop = size * -1.45;
+  const fallDistance = window.innerHeight + size * 1.5;
+  const startTop = size * -1.25;
 
   setDuckPath(targetDuck, 0, startTop, fallDistance, duration, 0);
   restartDuckAnimation(targetDuck);
@@ -678,7 +541,7 @@ function preloadActiveSpecialDuckAssets() {
     return Promise.resolve();
   }
 
-  return Promise.allSettled(specialAssets.map(loadDuckAssetDimensions)).then(() => undefined);
+  return Promise.allSettled(specialAssets.map(loadDuckAsset)).then(() => undefined);
 }
 
 function maybeTriggerRandomSuperEvent() {
@@ -723,7 +586,7 @@ function createDuckMotionProfile(options = {}) {
     const asset = getDuckAssetForFamily(assetSet, SUPER_SIGN_DUCK_FAMILY_KEY);
     const logicalSize = options.logicalSize ?? window.innerWidth;
 
-    loadDuckAssetDimensions(asset);
+    loadDuckAsset(asset);
 
     return {
       mode: "super-sign",
@@ -798,75 +661,21 @@ function syncAllControls() {
   Object.keys(controls).forEach(syncControl);
 }
 
-function syncPanelHeight() {
-  if (root.classList.contains("panel-collapsed")) {
-    panelStack.style.minHeight = "";
-    return;
-  }
-
-  panelStack.style.minHeight = `${glassCard.offsetHeight}px`;
-}
-
-function requestPanelHeightSync() {
-  if (panelHeightFrame) {
-    return;
-  }
-
-  panelHeightFrame = window.requestAnimationFrame(() => {
-    panelHeightFrame = 0;
-    syncPanelHeight();
-  });
-}
-
 function handleViewportResize() {
-  const nextViewportWidth = window.innerWidth;
-  const nextViewportHeight = window.innerHeight;
-  const widthChanged = Math.abs(nextViewportWidth - viewportWidth) > 2;
-  const heightChanged = Math.abs(nextViewportHeight - viewportHeight) > 2;
-
-  if (!widthChanged && !heightChanged) {
-    return;
-  }
-
-  viewportWidth = nextViewportWidth;
-  viewportHeight = nextViewportHeight;
-  const countLimitAdjusted = syncResponsiveControlLimits();
+  viewportWidth = window.innerWidth;
   resizeDuckCanvas();
-  requestPanelHeightSync();
-
-  // Mobile browsers frequently fire resize when their UI bars show or hide.
-  // A full duck rerender there changes random sizes/positions even though the
-  // user did not actually change the configuration.
-  if (hasActiveSuperEvent() || !widthChanged) {
-    if (countLimitAdjusted) {
-      requestRender();
-    }
-
-    return;
-  }
-
-  requestRender();
+  if (syncResponsiveControlLimits()) requestRender();
 }
 
-function setPanelExpanded(isExpanded) {
-  if (isExpanded) {
-    glassCard.hidden = false;
-  }
-
-  root.classList.toggle("panel-collapsed", !isExpanded);
-  glassCard.setAttribute("aria-hidden", String(!isExpanded));
-  glassCard.inert = !isExpanded;
-  panelToggle.setAttribute("aria-expanded", String(isExpanded));
-  panelToggle.setAttribute(
-    "aria-label",
-    isExpanded ? "Einstellungen nach rechts einklappen" : "Einstellungen von rechts ausklappen"
-  );
-  panelToggleIcon.textContent = isExpanded ? ">" : "<";
-  requestPanelHeightSync();
+function setPanelExpanded(expanded) {
+  root.classList.toggle("panel-collapsed", !expanded);
+  glassCard.inert = !expanded;
+  panelToggle.setAttribute("aria-expanded", String(expanded));
 }
 
 function setAttentionPopupOpen(isOpen) {
-  attentionPopup.hidden = !isOpen;
+  if (isOpen) attentionPopup.showModal();
+  else if (attentionPopup.open) attentionPopup.close();
 }
 
 function setGuardianEventVisible(isOpen) {
@@ -919,16 +728,19 @@ async function triggerGuardianEvent() {
   const runId = guardianEventRunId;
   const guardianDuckAsset = getDuckAssetForFamily(GLOWING_ASSET_SET, GUARDIAN_EVENT_FAMILY_KEY);
 
-  await loadDuckAssetDimensions(guardianDuckAsset);
+  await loadDuckAsset(guardianDuckAsset);
 
   if (runId !== guardianEventRunId) {
     return false;
   }
 
-  if (activeDuckDrag) {
-    discardActiveDuckDrag();
+  if (isRainPaused() || !guardianDuckAsset.image) {
+    guardianEventActive = false;
+    syncAttentionTimer();
+    return false;
   }
 
+  discardActiveDuckDrag();
   guardianEventRestoreUi = !root.classList.contains("ui-hidden");
   setSuperEventUiHidden(true);
   setUiHidden(true);
@@ -951,6 +763,7 @@ async function triggerGuardianEvent() {
   }
 
   pauseDuckAnimationClocks();
+  pauseAttentionTimer();
   setSuperEventDucksPaused(true);
   guardianEvent.classList.add("is-duck-visible");
   await waitForMilliseconds(GUARDIAN_EVENT_DUCK_FADE_MS);
@@ -997,7 +810,7 @@ async function triggerGuardianEvent() {
 
   guardianEventRestoreUi = false;
   guardianEventActive = false;
-  flushDeferredAttentionPopup();
+  syncAttentionTimer();
 
   return true;
 }
@@ -1019,9 +832,9 @@ async function triggerVisionEvent() {
   ];
 
   try {
-    await Promise.allSettled(visionEventAssets.map(loadDuckAssetDimensions));
+    await Promise.allSettled(visionEventAssets.map(loadDuckAsset));
 
-    if (runId !== visionEventRunId) {
+    if (runId !== visionEventRunId || isRainPaused() || visionEventAssets.some((asset) => !asset.image)) {
       return false;
     }
 
@@ -1117,20 +930,8 @@ async function triggerVisionEvent() {
 
       visionEventRestoreUi = false;
       visionEventActive = false;
-      flushDeferredAttentionPopup();
+      syncAttentionTimer();
     }
-  }
-}
-
-function clearUiRevealTimers() {
-  if (uiRevealFrameId) {
-    window.cancelAnimationFrame(uiRevealFrameId);
-    uiRevealFrameId = 0;
-  }
-
-  if (uiRevealTimeoutId) {
-    window.clearTimeout(uiRevealTimeoutId);
-    uiRevealTimeoutId = 0;
   }
 }
 
@@ -1197,7 +998,7 @@ function clearAttentionTimeout() {
 }
 
 function isAttentionTimerEligible() {
-  return document.visibilityState === "visible" && document.hasFocus();
+  return !isRainPaused() && document.hasFocus();
 }
 
 function pauseAttentionTimer() {
@@ -1246,37 +1047,6 @@ function flushDeferredAttentionPopup() {
   return true;
 }
 
-function pauseDuckAnimationClocks() {
-  const pausedAt = performance.now().toFixed(3);
-
-  duckPool.forEach((duck) => {
-    if (duck.classList.contains("is-dragged")) {
-      return;
-    }
-
-    duck.dataset.animationPausedAt = pausedAt;
-  });
-}
-
-function resumeDuckAnimationClocks() {
-  const resumedAt = performance.now();
-
-  duckPool.forEach((duck) => {
-    const pausedAt = Number(duck.dataset.animationPausedAt || 0);
-
-    if (!pausedAt) {
-      return;
-    }
-
-    const startedAt = Number(duck.dataset.animationStartedAt || 0);
-
-    if (startedAt > 0) {
-      duck.dataset.animationStartedAt = (startedAt + resumedAt - pausedAt).toFixed(3);
-    }
-
-    duck.dataset.animationPausedAt = "";
-  });
-}
 
 function syncAttentionTimer() {
   if (flushDeferredAttentionPopup()) {
@@ -1326,48 +1096,66 @@ function syncAttentionTimer() {
   }, remainingMs);
 }
 
+function setActionLabel(button, key) {
+  button.title = t(key);
+  button.setAttribute("aria-label", button.title);
+}
+
+function syncLanguage(code) {
+  setLanguage(code);
+  languagePicker.value = language;
+  document.getElementById("localeCode").textContent = language.toUpperCase();
+  setActionLabel(uiVisibilityToggle, root.classList.contains("ui-hidden") ? "show" : "hide");
+  setActionLabel(pauseToggle, root.classList.contains("paused") ? "resume" : "pause");
+}
+
 function setUiHidden(isHidden) {
-  if (
-    !isHidden &&
-    !root.classList.contains("ui-hidden") &&
-    !root.classList.contains("ui-revealing")
-  ) {
-    uiVisibilityToggle.setAttribute("aria-pressed", "false");
-    uiVisibilityToggle.setAttribute("aria-label", "Bedienelemente ausblenden");
-    return;
-  }
-
-  clearUiRevealTimers();
-  uiVisibilityToggle.setAttribute("aria-pressed", String(isHidden));
-  uiVisibilityToggle.setAttribute(
-    "aria-label",
-    isHidden ? "Bedienelemente einblenden" : "Bedienelemente ausblenden"
-  );
-
-  if (isHidden) {
-    root.classList.remove("ui-revealing");
-    root.classList.add("ui-hidden");
-    return;
-  }
-
-  root.classList.remove("ui-hidden");
-  root.classList.add("ui-revealing");
-  uiRevealFrameId = window.requestAnimationFrame(() => {
-    uiRevealFrameId = window.requestAnimationFrame(() => {
-      uiRevealFrameId = 0;
-      uiRevealTimeoutId = window.setTimeout(() => {
-        uiRevealTimeoutId = 0;
-        root.classList.remove("ui-revealing");
-      }, UI_REVEAL_PREWARM_MS);
-    });
-  });
+  root.classList.toggle("ui-hidden", isHidden);
+  setActionLabel(uiVisibilityToggle, isHidden ? "show" : "hide");
 }
 
 function setNightMode(isEnabled) {
   root.classList.toggle("night-mode", isEnabled);
   nightModeToggle.checked = isEnabled;
-  themeSwitchLabel.textContent = isEnabled ? "Nachtmodus" : "Tagmodus";
   syncGlowLevelForMode(getModeKey(isEnabled));
+  requestDuckFrame();
+}
+
+function isRainPaused() {
+  return document.hidden || game.open || root.classList.contains("paused") ||
+    root.classList.contains("super-event-active");
+}
+
+function setRainPaused(paused) {
+  root.classList.toggle("paused", paused);
+  setActionLabel(pauseToggle, paused ? "resume" : "pause");
+  if (paused) pauseDuckAnimationClocks();
+  else resumeDuckAnimationClocks();
+  syncAttentionTimer();
+}
+
+function updateSkyValue(range) {
+  const value = range.valueAsNumber;
+  skySettings[range.id] = value;
+  const unit = range.dataset.sky;
+  const output = range.parentElement.querySelector("output");
+  output.value = unit ? value + " " + unit : String(value);
+  range.setAttribute("aria-valuetext", output.value);
+  updateRangeVisual(range);
+  if (range.id === "skyGradient") {
+    root.style.setProperty("--gradient-strength", value + "%");
+    root.classList.toggle("flat-sky", value === 0);
+  }
+}
+
+function syncWind() {
+  windField.configure(windToggle.checked ? form.elements.wind.value : "off", skySettings.windCount);
+  requestDuckFrame();
+}
+
+function syncCloudStyle() {
+  skySettings.cloudStyle = form.elements.cloudStyle.value;
+  requestDuckFrame();
 }
 
 function getActiveThemeColor() {
@@ -1442,31 +1230,14 @@ function applyDuckAssetVariant(
   const size = getDuckSizeForMode(logicalSize, asset, referenceFamilyKey, mode);
   const displayHeight = getDuckDisplayHeight(size, asset);
 
-  loadDuckAssetDimensions(asset);
+  loadDuckAsset(asset);
 
-  if ("dataset" in duck) {
-    if (duck.dataset.assetUrl !== asset.url) {
-      duck.src = asset.url;
-      duck.dataset.assetUrl = asset.url;
-    }
-
-    duck.dataset.familyKey = resolvedVariant.familyKey;
-    duck.dataset.normalFamilyKey = referenceFamilyKey;
-    duck.dataset.logicalSize = logicalSize.toFixed(2);
-    duck.dataset.assetWidth = String(asset.sourceWidth || FALLBACK_ASSET_SIZE);
-    duck.dataset.assetHeight = String(asset.sourceHeight || FALLBACK_ASSET_SIZE);
-    duck.style.setProperty("--size", size.toFixed(2));
-    duck.style.setProperty("--display-height", displayHeight.toFixed(2));
-  } else {
-    duck.asset = asset;
-    duck.familyKey = resolvedVariant.familyKey;
-    duck.normalFamilyKey = referenceFamilyKey;
-    duck.logicalSize = logicalSize;
-    duck.assetWidth = asset.sourceWidth || FALLBACK_ASSET_SIZE;
-    duck.assetHeight = asset.sourceHeight || FALLBACK_ASSET_SIZE;
-    duck.size = size;
-    duck.displayHeight = displayHeight;
-  }
+  duck.asset = asset;
+  duck.familyKey = resolvedVariant.familyKey;
+  duck.normalFamilyKey = referenceFamilyKey;
+  duck.logicalSize = logicalSize;
+  duck.size = size;
+  duck.displayHeight = displayHeight;
 
   return { asset, size };
 }
@@ -1475,192 +1246,142 @@ function interpolateValue(from, to, progress) {
   return from + (to - from) * progress;
 }
 
-function shouldHandleCardTouchScroll(target) {
-  return !target.closest("input, button");
+// Batch large flocks on hardware. A separate 2D canvas stays available for
+// pointer capture, browsers without WebGL2 and graphics context loss.
+function selectRainRenderer() {
+  if (duckPool.length >= 200 && !rainRenderer && !batchUnavailable) {
+    rainRenderer = typeof createRainRenderer === "function" && createRainRenderer(duckBatch, () => {
+      batchUnavailable = true;
+      rainRenderer = null;
+      resizeDuckCanvas();
+    });
+    batchUnavailable = !rainRenderer;
+  } else if (rainRenderer && duckPool.length < 150) {
+    rainRenderer.dispose();
+    rainRenderer = null;
+  }
 }
 
-function clearCardTouchScroll() {
-  activeCardTouchScroll = null;
+// A large glowing duck can cover many screen pixels, even at ordinary DPR.
+// Quantize the budget so moving a slider doesn't resize the canvas every tick.
+function rainResolution(width, height) {
+  const native = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3840 * 2160 / (width * height)));
+  if (duckPool.length < 150) return native;
+  const meanSquare = state.size ** 2 + state.sizeVariance ** 2 / 3;
+  const area = duckPool.length * meanSquare * (getGlowLevel() ? 1.67 : 1);
+  const limit = Math.sqrt((rainRenderer ? 42000000 : 12000000) / area);
+  return Math.min(native, qualityLimit, Math.max(0.625, Math.round(limit * 4) / 4));
 }
 
-function clearRangeTouchScroll() {
-  activeRangeTouchScroll = null;
-}
-
-function handleCardTouchStart(event) {
-  if (event.touches.length !== 1 || !shouldHandleCardTouchScroll(event.target)) {
-    clearCardTouchScroll();
+function measureRainCadence(now) {
+  if (duckPool.length < 150 || !sampleStart || resizeRainSurface || now - lastRainFrame > 1000) {
+    sampleStart = lastRainFrame = now;
+    sampleDuration = 0;
+    sampleFrames = 0;
     return;
   }
-
-  const touch = event.touches[0];
-
-  activeCardTouchScroll = {
-    startX: touch.clientX,
-    startY: touch.clientY,
-    startScrollTop: pageShell.scrollTop,
-    isScrolling: false,
-  };
-}
-
-function handleCardTouchMove(event) {
-  if (!activeCardTouchScroll || event.touches.length !== 1) {
-    return;
-  }
-
-  const touch = event.touches[0];
-  const deltaX = touch.clientX - activeCardTouchScroll.startX;
-  const deltaY = touch.clientY - activeCardTouchScroll.startY;
-
-  if (!activeCardTouchScroll.isScrolling) {
-    if (Math.abs(deltaY) < 8) {
-      return;
-    }
-
-    if (Math.abs(deltaY) <= Math.abs(deltaX)) {
-      clearCardTouchScroll();
-      return;
-    }
-
-    activeCardTouchScroll.isScrolling = true;
-  }
-
-  pageShell.scrollTop = activeCardTouchScroll.startScrollTop - deltaY;
-
-  if (event.cancelable) {
-    event.preventDefault();
-  }
-}
-
-function syncRangeValueForTouchScroll(rangeInput, rawValue) {
-  if (rangeInput === glowLevelInput) {
-    if (glowLevelInput.value === String(rawValue)) {
-      return;
-    }
-
-    glowLevelInput.value = String(rawValue);
-    updateRangeVisual(glowLevelInput);
-    refreshExistingDucks("asset");
-    return;
-  }
-
-  const key = rangeInput.dataset.setting;
-
-  if (!key || !controls[key]) {
-    rangeInput.value = String(rawValue);
-    updateRangeVisual(rangeInput);
-    return;
-  }
-
-  const normalizedValue = normalizeValue(key, rawValue, rangeInput);
-  const changed = state[key] !== normalizedValue;
-
-  state[key] = normalizedValue;
-  syncControl(key);
-
-  if (changed && !MOTION_UPDATE_KEYS.has(key)) {
-    requestRender();
-  }
-}
-
-function handleRangeTouchStart(event) {
-  if (event.touches.length !== 1) {
-    clearRangeTouchScroll();
-    return;
-  }
-
-  const rangeInput = event.currentTarget;
-  const touch = event.touches[0];
-
-  activeRangeTouchScroll = {
-    rangeInput,
-    startX: touch.clientX,
-    startY: touch.clientY,
-    startValue: rangeInput.value,
-    startScrollTop: pageShell.scrollTop,
-    isScrolling: false,
-  };
-}
-
-function handleRangeTouchMove(event) {
-  if (
-    !activeRangeTouchScroll ||
-    activeRangeTouchScroll.rangeInput !== event.currentTarget ||
-    event.touches.length !== 1
-  ) {
-    return;
-  }
-
-  const touch = event.touches[0];
-  const deltaX = touch.clientX - activeRangeTouchScroll.startX;
-  const deltaY = touch.clientY - activeRangeTouchScroll.startY;
-
-  if (!activeRangeTouchScroll.isScrolling) {
-    if (Math.abs(deltaY) < 8) {
-      return;
-    }
-
-    if (Math.abs(deltaY) <= Math.abs(deltaX)) {
-      return;
-    }
-
-    activeRangeTouchScroll.isScrolling = true;
-  }
-
-  syncRangeValueForTouchScroll(
-    activeRangeTouchScroll.rangeInput,
-    activeRangeTouchScroll.startValue
-  );
-  pageShell.scrollTop = activeRangeTouchScroll.startScrollTop - deltaY;
-
-  if (event.cancelable) {
-    event.preventDefault();
+  // One slow texture upload or canvas resize should not lower the quality
+  // of an otherwise smooth scene. Sustained slow frames still count.
+  sampleDuration += Math.min(50, now - lastRainFrame);
+  lastRainFrame = now;
+  sampleFrames++;
+  if (now - sampleStart < 1000) return;
+  const average = sampleDuration / sampleFrames;
+  sampleFrames = sampleDuration = 0;
+  sampleStart = now;
+  // Only reduce resolution after a full slow second. Reset when the user
+  // reduces the load. Physics, UI and pointer positions stay in CSS pixels.
+  if (average > 23 && duckDevicePixelRatio > 0.5) {
+    qualityLimit = Math.max(0.5, Math.floor(duckDevicePixelRatio * 3) / 4);
+    resizeDuckCanvas();
   }
 }
 
 function resizeDuckCanvas() {
-  if (!(duckRain instanceof HTMLCanvasElement) || !duckContext) {
-    return;
+  if (!duckContext) return;
+
+  const width = Math.max(window.innerWidth, 1);
+  const height = Math.max(window.innerHeight, 1);
+  const ratio = rainResolution(width, height);
+  if (width === duckCanvasWidth && height === duckCanvasHeight &&
+      ratio === duckDevicePixelRatio && duckBatch.hidden === !rainRenderer && !resizeRainSurface) return;
+
+  const scaleX = width / (duckCanvasWidth || width);
+  const scaleY = height / (duckCanvasHeight || height);
+  duckCanvasWidth = width;
+  duckCanvasHeight = height;
+  duckDevicePixelRatio = ratio;
+  resizeRainSurface = true;
+
+  // Preserve relative positions when rotating a phone or resizing the window.
+  if (duckPool.length && (scaleX !== 1 || scaleY !== 1)) {
+    const now = performance.now();
+    for (const duck of duckPool) {
+      if (duck.isDragged) {
+        continue;
+      }
+
+      const visual = getDuckVisualState(duck, now);
+      const centerX = visual.left + visual.size / 2;
+      const startCenterY = duck.startTop + visual.displayHeight / 2;
+      if (duck.spawnMode === "super-sign") {
+        duck.size = width;
+        duck.displayHeight = getDuckDisplayHeight(width, duck.asset);
+      }
+      duck.startLeft += centerX * (scaleX - 1) + (visual.size - duck.size) / 2;
+      duck.startTop = startCenterY * scaleY - duck.displayHeight / 2;
+      duck.fallDistance *= scaleY;
+    }
   }
 
-  const nextWidth = Math.max(window.innerWidth, 1);
-  const nextHeight = Math.max(window.innerHeight, 1);
-  const nextRatio = Math.max(window.devicePixelRatio || 1, 1);
-  const pixelWidth = Math.max(1, Math.round(nextWidth * nextRatio));
-  const pixelHeight = Math.max(1, Math.round(nextHeight * nextRatio));
+  requestDuckFrame();
+}
 
-  if (
-    duckCanvasWidth === nextWidth &&
-    duckCanvasHeight === nextHeight &&
-    duckDevicePixelRatio === nextRatio &&
-    duckRain.width === pixelWidth &&
-    duckRain.height === pixelHeight
-  ) {
-    return;
-  }
-
-  duckCanvasWidth = nextWidth;
-  duckCanvasHeight = nextHeight;
-  duckDevicePixelRatio = nextRatio;
-  duckRain.width = pixelWidth;
-  duckRain.height = pixelHeight;
-  duckRain.style.width = `${nextWidth}px`;
-  duckRain.style.height = `${nextHeight}px`;
-  duckContext.setTransform(nextRatio, 0, 0, nextRatio, 0, 0);
-  duckContext.imageSmoothingEnabled = true;
-  duckContext.imageSmoothingQuality = "high";
+// Changing a canvas dimension clears it. Do this immediately before painting
+// to avoid a transparent frame when a control changes the rendering budget.
+function prepareRainSurface() {
+  const width = duckCanvasWidth;
+  const height = duckCanvasHeight;
+  const ratio = duckDevicePixelRatio;
+  duckBatch.hidden = !rainRenderer;
+  const surface = rainRenderer ? duckBatch : duckRain;
+  const inactive = rainRenderer ? duckRain : duckBatch;
+  if (inactive.width !== 1) inactive.width = inactive.height = 1;
+  surface.width = Math.max(1, Math.round(width * ratio));
+  surface.height = Math.max(1, Math.round(height * ratio));
+  duckContext.imageSmoothingQuality = duckPool.length < 150 ? "medium" : "low";
+  resizeRainSurface = false;
 }
 
 function requestDuckFrame() {
-  if (duckRenderLoopFrame) {
+  if (!duckContext || duckRenderLoopFrame) {
     return;
   }
 
   duckRenderLoopFrame = window.requestAnimationFrame(drawDuckRainFrame);
 }
 
-function getDuckImageAsset(duck) {
-  return duck.asset || null;
+function getDuckSprite(asset, size) {
+  const pixels = size * duckDevicePixelRatio;
+  const width = pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512;
+  if (pixels > width || asset.sourceWidth <= width) return asset.image;
+
+  asset.thumbnails ??= {};
+  if (!asset.thumbnails[width]) {
+    const sprite = document.createElement("canvas");
+    sprite.width = width;
+    sprite.height = Math.round(getDuckDisplayHeight(width, asset));
+    const context = sprite.getContext("2d");
+    if (!context) {
+      return asset.image;
+    }
+
+    context.imageSmoothingQuality = "high";
+    context.drawImage(asset.image, 0, 0, width, sprite.height);
+    asset.thumbnails[width] = sprite;
+  }
+
+  return asset.thumbnails[width];
 }
 
 function createCanvasDuck() {
@@ -1668,13 +1389,12 @@ function createCanvasDuck() {
 
   return {
     id: duckIdCounter,
+    occluded: false,
     asset: null,
     familyKey: "duck",
     normalFamilyKey: "duck",
     logicalSize: state.size,
     spawnMode: "normal",
-    assetWidth: FALLBACK_ASSET_SIZE,
-    assetHeight: FALLBACK_ASSET_SIZE,
     size: state.size,
     displayHeight: state.size,
     duration: 1,
@@ -1692,7 +1412,9 @@ function createCanvasDuck() {
     animationStartedAt: 0,
     animationPausedAt: 0,
     isDragged: false,
-    keepFrontUntilRespawn: false,
+    scaleTransition: null,
+    sizeOffset: 0,
+    visual: { left: 0, top: 0, size: 0, displayHeight: 0, rotation: 0 },
     dragLeft: 0,
     dragTop: 0,
     currentRotation: 0,
@@ -1709,7 +1431,20 @@ function setDuckPath(duck, leftPx, topPx, fallDistance, duration, delay = 0) {
 
 function restartDuckAnimation(duck, now = performance.now()) {
   duck.animationStartedAt = now;
-  duck.animationPausedAt = 0;
+  duck.animationPausedAt = isRainPaused() ? now : 0;
+}
+
+function setDuckRotation(duck, profile) {
+  duck.rotateStart = profile.start;
+  duck.rotateMid = profile.mid;
+  duck.rotateEnd = profile.end;
+  duck.rotationDirection = profile.direction;
+}
+
+function setDuckDrift(duck, driftBase) {
+  duck.driftStart = randomSignedMagnitude(driftBase, state.driftVariance, 0, 420);
+  duck.driftMid = randomSignedMagnitude(driftBase * 1.2, state.driftVariance, 0, 520);
+  duck.driftEnd = randomSignedMagnitude(driftBase * 0.85, state.driftVariance, 0, 520);
 }
 
 function applyDuckMotionProfile(duck, profile) {
@@ -1730,8 +1465,6 @@ function applyDuckMotionProfile(duck, profile) {
   duck.normalFamilyKey = normalFamilyKey;
   duck.logicalSize = logicalSize;
   duck.spawnMode = mode;
-  duck.assetWidth = asset.sourceWidth || FALLBACK_ASSET_SIZE;
-  duck.assetHeight = asset.sourceHeight || FALLBACK_ASSET_SIZE;
   duck.size = size;
   duck.displayHeight = displayHeight;
 
@@ -1746,60 +1479,14 @@ function applyDuckMotionProfile(duck, profile) {
     return { size, duration };
   }
 
-  const rotationProfile = createRotationProfile();
-
-  duck.driftStart = randomSignedMagnitude(driftBase, state.driftVariance, 0, 420);
-  duck.driftMid = randomSignedMagnitude(driftBase * 1.2, state.driftVariance, 0, 520);
-  duck.driftEnd = randomSignedMagnitude(driftBase * 0.85, state.driftVariance, 0, 520);
-  duck.rotateStart = Number.parseFloat(rotationProfile.start) || 0;
-  duck.rotateMid = Number.parseFloat(rotationProfile.mid) || 0;
-  duck.rotateEnd = Number.parseFloat(rotationProfile.end) || 0;
-  duck.rotationDirection = rotationProfile.direction === "-1" ? -1 : 1;
+  setDuckRotation(duck, createRotationProfile());
+  setDuckDrift(duck, driftBase);
 
   return { size, duration };
 }
 
-function getStoredDuckFamilyKey(duck) {
-  return duck.familyKey || "duck";
-}
-
-function getStoredDuckNormalFamilyKey(duck) {
-  return duck.normalFamilyKey || getStoredDuckFamilyKey(duck);
-}
-
 function getStoredDuckSpawnMode(duck) {
-  return duck.spawnMode || "normal";
-}
-
-function getStoredDuckLogicalSize(duck) {
-  return Number.isFinite(duck.logicalSize) ? duck.logicalSize : state.size;
-}
-
-function getStoredDuckAsset(duck) {
-  const liveAsset = duck.asset;
-
-  if (liveAsset) {
-    return {
-      sourceWidth:
-        Number.isFinite(liveAsset.sourceWidth) && liveAsset.sourceWidth > 0
-          ? liveAsset.sourceWidth
-          : FALLBACK_ASSET_SIZE,
-      sourceHeight:
-        Number.isFinite(liveAsset.sourceHeight) && liveAsset.sourceHeight > 0
-          ? liveAsset.sourceHeight
-          : FALLBACK_ASSET_SIZE,
-    };
-  }
-
-  return {
-    sourceWidth: Number.isFinite(duck.assetWidth) && duck.assetWidth > 0 ? duck.assetWidth : FALLBACK_ASSET_SIZE,
-    sourceHeight:
-      Number.isFinite(duck.assetHeight) && duck.assetHeight > 0 ? duck.assetHeight : FALLBACK_ASSET_SIZE,
-  };
-}
-
-function getCurrentDuckSize(duck) {
-  return Number.isFinite(duck.size) && duck.size > 0 ? duck.size : getStoredDuckLogicalSize(duck);
+  return duck.spawnMode;
 }
 
 function getDuckDisplayHeight(size, asset) {
@@ -1807,248 +1494,128 @@ function getDuckDisplayHeight(size, asset) {
   return size * ((asset.sourceHeight || safeWidth) / safeWidth);
 }
 
-function getDuckPositionFromCenter(center, size, asset, offsetX = 0, offsetY = 0) {
-  const height = getDuckDisplayHeight(size, asset);
-
-  return {
-    left: center.x - size / 2 - offsetX,
-    top: center.y - height / 2 - offsetY,
-  };
-}
-
-function getRemainingDistance(top, size, asset) {
-  const visibleDimension = Math.max(size, getDuckDisplayHeight(size, asset));
-  return Math.max(40, window.innerHeight + visibleDimension * 1.35 - top);
-}
-
-function getDurationFromRemainingDistance(duck, remainingDistance) {
-  const currentDuration = Number(duck.duration || 1);
-  const currentFallDistance = Number(duck.fallDistance || 1);
-
-  return Math.max(0.6, currentDuration * (remainingDistance / Math.max(currentFallDistance, 1)));
-}
-
-function getMotionDurationFromRemainingDistance(duration, remainingDistance, size, asset) {
-  const fullFallDistance =
-    window.innerHeight + Math.max(size, getDuckDisplayHeight(size, asset)) * 2.8;
-
-  return Math.max(0.6, duration * (remainingDistance / Math.max(fullFallDistance, 1)));
-}
-
-function getDuckDriftStartOffset(duck) {
-  return Number.isFinite(duck.driftStart) ? duck.driftStart : 0;
-}
-
-function getDuckRotationDirection(duck) {
-  return duck.rotationDirection === -1 ? -1 : 1;
-}
-
-function getDuckStartCoordinate(duck, variableName) {
-  if (variableName === "--start-left") {
-    return duck.startLeft || 0;
-  }
-
-  if (variableName === "--start-top") {
-    return duck.startTop || 0;
-  }
-
-  return 0;
-}
-
 function getDuckAnimationProgress(duck, now = performance.now()) {
-  const duration = Number(duck.duration || 0);
-  const delay = Number(duck.delay || 0);
-  const startedAt = Number(duck.animationStartedAt || 0);
-  const effectiveNow = duck.animationPausedAt || now;
-
-  if (duration > 0 && startedAt > 0) {
-    return clamp((effectiveNow - startedAt - delay * 1000) / (duration * 1000), 0, 0.999);
-  }
-
-  if (duration > 0 && delay < 0) {
-    return clamp((-delay) / duration, 0, 0.999);
-  }
-
-  return 0;
+  const elapsed = (duck.animationPausedAt || now) - duck.animationStartedAt;
+  return Math.max(0, (elapsed / 1000 - duck.delay) / duck.duration);
 }
 
-function getDuckCurrentTranslation(duck, progress = getDuckAnimationProgress(duck)) {
-  const driftStart = duck.driftStart || 0;
-  const driftMid = duck.driftMid || 0;
-  const driftEnd = duck.driftEnd || 0;
-  const fallMid = (duck.fallDistance || 0) * 0.52;
-  const fallEnd = duck.fallDistance || 0;
+function getDuckDrift(duck, progress) {
+  // Ease into and out of the midpoint so a reversal is not a hard corner.
+  const t = progress < 0.5 ? progress * 2 : progress * 2 - 1;
+  const eased = t * t * (3 - 2 * t);
+  return progress < 0.5
+    ? interpolateValue(duck.driftStart, duck.driftMid, eased)
+    : interpolateValue(duck.driftMid, duck.driftEnd, eased);
+}
 
-  if (progress <= 0.5) {
-    const localProgress = progress / 0.5;
-
-    return {
-      x: interpolateValue(driftStart, driftMid, localProgress),
-      y: interpolateValue(0, fallMid, localProgress),
-    };
+function getDuckScale(duck, now) {
+  const target = duck.isDragged ? DRAG_SCALE : 1;
+  const transition = duck.scaleTransition;
+  if (!transition) {
+    return target;
   }
 
-  const localProgress = (progress - 0.5) / 0.5;
-
-  return {
-    x: interpolateValue(driftMid, driftEnd, localProgress),
-    y: interpolateValue(fallMid, fallEnd, localProgress),
-  };
-}
-
-function getDuckCurrentRotation(duck, progress = getDuckAnimationProgress(duck)) {
-  if (progress <= 0.5) {
-    return interpolateValue(duck.rotateStart || 0, duck.rotateMid || 0, progress / 0.5);
+  const progress = clamp((now - transition.startedAt) / 160, 0, 1);
+  if (progress === 1) {
+    duck.scaleTransition = null;
   }
-
-  return interpolateValue(duck.rotateMid || 0, duck.rotateEnd || 0, (progress - 0.5) / 0.5);
+  return target + (transition.from - target) * (1 - progress) ** 3;
 }
 
-function getDuckCurrentGeometry(duck, now = performance.now()) {
-  const progress = getDuckAnimationProgress(duck, now);
-  const translation = getDuckCurrentTranslation(duck, progress);
-  const size = getCurrentDuckSize(duck);
-  const asset = getStoredDuckAsset(duck);
-  const left = (duck.startLeft || 0) + translation.x;
-  const top = (duck.startTop || 0) + translation.y;
-  const height = getDuckDisplayHeight(size, asset);
-  const rotation = getDuckCurrentRotation(duck, progress);
-
-  return {
-    progress,
-    size,
-    asset,
-    rotation,
-    translation,
-    position: { left, top },
-    center: {
-      x: left + size / 2,
-      y: top + height / 2,
-    },
-  };
+function setDuckDragState(duck, isDragged, now) {
+  // Start from the current scale even when releasing or grabbing again mid-zoom.
+  duck.scaleTransition = isRainPaused() ? null : { from: getDuckScale(duck, now), startedAt: now };
+  duck.isDragged = isDragged;
 }
 
-function getDuckVisualState(duck, now = performance.now()) {
+function getDuckVisualState(duck, now, progress = getDuckAnimationProgress(duck, now)) {
+  // Reuse the same pose for drawing and hit testing, without allocating per frame.
+  const visual = duck.visual;
+  visual.size = duck.size;
+  visual.displayHeight = duck.displayHeight;
   if (duck.isDragged) {
-    const scaledSize = duck.size * DRAG_SCALE;
-    const scaledHeight = duck.displayHeight * DRAG_SCALE;
-    const offsetX = (scaledSize - duck.size) / 2;
-    const offsetY = (scaledHeight - duck.displayHeight) / 2;
-
-    return {
-      left: duck.dragLeft - offsetX,
-      top: duck.dragTop - offsetY,
-      size: scaledSize,
-      displayHeight: scaledHeight,
-      rotation: duck.currentRotation,
-    };
+    visual.left = duck.dragLeft;
+    visual.top = duck.dragTop;
+    visual.rotation = duck.currentRotation;
+  } else {
+    // A duck enlarged mid-fall may still be visible past the original endpoint.
+    const t = Math.min(progress, 1);
+    visual.left = duck.startLeft + getDuckDrift(duck, t);
+    visual.top = duck.startTop + duck.fallDistance * progress;
+    // Quadratic Bézier interpolation gives continuous angular velocity.
+    const start = interpolateValue(duck.rotateStart, duck.rotateMid, t);
+    const end = interpolateValue(duck.rotateMid, duck.rotateEnd, t);
+    visual.rotation = interpolateValue(start, end, t);
   }
 
-  const geometry = getDuckCurrentGeometry(duck, now);
-
-  return {
-    left: geometry.position.left,
-    top: geometry.position.top,
-    size: geometry.size,
-    displayHeight: getDuckDisplayHeight(geometry.size, geometry.asset),
-    rotation: geometry.rotation,
-  };
+  return visual;
 }
 
-function refreshDuckAssetVariant(duck, assetSet = getActiveDuckAssetSet(), now = performance.now()) {
+function refreshDuckAssetVariant(duck, assetSet = getActiveDuckAssetSet()) {
   if (duck.isDragged) {
     return;
   }
 
-  const currentGeometry = getDuckCurrentGeometry(duck, now);
-  const familyKey = getStoredDuckFamilyKey(duck);
-  const normalFamilyKey = getStoredDuckNormalFamilyKey(duck);
-  const logicalSize = getStoredDuckLogicalSize(duck);
-  const spawnMode = getStoredDuckSpawnMode(duck);
-  const { asset, size } = applyDuckAssetVariant(
+  const { size, displayHeight } = duck;
+  applyDuckAssetVariant(
     duck,
-    familyKey,
-    logicalSize,
-    spawnMode,
+    duck.familyKey,
+    duck.logicalSize,
+    duck.spawnMode,
     assetSet,
-    normalFamilyKey
+    duck.normalFamilyKey
   );
-  const nextPosition = getDuckPositionFromCenter(
-    currentGeometry.center,
-    size,
-    asset,
-    currentGeometry.translation.x,
-    currentGeometry.translation.y
-  );
-
-  duck.startLeft = nextPosition.left;
-  duck.startTop = nextPosition.top;
+  duck.startLeft += (size - duck.size) / 2;
+  duck.startTop += (displayHeight - duck.displayHeight) / 2;
 }
 
-function refreshDuckMotion(duck, now = performance.now()) {
-  if (duck.isDragged) {
-    return;
+function continueDuckMotion(duck, left, top, rotation, now) {
+  const dimension = Math.max(duck.size, duck.displayHeight);
+  const remaining = Math.max(40, duckCanvasHeight + dimension * 0.25 - top);
+  const duration = Math.max(0.6, duck.duration * remaining / duck.fallDistance);
+
+  if (duck.spawnMode !== "super-sign") {
+    setDuckRotation(duck, createRotationProfileFromAngle(rotation, duck.rotationDirection));
   }
 
-  const currentGeometry = getDuckCurrentGeometry(duck, now);
-  const profile = createDuckMotionProfile({
-    mode: getStoredDuckSpawnMode(duck),
-    familyKey: getStoredDuckFamilyKey(duck),
-    normalFamilyKey: getStoredDuckNormalFamilyKey(duck),
-    logicalSize: getStoredDuckLogicalSize(duck),
-  });
-  const { asset, size, duration } = profile;
-
-  applyDuckMotionProfile(duck, profile);
-
-  const nextPosition = getDuckPositionFromCenter(
-    currentGeometry.center,
-    size,
-    asset,
-    getDuckDriftStartOffset(duck),
-    0
-  );
-  const remainingDistance = getRemainingDistance(nextPosition.top, size, asset);
-  const nextDuration = getMotionDurationFromRemainingDistance(
-    duration,
-    remainingDistance,
-    size,
-    asset
-  );
-
-  setDuckPath(duck, nextPosition.left, nextPosition.top, remainingDistance, nextDuration);
+  setDuckPath(duck, left - duck.driftStart, top, remaining, duration);
   restartDuckAnimation(duck, now);
 }
 
-function refreshDuckSpeed(duck, now = performance.now()) {
-  if (duck.isDragged) {
+function refreshDuckMotion(duck, now) {
+  if (duck.isDragged || duck.spawnMode === "super-sign") {
     return;
   }
 
-  const nextDuration =
-    getStoredDuckSpawnMode(duck) === "super-sign"
-      ? speedValueToDuration(SUPER_SIGN_DUCK_SPEED)
-      : createDurationProfile();
-  const progress = getDuckAnimationProgress(duck, now);
+  const { left, top, rotation } = getDuckVisualState(duck, now);
+  setDuckDrift(duck, randomAround(state.drift, state.driftVariance, 0, 420));
+  continueDuckMotion(duck, left, top, rotation, now);
+}
 
-  setDuckPath(
-    duck,
-    duck.startLeft || 0,
-    duck.startTop || 0,
-    Number(duck.fallDistance || 0),
-    nextDuration,
-    -progress * nextDuration
-  );
+function refreshDuckSpeed(duck, now) {
+  if (duck.isDragged || duck.spawnMode === "super-sign") {
+    return;
+  }
+
+  const progress = getDuckAnimationProgress(duck, now);
+  const fullDistance = duckCanvasHeight + Math.max(duck.size, duck.displayHeight) * 1.5;
+  duck.duration = Math.max(0.6, createDurationProfile() * duck.fallDistance / fullDistance);
+  duck.delay = -progress * duck.duration;
   restartDuckAnimation(duck, now);
 }
 
 function refreshExistingDucks(updateType) {
+  if (updateType === "asset") {
+    sampleStart = 0;
+    qualityLimit = 2;
+    resizeDuckCanvas();
+  }
   const activeAssetSet = updateType === "asset" ? getActiveDuckAssetSet() : null;
   const now = performance.now();
 
   duckPool.forEach((duck) => {
     if (updateType === "asset") {
-      refreshDuckAssetVariant(duck, activeAssetSet, now);
+      refreshDuckAssetVariant(duck, activeAssetSet);
       return;
     }
 
@@ -2063,20 +1630,62 @@ function refreshExistingDucks(updateType) {
   requestDuckFrame();
 }
 
-function configureFreshDuckSpawn(duck, useEntryDelay = false) {
-  const profile = createDuckMotionProfile();
-  const { size, duration } = applyDuckMotionProfile(duck, profile);
-  const fallDistance = window.innerHeight + size * 2.8;
-  const minVisiblePart = size * 0.28;
-  const startLeft =
-    profile.mode === "super-sign"
-      ? 0
-      : randomBetween(-size + minVisiblePart, window.innerWidth - minVisiblePart);
-  const startTop = size * -1.45;
-  const entryDelay = useEntryDelay ? randomBetween(-duration, 0) : 0;
+function pickDuckEntry(duck, occupied) {
+  // Choose the least crowded of several random starts, clear of the toolbars.
+  // Limit this to small flocks so setting the count to 1000 stays cheap.
+  const marginX = Math.min(duckCanvasWidth * 0.3, duck.size / 2 + 12);
+  const marginY = Math.min(duckCanvasHeight * 0.35, duck.displayHeight / 2 + 12);
+  const toolbarMargin = Math.min(duckCanvasHeight * 0.35, marginY + 64);
+  let best;
+  let bestDistance = -1;
+  for (let attempt = 0; attempt < 18; attempt++) {
+    const x = randomBetween(marginX, duckCanvasWidth - marginX);
+    const nearHeader = x < 220 || x > duckCanvasWidth - 300;
+    const nearFooter = Math.abs(x - duckCanvasWidth / 2) < 280;
+    const y = randomBetween(
+      nearHeader ? toolbarMargin : marginY,
+      duckCanvasHeight - (nearFooter ? toolbarMargin : marginY)
+    );
+    let distance = Infinity;
+    for (const point of occupied) {
+      distance = Math.min(distance, (x - point.x) ** 2 + (y - point.y) ** 2);
+    }
+    if (distance > bestDistance) {
+      best = { x, y };
+      bestDistance = distance;
+    }
+  }
 
-  duck.keepFrontUntilRespawn = false;
-  setDuckPath(duck, startLeft, startTop, fallDistance, duration, entryDelay);
+  occupied.push(best);
+  return best;
+}
+
+function configureFreshDuckSpawn(duck, occupied = null) {
+  duck.scaleTransition = null;
+  duck.sizeOffset = randomBetween(-1, 1);
+  const logicalSize = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
+  const profile = createDuckMotionProfile({ logicalSize });
+  const { size, duration } = applyDuckMotionProfile(duck, profile);
+  // 0.75 sizes beyond either edge, just clear of a rotating square's corners.
+  const fallDistance = duckCanvasHeight + size * 1.5;
+  const startTop = size * -1.25;
+  let startLeft = 0;
+  let progress = 0;
+
+  if (profile.mode !== "super-sign") {
+    if (occupied && occupied.length < 48) {
+      const entry = pickDuckEntry(duck, occupied);
+      progress = (entry.y - duck.displayHeight / 2 - startTop) / fallDistance;
+      startLeft = entry.x - size / 2 - getDuckDrift(duck, progress);
+    } else {
+      const minLeft = -size * 0.35 - Math.min(duck.driftStart, duck.driftMid, duck.driftEnd);
+      const maxLeft = duckCanvasWidth - size * 0.65 - Math.max(duck.driftStart, duck.driftMid, duck.driftEnd);
+      startLeft = randomBetween(minLeft, maxLeft);
+      progress = occupied ? Math.random() : 0;
+    }
+  }
+
+  setDuckPath(duck, startLeft, startTop, fallDistance, duration, -duration * progress);
 }
 
 function discardActiveDuckDrag() {
@@ -2085,7 +1694,9 @@ function discardActiveDuckDrag() {
   }
 
   activeDuckDrag.duck.isDragged = false;
+  activeDuckDrag.duck.scaleTransition = null;
   activeDuckDrag = null;
+  requestDuckFrame();
 }
 
 function releaseDuck(pointerId) {
@@ -2093,118 +1704,86 @@ function releaseDuck(pointerId) {
     return;
   }
 
-  const { duck, lastX, lastY, size, displayHeight, currentRotation } = activeDuckDrag;
-  const spawnMode = getStoredDuckSpawnMode(duck);
-  const driftStart = spawnMode === "super-sign" ? 0 : getDuckDriftStartOffset(duck);
-  const remainingDistance = Math.max(
-    40,
-    window.innerHeight + Math.max(size, displayHeight) * 1.35 - lastY
-  );
-  const nextDuration = getDurationFromRemainingDistance(duck, remainingDistance);
-
-  if (spawnMode === "super-sign") {
-    duck.driftStart = 0;
-    duck.driftMid = 0;
-    duck.driftEnd = 0;
-    duck.rotateStart = 0;
-    duck.rotateMid = 0;
-    duck.rotateEnd = 0;
-    duck.rotationDirection = 1;
-  } else {
-    const rotationProfile = createRotationProfileFromAngle(
-      currentRotation,
-      getDuckRotationDirection(duck)
-    );
-
-    duck.rotateStart = Number.parseFloat(rotationProfile.start) || 0;
-    duck.rotateMid = Number.parseFloat(rotationProfile.mid) || 0;
-    duck.rotateEnd = Number.parseFloat(rotationProfile.end) || 0;
-    duck.rotationDirection = rotationProfile.direction === "-1" ? -1 : 1;
-  }
-
-  setDuckPath(duck, lastX - driftStart, lastY, remainingDistance, nextDuration);
-  duck.isDragged = false;
-  duck.keepFrontUntilRespawn = true;
-  moveDuckToFront(duck);
-  duck.dragLeft = 0;
-  duck.dragTop = 0;
-  duck.currentRotation = 0;
-  restartDuckAnimation(duck);
+  const { duck, lastX, lastY, currentRotation } = activeDuckDrag;
+  const now = performance.now();
+  setDuckDragState(duck, false, now);
   activeDuckDrag = null;
+  continueDuckMotion(duck, lastX, lastY, currentRotation, now);
+  requestDuckFrame();
 }
 
-function createDuck() {
-  return createCanvasDuck();
-}
-
-function syncDuckPool(activeCount) {
-  while (duckPool.length < activeCount) {
-    duckPool.push(createDuck());
+function renderDucks(reset = false) {
+  const count = clamp(Math.round(state.count), 1, getManualCountMax());
+  const wasDense = duckPool.length >= 150;
+  if (reset || count < duckPool.length) qualityLimit = 2;
+  if (reset) {
+    discardActiveDuckDrag();
+    superSignDuckActive = false;
   }
 
-  while (duckPool.length > activeCount) {
+  while (duckPool.length > count) {
     const duck = duckPool.pop();
-
-    if (!duck) {
-      continue;
-    }
-
     if (activeDuckDrag?.duck === duck) {
-      activeDuckDrag = null;
+      discardActiveDuckDrag();
     }
-
     releaseSuperEventLockForDuck(duck);
   }
-}
-
-function renderDucks() {
-  discardActiveDuckDrag();
-
-  const activeCount = clamp(Math.round(state.count), 1, getManualCountMax());
-  syncDuckPool(activeCount);
-
-  superSignDuckActive = false;
 
   const now = performance.now();
+  const occupied = [];
+  for (let i = 0; i < count; i++) {
+    if (!duckPool[i]) {
+      duckPool.push(createCanvasDuck());
+    }
 
-  duckPool.forEach((duck) => {
-    configureFreshDuckSpawn(duck, true);
-    restartDuckAnimation(duck, now);
-  });
+    const duck = duckPool[i];
+    if (reset || !duck.asset) {
+      configureFreshDuckSpawn(duck, occupied);
+      restartDuckAnimation(duck, now);
+    } else if (!duck.isDragged && duck.spawnMode !== "super-sign") {
+      // Keep each duck's random size offset and its position while sliding.
+      const size = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
+      if (size !== duck.logicalSize) {
+        duck.logicalSize = size;
+        refreshDuckAssetVariant(duck);
+      }
 
+      if (occupied.length < 48 && duckPool.length < count) {
+        const pose = getDuckVisualState(duck, now);
+        occupied.push({ x: pose.left + pose.size / 2, y: pose.top + pose.displayHeight / 2 });
+      }
+    }
+  }
+
+  selectRainRenderer();
+  if (wasDense !== (count >= 150)) resizeRainSurface = true;
+  resizeDuckCanvas();
   requestDuckFrame();
 }
 
 function pauseDuckAnimationClocks() {
+  sampleStart = 0;
   const pausedAt = performance.now();
-
-  duckPool.forEach((duck) => {
-    if (duck.isDragged || duck.animationPausedAt) {
-      return;
+  for (const duck of duckPool) {
+    duck.scaleTransition = null;
+    if (!duck.animationPausedAt) {
+      duck.animationPausedAt = pausedAt;
     }
-
-    duck.animationPausedAt = pausedAt;
-  });
+  }
 }
 
 function resumeDuckAnimationClocks() {
-  const resumedAt = performance.now();
+  if (isRainPaused()) {
+    return;
+  }
 
-  duckPool.forEach((duck) => {
-    const pausedAt = Number(duck.animationPausedAt || 0);
-
-    if (!pausedAt) {
-      return;
+  const now = performance.now();
+  for (const duck of duckPool) {
+    if (duck.animationPausedAt) {
+      duck.animationStartedAt += now - duck.animationPausedAt;
+      duck.animationPausedAt = 0;
     }
-
-    const startedAt = Number(duck.animationStartedAt || 0);
-
-    if (startedAt > 0) {
-      duck.animationStartedAt = startedAt + resumedAt - pausedAt;
-    }
-
-    duck.animationPausedAt = 0;
-  });
+  }
 
   requestDuckFrame();
 }
@@ -2220,38 +1799,31 @@ function isDuckPointHit(duck, x, y, now = performance.now()) {
   const localY = y - centerY;
   const rotatedX = localX * cos - localY * sin;
   const rotatedY = localX * sin + localY * cos;
+  const scale = getDuckScale(duck, now);
 
   return (
-    Math.abs(rotatedX) <= visual.size / 2 &&
-    Math.abs(rotatedY) <= visual.displayHeight / 2
+    Math.abs(rotatedX) <= visual.size * scale / 2 &&
+    Math.abs(rotatedY) <= visual.displayHeight * scale / 2
   );
 }
 
 function findDuckAtPoint(x, y, now = performance.now()) {
-  if (activeDuckDrag?.duck && isDuckPointHit(activeDuckDrag.duck, x, y, now)) {
-    return activeDuckDrag.duck;
-  }
-
-  for (let index = duckPool.length - 1; index >= 0; index -= 1) {
+  // Combine the opacity of all wisps in front of the current duck.
+  let transmission = 1;
+  let cloudIndex = visibleClouds.length - 1;
+  for (let index = duckPool.length - 1; index >= 0; index--) {
+    while (cloudIndex >= 0 && visibleClouds[cloudIndex].before > index) {
+      const cloud = visibleClouds[cloudIndex--];
+      const u = (x - cloud.x) / cloud.width + 0.5;
+      const v = (y - cloud.y) / cloud.height + 0.5;
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+      const { image } = cloud.asset;
+      const alpha = image.getContext("2d").getImageData(u * image.width, v * image.height, 1, 1).data[3];
+      transmission *= 1 - alpha / 255;
+      if (transmission < 0.22) return null;
+    }
     const duck = duckPool[index];
-
-    if (duck.isDragged || !duck.keepFrontUntilRespawn) {
-      continue;
-    }
-
-    if (isDuckPointHit(duck, x, y, now)) {
-      return duck;
-    }
-  }
-
-  for (let index = duckPool.length - 1; index >= 0; index -= 1) {
-    const duck = duckPool[index];
-
-    if (duck.isDragged || duck.keepFrontUntilRespawn) {
-      continue;
-    }
-
-    if (isDuckPointHit(duck, x, y, now)) {
+    if (duck.asset.image && isDuckPointHit(duck, x, y, now)) {
       return duck;
     }
   }
@@ -2297,9 +1869,9 @@ function handleDuckCanvasPointerDown(event) {
 
   event.preventDefault();
 
-  const visual = getDuckVisualState(targetDuck, performance.now());
+  const now = performance.now();
+  const visual = getDuckVisualState(targetDuck, now);
 
-  targetDuck.keepFrontUntilRespawn = true;
   moveDuckToFront(targetDuck);
 
   activeDuckDrag = {
@@ -2309,12 +1881,10 @@ function handleDuckCanvasPointerDown(event) {
     offsetY: pointer.y - visual.top,
     lastX: visual.left,
     lastY: visual.top,
-    size: targetDuck.size,
-    displayHeight: targetDuck.displayHeight,
     currentRotation: visual.rotation,
   };
 
-  targetDuck.isDragged = true;
+  setDuckDragState(targetDuck, true, now);
   targetDuck.dragLeft = visual.left;
   targetDuck.dragTop = visual.top;
   targetDuck.currentRotation = visual.rotation;
@@ -2354,87 +1924,198 @@ function handleDuckCanvasPointerUp(event) {
   }
 }
 
-function drawDuckToCanvas(duck, now = performance.now()) {
-  if (!duckContext) {
-    return;
+// On software canvas, hundreds of large sprites can cover the same pixel.
+// Measure an opaque disk inside each drawing once, with a filtering margin.
+// Using a disk keeps the test conservative at every rotation.
+function opaqueCore(asset) {
+  if (asset.coreRadius !== undefined) return asset.coreRadius;
+  const sprite = getDuckSprite(asset, 64);
+  try {
+    const { width, height } = sprite;
+    const pixels = sprite.getContext("2d").getImageData(0, 0, width, height).data;
+    let nearest = (Math.min(width, height) / 2) ** 2;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (pixels[4 * (y * width + x) + 3] < 255) {
+          nearest = Math.min(nearest, (x - width / 2) ** 2 + (y - height / 2) ** 2);
+        }
+      }
+    }
+    asset.coreRadius = Math.max(0, Math.sqrt(nearest) - 4) / width;
+  } catch {
+    asset.coreRadius = 0;
   }
-
-  const asset = getDuckImageAsset(duck);
-
-  if (!asset?.image) {
-    return;
-  }
-
-  const visual = getDuckVisualState(duck, now);
-  const centerX = visual.left + visual.size / 2;
-  const centerY = visual.top + visual.displayHeight / 2;
-
-  duckContext.save();
-  duckContext.translate(centerX, centerY);
-  duckContext.rotate((visual.rotation * Math.PI) / 180);
-  duckContext.drawImage(
-    asset.image,
-    -visual.size / 2,
-    -visual.displayHeight / 2,
-    visual.size,
-    visual.displayHeight
-  );
-  duckContext.restore();
+  return asset.coreRadius;
 }
 
-function updateDuckForFrame(duck, now = performance.now()) {
-  if (duck.isDragged) {
+let covered = new Uint8Array(0);
+
+// Walk front to back. Only skip a drawing if its entire rotated bounding
+// box is behind tiles that other ducks already cover completely.
+function markHiddenDucks(now) {
+  const tile = Math.max(8, Math.round(state.size / 14));
+  const cols = Math.ceil(duckCanvasWidth / tile);
+  const rows = Math.ceil(duckCanvasHeight / tile);
+  if (covered.length < cols * rows) covered = new Uint8Array(cols * rows);
+  else covered.fill(0, 0, cols * rows);
+  for (let i = duckPool.length - 1; i >= 0; i--) {
+    const duck = duckPool[i];
+    if (duck.isDragged || !duck.asset.image) continue;
+    const pose = duck.visual;
+    const x = (pose.left + pose.size / 2) / tile;
+    const y = (pose.top + pose.displayHeight / 2) / tile;
+    const outer = (Math.max(pose.size, pose.displayHeight) * getDuckScale(duck, now) * Math.SQRT1_2 + 2) / tile;
+    const left = Math.max(0, Math.floor(x - outer));
+    const right = Math.min(cols, Math.ceil(x + outer));
+    const bottom = Math.min(rows, Math.ceil(y + outer));
+    let hidden = true;
+    for (let row = Math.max(0, Math.floor(y - outer)); hidden && row < bottom; row++) {
+      for (let col = left; col < right; col++) {
+        if (!covered[row * cols + col]) {
+          hidden = false;
+          break;
+        }
+      }
+    }
+    duck.occluded = hidden;
+    if (hidden) continue;
+
+    // Subtract half a tile diagonal so even its farthest corner is opaque.
+    const inner = pose.size * opaqueCore(duck.asset) / tile - Math.SQRT1_2;
+    if (inner <= 0) continue;
+    for (let row = Math.max(0, Math.floor(y - inner)); row < rows && row < y + inner; row++) {
+      const dy = row + 0.5 - y;
+      if (Math.abs(dy) > inner) continue;
+      const span = Math.sqrt(inner ** 2 - dy ** 2);
+      const first = Math.max(0, Math.ceil(x - span - 0.5));
+      const end = Math.min(cols, Math.floor(x + span - 0.5) + 1);
+      if (first < end) covered.fill(1, row * cols + first, row * cols + end);
+    }
+  }
+}
+
+function drawDuckToCanvas(duck, now) {
+  if (!duck.asset.image) {
     return;
   }
 
-  if (getDuckAnimationProgress(duck, now) < 0.999) {
+  const pose = duck.visual;
+  const x = pose.left + pose.size / 2;
+  const y = pose.top + pose.displayHeight / 2;
+  const scale = getDuckScale(duck, now);
+  // A bounding circle covers the rotated image, including a held duck.
+  const radius = Math.max(pose.size, pose.displayHeight) * scale * Math.SQRT1_2;
+  if (
+    x + radius < 0 || y + radius < 0 ||
+    x - radius > duckCanvasWidth || y - radius > duckCanvasHeight
+  ) {
     return;
   }
 
-  releaseSuperEventLockForDuck(duck);
-  configureFreshDuckSpawn(duck);
-  restartDuckAnimation(duck, now);
+  const angle = pose.rotation * Math.PI / 180;
+  if (rainRenderer) {
+    rainRenderer.draw(duck.asset, x, y, pose.size * scale, pose.displayHeight * scale, angle);
+    return;
+  }
+  const image = getDuckSprite(duck.asset, pose.size * scale);
+  const ratio = duckDevicePixelRatio;
+  const cos = Math.cos(angle) * ratio * scale;
+  const sin = Math.sin(angle) * ratio * scale;
+  duckContext.setTransform(cos, sin, -sin, cos, x * ratio, y * ratio);
+  duckContext.drawImage(image, -pose.size / 2, -pose.displayHeight / 2, pose.size, pose.displayHeight);
+}
+
+function drawSkySprite(asset, x, y, width, height, opacity = 1) {
+  if (rainRenderer) {
+    rainRenderer.draw(asset, x, y, width, height, 0, opacity);
+  } else {
+    const ratio = duckDevicePixelRatio;
+    duckContext.globalAlpha = opacity;
+    duckContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    duckContext.drawImage(getDuckSprite(asset, width), x - width / 2, y - height / 2, width, height);
+  }
+}
+
+function drawCloud({ asset, x, y, width, height }) {
+  drawSkySprite(asset, x, y, width, height);
 }
 
 function drawDuckRainFrame(now = performance.now()) {
   duckRenderLoopFrame = 0;
-  resizeDuckCanvas();
-
-  if (!duckContext) {
-    return;
+  const paused = isRainPaused();
+  const night = nightModeToggle.checked;
+  if (!paused) measureRainCadence(now);
+  windField.update(now, duckCanvasWidth, duckCanvasHeight, paused, night, skySettings.windSpeed);
+  if (resizeRainSurface) prepareRainSurface();
+  if (rainRenderer) {
+    rainRenderer.begin(duckCanvasWidth, duckCanvasHeight);
+  } else {
+    duckContext.resetTransform();
+    duckContext.clearRect(0, 0, duckRain.width, duckRain.height);
   }
 
-  duckContext.clearRect(0, 0, duckCanvasWidth, duckCanvasHeight);
+  if (night && starToggle.checked) {
+    drawStars ??= createStarField();
+    drawStars(now, duckCanvasWidth, duckCanvasHeight, paused, drawSkySprite, skySettings);
+    if (!rainRenderer) duckContext.globalAlpha = 1;
+  }
 
-  duckPool.forEach((duck) => {
-    updateDuckForFrame(duck, now);
-
-    if (!duck.isDragged && !duck.keepFrontUntilRespawn) {
-      drawDuckToCanvas(duck, now);
+  for (const duck of duckPool) {
+    if (duck.isDragged) continue;
+    let progress = getDuckAnimationProgress(duck, now);
+    const top = duck.startTop + duck.fallDistance * progress;
+    if (top > duckCanvasHeight + duck.size * 0.25 && !duck.animationPausedAt) {
+      releaseSuperEventLockForDuck(duck);
+      configureFreshDuckSpawn(duck);
+      restartDuckAnimation(duck, now);
+      progress = 0;
     }
-  });
 
-  duckPool.forEach((duck) => {
-    if (!duck.isDragged && duck.keepFrontUntilRespawn) {
-      drawDuckToCanvas(duck, now);
+    getDuckVisualState(duck, now, progress);
+  }
+
+  const checkCoverage = !rainRenderer &&
+    duckPool.length * state.size ** 2 > 18 * duckCanvasWidth * duckCanvasHeight;
+  if (checkCoverage) markHiddenDucks(now);
+
+  visibleClouds = cloudToggle.checked
+    ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings)
+    : [];
+  let cloudIndex = 0;
+  for (let index = 0; index < duckPool.length; index++) {
+    while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before === index) {
+      drawCloud(visibleClouds[cloudIndex++]);
     }
-  });
+    const duck = duckPool[index];
+    if (duck.isDragged || (checkCoverage && duck.occluded)) continue;
+    drawDuckToCanvas(duck, now);
+  }
 
-  if (activeDuckDrag?.duck) {
+  while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
+  if (activeDuckDrag) {
+    getDuckVisualState(activeDuckDrag.duck, now, 0);
     drawDuckToCanvas(activeDuckDrag.duck, now);
   }
 
-  requestDuckFrame();
+  if (rainRenderer) rainRenderer.end();
+
+  // Explicit requests still repaint a paused scene after a drag or UI change.
+  if (!isRainPaused()) {
+    requestDuckFrame();
+  }
 }
 
-function requestRender() {
+function requestRender(reset = false) {
   if (renderFrame) {
-    return;
+    if (!reset) {
+      return;
+    }
+    window.cancelAnimationFrame(renderFrame);
   }
 
   renderFrame = window.requestAnimationFrame(() => {
     renderFrame = 0;
-    renderDucks();
+    renderDucks(reset);
   });
 }
 
@@ -2470,6 +2151,7 @@ function applyValue(key, rawValue, sourceElement = controls[key].range) {
     return false;
   }
 
+  if ((key === "size" || key === "sizeVariance") && nextValue < state[key]) qualityLimit = 2;
   state[key] = nextValue;
   syncControl(key);
   return true;
@@ -2483,111 +2165,47 @@ function resetToDefaults() {
   syncAllControls();
   syncGlowLevelForMode(getModeKey());
   syncSpawnToggleDefaults();
-  requestRender();
+  cloudToggle.checked = starToggle.checked = windToggle.checked = true;
+  for (const range of skyRanges) {
+    range.value = range.id === "starCount" && viewportWidth <= 600 ? "27" : range.defaultValue;
+    updateSkyValue(range);
+  }
+  form.elements.cloudStyle.value = "cotton";
+  syncCloudStyle();
+  form.elements.wind.value = "soft";
+  syncWind();
+  requestRender(true);
 }
 
-Object.entries(controls).forEach(([key, control]) => {
-  control.range.addEventListener("input", () => {
-    const changed = applyValue(key, control.range.value, control.range);
-
-    if (!changed || MOTION_UPDATE_KEYS.has(key)) {
-      return;
-    }
-
-    requestRender();
-  });
-
-  control.range.addEventListener("change", () => {
-    applyValue(key, control.range.value, control.range);
-
-    if (MOTION_UPDATE_KEYS.has(key)) {
-      refreshExistingDucks(isSpeedKey(key) ? "speed" : "motion");
-    }
-  });
-
-  control.number.addEventListener("input", () => {
-    if (control.number.value === "" || control.number.validity.badInput) {
-      return;
-    }
-
-    if (!MOTION_UPDATE_KEYS.has(key)) {
-      const changed = applyValue(key, control.number.value, control.number);
-
-      if (changed) {
-        requestRender();
-      }
-
-      return;
-    }
-
-    applyValue(key, control.number.value, control.number);
-  });
-
-  control.number.addEventListener("change", () => {
-    const changed = applyValue(key, control.number.value, control.number);
-
-    if (MOTION_UPDATE_KEYS.has(key)) {
-      if (changed) {
-        refreshExistingDucks(isSpeedKey(key) ? "speed" : "motion");
-      }
-
-      return;
-    }
-
-    if (changed) {
-      requestRender();
-    }
-  });
-
-  control.number.addEventListener("blur", () => {
-    control.number.value = String(state[key]);
-  });
-});
-
-rangeInputs.forEach((rangeInput) => {
-  updateRangeVisual(rangeInput);
-  rangeInput.addEventListener("touchstart", handleRangeTouchStart, { passive: true });
-  rangeInput.addEventListener("touchmove", handleRangeTouchMove, { passive: false });
-  rangeInput.addEventListener("touchend", clearRangeTouchScroll, { passive: true });
-  rangeInput.addEventListener("touchcancel", clearRangeTouchScroll, { passive: true });
-});
-
-glassCard.addEventListener("touchstart", handleCardTouchStart, { passive: true });
-glassCard.addEventListener("touchmove", handleCardTouchMove, { passive: false });
-glassCard.addEventListener("touchend", clearCardTouchScroll, { passive: true });
-glassCard.addEventListener("touchcancel", clearCardTouchScroll, { passive: true });
-
-[guardianEventDuck, visionEventDuck].forEach(protectDuckImage);
-
-document.addEventListener("contextmenu", (event) => {
-  if (!isProtectedDuckImageTarget(event.target)) {
-    return;
+Object.entries(controls).forEach(([key, { range, number }]) => {
+  const motion = MOTION_UPDATE_KEYS.has(key);
+  function commit(input) {
+    applyValue(key, input.value, input);
+    if (motion) refreshExistingDucks(isSpeedKey(key) ? "speed" : "motion");
+    else requestRender();
   }
 
-  event.preventDefault();
-});
-
-document.addEventListener("dragstart", (event) => {
-  if (!isProtectedDuckImageTarget(event.target)) {
-    return;
-  }
-
-  event.preventDefault();
+  range.addEventListener("input", () => {
+    if (applyValue(key, range.value, range) && !motion) requestRender();
+  });
+  range.addEventListener("change", () => commit(range));
+  number.addEventListener("input", () => {
+    // Don't rewrite a partly typed decimal or the first digit of a larger value.
+    if (!number.value || !number.validity.valid) return;
+    if (applyValue(key, number.value, number) && !motion) requestRender();
+  });
+  number.addEventListener("change", () => commit(number));
+  number.addEventListener("blur", () => {
+    number.value = String(state[key]);
+  });
 });
 
 window.addEventListener("resize", handleViewportResize, { passive: true });
 window.addEventListener("focus", syncAttentionTimer);
 window.addEventListener("blur", syncAttentionTimer);
-window.addEventListener("blur", clearRangeTouchScroll);
 window.addEventListener("pageshow", () => {
-  viewportWidth = window.innerWidth;
-  viewportHeight = window.innerHeight;
-  syncResponsiveControlLimits();
-  resizeDuckCanvas();
-  setPanelExpanded(true);
-  resetToDefaults();
+  handleViewportResize();
   resumeDuckAnimationClocks();
-  requestDuckFrame();
   syncAttentionTimer();
 });
 window.addEventListener("pagehide", () => {
@@ -2597,7 +2215,7 @@ window.addEventListener("pagehide", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
-    clearRangeTouchScroll();
+    discardActiveDuckDrag();
     pauseDuckAnimationClocks();
   } else {
     resumeDuckAnimationClocks();
@@ -2606,6 +2224,7 @@ document.addEventListener("visibilitychange", () => {
   syncAttentionTimer();
 });
 
+form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("reset", (event) => {
   event.preventDefault();
   resetToDefaults();
@@ -2615,6 +2234,57 @@ panelToggle.addEventListener("click", () => {
   const isExpanded = panelToggle.getAttribute("aria-expanded") === "true";
   setPanelExpanded(!isExpanded);
 });
+
+document.getElementById("closePanel").addEventListener("click", () => {
+  setPanelExpanded(false);
+  panelToggle.focus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || game.open || attentionPopup.open || guardianEventActive || visionEventActive) return;
+  if (root.classList.contains("ui-hidden")) {
+    setUiHidden(false);
+  } else if (!glassCard.inert) {
+    setPanelExpanded(false);
+    panelToggle.focus();
+  }
+});
+const tabs = document.querySelectorAll(".tabs button");
+tabs.forEach((tab) => tab.addEventListener("click", () => {
+  tabs.forEach((button) => {
+    const selected = button === tab;
+    button.setAttribute("aria-pressed", String(selected));
+    document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
+  });
+  form.scrollTop = 0;
+}));
+
+languagePicker.addEventListener("change", () => syncLanguage(languagePicker.value));
+const skySections = form.querySelectorAll(".sky-heading button");
+for (const button of skySections) {
+  button.addEventListener("click", () => {
+    const opening = button.getAttribute("aria-expanded") !== "true";
+    for (const heading of skySections) {
+      const expanded = opening && heading === button;
+      heading.setAttribute("aria-expanded", String(expanded));
+      document.getElementById(heading.getAttribute("aria-controls")).hidden = !expanded;
+    }
+    button.closest(".sky-group").scrollIntoView({ block: "nearest" });
+  });
+}
+for (const range of skyRanges) {
+  range.addEventListener("input", () => {
+    updateSkyValue(range);
+    if (range.id === "windCount") syncWind();
+    else if (range.id !== "skyGradient") requestDuckFrame();
+  });
+}
+cloudToggle.addEventListener("change", requestDuckFrame);
+for (const radio of form.elements.cloudStyle) radio.addEventListener("change", syncCloudStyle);
+starToggle.addEventListener("change", requestDuckFrame);
+windToggle.addEventListener("change", syncWind);
+for (const radio of form.elements.wind) radio.addEventListener("change", syncWind);
+pauseToggle.addEventListener("click", () => setRainPaused(!root.classList.contains("paused")));
+reducedMotion.addEventListener("change", () => setRainPaused(reducedMotion.matches));
 
 attentionPopupClose.addEventListener("click", () => {
   setAttentionPopupOpen(false);
@@ -2753,11 +2423,6 @@ superEventsToggle.addEventListener("click", (event) => {
   event.stopPropagation();
 });
 
-glassCard.addEventListener("transitionend", () => {
-  glassCard.hidden = root.classList.contains("panel-collapsed");
-  requestPanelHeightSync();
-});
-
 window.addEventListener("blur", clearSuperEventsHoldTrigger);
 window.addEventListener("blur", clearSpecialDucksHoldTrigger);
 document.addEventListener("visibilitychange", () => {
@@ -2767,18 +2432,15 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-setAttentionPopupOpen(false);
-syncSpecialEventAssets();
+syncLanguage(language);
+setRainPaused(reducedMotion.matches);
 initializeThemeColorSync();
 initializeDuckCanvas();
 syncResponsiveControlLimits();
-resetVisionEventScene();
 setVisionEventVisible(false);
 setGuardianEventVisible(false);
 setUiHidden(false);
 setNightMode(false);
-setPanelExpanded(true);
+setPanelExpanded(false);
 resetToDefaults();
-warmDuckAssets();
-requestPanelHeightSync();
 syncAttentionTimer();
