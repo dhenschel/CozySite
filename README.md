@@ -247,7 +247,7 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 
 - Den Schriftzug und die Ente daneben als gemeinsames Logo überarbeiten.
 - Weitere Tiere und Sondervarianten entwerfen.
-- Die Sicherheitsmaßnahmen für den Livebetrieb separat prüfen.
+- Beim Hosting weitere HTTP-Header für den Schutz vor Einbettung prüfen.
 - Dezente Wetterereignisse wie einen kurzen Schauer mit anschließendem
   Regenbogen ausprobieren.
 - Kleine Sammelbelohnungen ohne tägliche Aufgaben überlegen.
@@ -255,31 +255,36 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 
 ## Sicherheit beim Veröffentlichen
 
+Die verifizierte Domain verwendet [Enforce HTTPS](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https)
+in den [Pages-Einstellungen](https://github.com/dhenschel/CozySite/settings/pages).
+GitHub Pages veröffentlicht den Stamm von `main`. Die Ausschlüsse in
+[`_config.yml`](_config.yml) halten unter anderem die lokalen Werkzeuge
+und diese Anleitung aus dem Webauftritt heraus.
+
 Die HTML-Dateien begrenzen per Content Security Policy die zulässigen
-Ressourcen auf lokale Dateien. Die Hauptseite nutzt zusätzlich
+Ressourcen auf lokale Dateien. Die Hauptseite sperrt
+[Web Worker](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/worker-src)
+und nutzt zusätzlich
 [Trusted Types](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/require-trusted-types-for)
 in unterstützten Browsern. Der externe Unterstützungslink hat kein eingebettetes
 Widget. Ein normaler Seitenaufruf benötigt keine Drittanbieteranfragen.
 
-1. In den [Pages-Einstellungen](https://github.com/dhenschel/CozySite/settings/pages)
-   [Enforce HTTPS](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https)
-   aktivieren und die Weiterleitung prüfen. Ein direkter HTTP-Aufruf sollte
-   mit einem Redirect zur HTTPS-Adresse antworten.
-2. Die zusätzlichen HTTP-Header in [tools/preview.cjs](tools/preview.cjs)
-   gelten nur für die Vorschau. Für die Live-Seite müssen der Hostingdienst
-   oder ein vorgeschalteter Proxy sie ausliefern. Insbesondere wirkt
-   [frame-ancestors](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)
-   nur als HTTP-Header. Er verhindert hier die Einbettung in fremde Seiten.
-   [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html)
-   beschreibt die einzelnen Schutzmaßnahmen.
-3. Nach dem Veröffentlichen die tatsächlichen Antworten prüfen.
+Nach dem Pages-Build prüft der folgende Befehl die Weiterleitungen, alle drei
+HTML-Seiten einschließlich ihrer Schutzregeln und die Veröffentlichungsausschlüsse.
+Dazu den veröffentlichten Git-Stand verwenden. Zwischengespeicherte Antworten
+können kurz nach dem Veröffentlichen noch von diesem Stand abweichen.
 
 ```sh
-curl.exe --head http://www.cozysite.de/
-curl.exe --head https://www.cozysite.de/
+node tools/check-live.cjs
 ```
 
-Die lokale Vorschau sendet zusätzlich zu den Meta-Angaben diese Header.
+Die zusätzlichen HTTP-Header in [tools/preview.cjs](tools/preview.cjs)
+gelten nur für die Vorschau. Auf der Live-Seite müssten der Hostingdienst
+oder ein vorgeschalteter Proxy sie ausliefern. Insbesondere wirkt
+[frame-ancestors](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)
+nur als HTTP-Header. Er verhindert in der Vorschau die Einbettung in fremde Seiten.
+[OWASP](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html)
+beschreibt die einzelnen Schutzmaßnahmen.
 
 ```http
 Content-Security-Policy: frame-ancestors 'none'

@@ -1,0 +1,8 @@
+# Keep development files out of the GitHub Pages site.
+exclude:
+  - tools
+  - README.md
+  - .idea
+  - output
+  - node_modules
+  - vendor
