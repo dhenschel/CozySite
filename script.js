@@ -27,6 +27,9 @@ const MIN_SPEED = 1;
 const MAX_SPEED = 200;
 const FRONT_SCALE = 1.75;
 const DRAG_SCALE = 2;
+const DISTANT_SCALE = .4;
+const DAY_HAZE = [143, 206, 243];
+const NIGHT_HAZE = [54, 80, 135];
 const SUPER_EVENT_CHANCE = 1 / 5000;
 const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign"];
 const GUARDIAN_EVENT_FAMILY_KEY = "real_duck";
@@ -1461,15 +1464,19 @@ function requestDuckFrame() {
   duckRenderLoopFrame = window.requestAnimationFrame(drawDuckRainFrame);
 }
 
-function getDuckSprite(asset, size) {
+function getDuckSprite(asset, size, haze = 0) {
   const pixels = size * duckDevicePixelRatio;
   // Small, distant ducks lose their outlines if a rotating draw samples
   // only a few pixels of a much larger sprite.
   const width = pixels <= 32 ? 32 : pixels <= 64 ? 64 : pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512;
-  if (pixels > width || asset.sourceWidth <= width) return asset.image;
+  if (!haze && (pixels > width || asset.sourceWidth <= width)) return asset.image;
 
   asset.thumbnails ??= {};
-  if (!asset.thumbnails[width]) {
+  // Cache a few distances on the 2D path. Tint only the painted pixels,
+  // keeping silhouettes opaque even where two distant ducks overlap.
+  const night = haze && nightModeToggle.checked;
+  const key = haze ? width + ":" + haze + ":" + night : width;
+  if (!asset.thumbnails[key]) {
     const sprite = document.createElement("canvas");
     sprite.width = width;
     sprite.height = Math.round(getDuckDisplayHeight(width, asset));
@@ -1480,10 +1487,16 @@ function getDuckSprite(asset, size) {
 
     context.imageSmoothingQuality = "high";
     context.drawImage(asset.image, 0, 0, width, sprite.height);
-    asset.thumbnails[width] = sprite;
+    if (haze) {
+      context.globalCompositeOperation = "source-atop";
+      context.fillStyle = "rgb(" + (night ? NIGHT_HAZE : DAY_HAZE).join(",") + ")";
+      context.globalAlpha = haze;
+      context.fillRect(0, 0, sprite.width, sprite.height);
+    }
+    asset.thumbnails[key] = sprite;
   }
 
-  return asset.thumbnails[width];
+  return asset.thumbnails[key];
 }
 
 function createCanvasDuck() {
@@ -1519,6 +1532,8 @@ function createCanvasDuck() {
     sizeOffset: 0,
     slotScale: 1,
     depthScale: 1,
+    motionScale: 1,
+    haze: 0,
     visual: { left: 0, top: 0, size: 0, displayHeight: 0, rotation: 0 },
     dragLeft: 0,
     dragTop: 0,
@@ -1572,8 +1587,9 @@ function applyDuckMotionProfile(duck, profile) {
   duck.spawnMode = mode;
   // A pool slot can be reused for another fall of the very same motif.
   duck.collected = false;
+  duck.scaleTransition = null;
   foregroundDucks.delete(duck);
-  duck.depthScale = duck.slotScale;
+  setDuckDepth(duck, mode === "super-sign" ? 1 : duck.slotScale);
   duck.size = size;
   duck.displayHeight = displayHeight;
 
@@ -1612,14 +1628,25 @@ function getDuckDrift(duck, progress) {
   // Ease into and out of the midpoint so a reversal is not a hard corner.
   const t = progress < 0.5 ? progress * 2 : progress * 2 - 1;
   const eased = t * t * (3 - 2 * t);
-  return progress < 0.5
+  const drift = progress < 0.5
     ? interpolateValue(duck.driftStart, duck.driftMid, eased)
     : interpolateValue(duck.driftMid, duck.driftEnd, eased);
+  return drift * duck.motionScale;
 }
 
 function depthScaleAt(index) {
   const last = duckPool.length - 1;
-  return duckDepthToggle.checked && last > 0 ? .45 + 1.3 * (index / last) ** 1.35 : 1;
+  if (!duckDepthToggle.checked || last < 1) return 1;
+  return DISTANT_SCALE + (FRONT_SCALE - DISTANT_SCALE) * (index / last) ** 1.35;
+}
+
+function setDuckDepth(duck, scale) {
+  // Project vertical speed and lateral drift together. Four levels of
+  // atmospheric colour soften distant outlines independently of random size.
+  duck.depthScale = scale;
+  duck.motionScale = .2 + .8 * scale;
+  const distance = Math.max(0, 1 - scale) / (1 - DISTANT_SCALE);
+  duck.haze = Math.round(distance * 4) * .11;
 }
 
 // Pool order is the depth order used to interleave clouds. Lifted ducks
@@ -1631,15 +1658,17 @@ function syncDuckDepth() {
   for (let i = 0; i <= last; i++) {
     const duck = duckPool[i];
     duck.slotScale = depthScaleAt(i);
+    if (!duck.asset || duck.spawnMode === "super-sign") continue;
     const scale = foregroundDucks.has(duck) ? frontScale : duck.slotScale;
     if (duck.depthScale === scale) continue;
-    if (duck.asset && duck.spawnMode !== "super-sign") {
-      const progress = getDuckAnimationProgress(duck, now);
-      duck.duration *= Math.sqrt(duck.depthScale / scale);
-      duck.delay = -progress * duck.duration;
-      restartDuckAnimation(duck, now);
-    }
-    duck.depthScale = scale;
+    const progress = getDuckAnimationProgress(duck, now);
+    const drift = getDuckDrift(duck, Math.min(1, progress));
+    const previousSpeed = duck.motionScale;
+    setDuckDepth(duck, scale);
+    duck.startLeft += drift - getDuckDrift(duck, Math.min(1, progress));
+    duck.duration *= previousSpeed / duck.motionScale;
+    duck.delay = -progress * duck.duration;
+    restartDuckAnimation(duck, now);
   }
 }
 
@@ -1725,7 +1754,7 @@ function continueDuckMotion(duck, left, top, rotation, now) {
     setDuckRotation(duck, createRotationProfileFromAngle(rotation, duck.rotationDirection));
   }
 
-  setDuckPath(duck, left - duck.driftStart, top, remaining, duration);
+  setDuckPath(duck, left - getDuckDrift(duck, 0), top, remaining, duration);
   restartDuckAnimation(duck, now);
 }
 
@@ -1746,7 +1775,7 @@ function refreshDuckSpeed(duck, now) {
 
   const progress = getDuckAnimationProgress(duck, now);
   const fullDistance = duckCanvasHeight + duck.size + 2 * duckClearance(duck);
-  duck.duration = createDurationProfile() / Math.sqrt(duck.depthScale) * duck.fallDistance / fullDistance;
+  duck.duration = createDurationProfile() / duck.motionScale * duck.fallDistance / fullDistance;
   duck.delay = -progress * duck.duration;
   restartDuckAnimation(duck, now);
 }
@@ -1808,14 +1837,11 @@ function pickDuckEntry(duck, occupied, phaseY) {
 }
 
 function configureFreshDuckSpawn(duck, occupied = null, phase = 0) {
-  duck.scaleTransition = null;
   duck.sizeOffset = randomBetween(-1, 1);
   const logicalSize = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
   const profile = createDuckMotionProfile({ logicalSize });
   const { size } = applyDuckMotionProfile(duck, profile);
-  // Near ducks cross the view faster. A square root tempers the effect so
-  // even a small, distant duck still moves at a comfortable pace.
-  const duration = profile.mode === "super-sign" ? profile.duration : profile.duration / Math.sqrt(duck.depthScale);
+  const duration = profile.duration / duck.motionScale;
   // Leave enough space beyond the viewport for a rotating foreground duck.
   const clearance = duckClearance(duck);
   const fallDistance = duckCanvasHeight + size + 2 * clearance;
@@ -1831,8 +1857,8 @@ function configureFreshDuckSpawn(duck, occupied = null, phase = 0) {
       progress = (entry.y - duck.displayHeight / 2 - startTop) / fallDistance;
       startLeft = entry.x - size / 2 - getDuckDrift(duck, progress);
     } else {
-      const minLeft = -size * 0.35 - Math.min(duck.driftStart, duck.driftMid, duck.driftEnd);
-      const maxLeft = duckCanvasWidth - size * 0.65 - Math.max(duck.driftStart, duck.driftMid, duck.driftEnd);
+      const minLeft = -size * 0.35 - duck.motionScale * Math.min(duck.driftStart, duck.driftMid, duck.driftEnd);
+      const maxLeft = duckCanvasWidth - size * 0.65 - duck.motionScale * Math.max(duck.driftStart, duck.driftMid, duck.driftEnd);
       startLeft = randomBetween(minLeft, maxLeft);
     }
   }
@@ -1861,9 +1887,9 @@ function releaseDuck(pointerId, keepInFront = false) {
   if (keepInFront && duck.spawnMode !== "super-sign") {
     foregroundDucks.delete(duck);
     foregroundDucks.add(duck);
-    const scale = depthScaleAt(duckPool.length - 1);
-    duck.duration *= Math.sqrt(duck.depthScale / scale);
-    duck.depthScale = scale;
+    const previousSpeed = duck.motionScale;
+    setDuckDepth(duck, depthScaleAt(duckPool.length - 1));
+    duck.duration *= previousSpeed / duck.motionScale;
   }
   setDuckDragState(duck, false, now);
   activeDuckDrag = null;
@@ -2206,11 +2232,12 @@ function drawDuckToCanvas(duck, now) {
   }
 
   const angle = pose.rotation * Math.PI / 180;
+  const haze = duck.isDragged ? 0 : duck.haze;
   if (rainRenderer) {
-    rainRenderer.draw(duck.asset, x, y, pose.size * scale, pose.displayHeight * scale, angle);
+    rainRenderer.draw(duck.asset, x, y, pose.size * scale, pose.displayHeight * scale, angle, 1, haze);
     return;
   }
-  const image = getDuckSprite(duck.asset, pose.size * scale);
+  const image = getDuckSprite(duck.asset, pose.size * scale, haze);
   const ratio = duckDevicePixelRatio;
   const cos = Math.cos(angle) * ratio * scale;
   const sin = Math.sin(angle) * ratio * scale;
@@ -2248,7 +2275,7 @@ function drawDuckRainFrame(now = performance.now()) {
   windField.update(now, duckCanvasWidth, duckCanvasHeight, paused, night, skySettings.windSpeed);
   if (resizeRainSurface) prepareRainSurface();
   if (rainRenderer) {
-    rainRenderer.begin(duckCanvasWidth, duckCanvasHeight);
+    rainRenderer.begin(duckCanvasWidth, duckCanvasHeight, night ? NIGHT_HAZE : DAY_HAZE);
   } else {
     duckContext.resetTransform();
     duckContext.clearRect(0, 0, duckRain.width, duckRain.height);

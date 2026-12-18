@@ -2,13 +2,13 @@
 function createRainRenderer(canvas, onFailure) {
   // A full flock, including clouds and stars, fits into one draw call.
   const capacity = 1280; // 1,000 ducks + 200 stars + 20 clouds of four parts
-  const floatsPerSprite = 7;
+  const floatsPerSprite = 8;
   const instances = new Float32Array(capacity * floatsPerSprite);
   // 16 RGBA layers at 512², including mipmaps, take about 21.3 MiB.
   const side = 512;
   const layerCount = 16;
   const layers = new Map();
-  let gl, program, vertexArray, corners, buffer, texture, viewport, staging;
+  let gl, program, vertexArray, corners, buffer, texture, viewport, hazeColor, staging;
   let disposed = false;
   let count = 0;
   let dirty = false;
@@ -71,32 +71,38 @@ function createRainRenderer(canvas, onFailure) {
     attachShader(gl.VERTEX_SHADER, `#version 300 es
       layout(location = 0) in vec2 corner;
       layout(location = 1) in vec4 rect;
-      layout(location = 2) in vec3 angleLayerAlpha;
+      layout(location = 2) in vec4 angleLayerAlphaHaze;
       uniform vec2 viewport;
       out vec3 uv;
       out float opacity;
+      out float haze;
       void main() {
-        float c = cos(angleLayerAlpha.x);
-        float s = sin(angleLayerAlpha.x);
+        float c = cos(angleLayerAlphaHaze.x);
+        float s = sin(angleLayerAlphaHaze.x);
         vec2 local = (corner - 0.5) * rect.zw;
         vec2 point = rect.xy + mat2(c, s, -s, c) * local;
         gl_Position = vec4(point / viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
-        uv = vec3(corner, angleLayerAlpha.y);
-        opacity = angleLayerAlpha.z;
+        uv = vec3(corner, angleLayerAlphaHaze.y);
+        opacity = angleLayerAlphaHaze.z;
+        haze = angleLayerAlphaHaze.w;
       }`);
     attachShader(gl.FRAGMENT_SHADER, `#version 300 es
       precision highp float;
       uniform highp sampler2DArray sprites;
+      uniform vec3 hazeColor;
       in vec3 uv;
       in float opacity;
+      in float haze;
       out vec4 color;
       void main() {
         color = texture(sprites, uv) * opacity;
+        color.rgb = mix(color.rgb, hazeColor * color.a, haze);
       }`);
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
     gl.useProgram(program);
     viewport = gl.getUniformLocation(program, "viewport");
+    hazeColor = gl.getUniformLocation(program, "hazeColor");
 
     vertexArray = gl.createVertexArray();
     gl.bindVertexArray(vertexArray);
@@ -114,7 +120,7 @@ function createRainRenderer(canvas, onFailure) {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, 0);
     gl.vertexAttribDivisor(1, 1);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 4 * Float32Array.BYTES_PER_ELEMENT);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 4 * Float32Array.BYTES_PER_ELEMENT);
     gl.vertexAttribDivisor(2, 1);
 
     texture = gl.createTexture();
@@ -175,14 +181,15 @@ function createRainRenderer(canvas, onFailure) {
     return entry;
   }
 
-  function begin(widthCSS, heightCSS) {
+  function begin(widthCSS, heightCSS, tint) {
     if (disposed) return;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(viewport, widthCSS, heightCSS);
+    gl.uniform3f(hazeColor, tint[0] / 255, tint[1] / 255, tint[2] / 255);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  function draw(asset, centerX, centerY, widthCSS, heightCSS, angleInRadians, opacity = 1) {
+  function draw(asset, centerX, centerY, widthCSS, heightCSS, angleInRadians, opacity = 1, haze = 0) {
     if (disposed || !asset.image) return;
     if (count === capacity) flush();
     let entry = layers.get(asset.image);
@@ -202,7 +209,8 @@ function createRainRenderer(canvas, onFailure) {
     instances[i++] = heightCSS;
     instances[i++] = angleInRadians;
     instances[i++] = entry.layer;
-    instances[i] = opacity;
+    instances[i++] = opacity;
+    instances[i] = haze;
   }
 
   function end() {

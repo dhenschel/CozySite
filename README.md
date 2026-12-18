@@ -31,10 +31,12 @@ und bei geänderten Bildern auch die App-Version anpassen.
   Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
   auf kleinen Bildschirmen und 1.000 ab 921 Pixeln Breite.
 - Unter **Entenregen → Größe nach Tiefe (Test)** lässt sich die Perspektive
-  versuchsweise einschalten. Die hinterste Ente erscheint 55 % kleiner,
+  versuchsweise einschalten. Die hinterste Ente erscheint 60 % kleiner,
   die vorderste 75 % größer. Bei gleichem Grundtempo benötigt die hinterste
-  Ente ungefähr doppelt so lange für einen Durchlauf wie die vorderste.
-  Die zufällige Größen- und Tempovariation wirkt zusätzlich.
+  Ente rund dreimal so lange für einen Durchlauf wie die vorderste.
+  Sie schwingt auch weniger weit zur Seite und nimmt etwas Farbe vom
+  Tages- oder Nachthimmel an. Die zufällige Größen- und Tempovariation
+  wirkt zusätzlich.
   Eine einzelne Ente und das große Schild-Event behalten ihre Größe.
   Zum direkten Vergleich den Regen pausieren und den Schalter umlegen.
   Beim Start und nach dem Zurücksetzen ist der Versuch ausgeschaltet.
@@ -43,7 +45,9 @@ und bei geänderten Bildern auch die App-Version anpassen.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
   65 % ist die Voreinstellung. Bei 100 % geht das kräftigere Blau des
-  Tageshimmels zum unteren Rand hin in Weiß über.
+  Tageshimmels zum unteren Rand hin in Weiß über. Ein stärkerer Verlauf
+  macht tagsüber das Blau am oberen Rand dunkler. Nachts bleibt die
+  Farbe am oberen Rand gleich.
   Der Wert gilt für Tag, Nacht und das Suchspiel.
 - Im Grafikmenü öffnet ein Klick auf **Wolken**, **Windspuren** oder
   **Sterne bei Nacht** die jeweiligen Regler. Der Schalter rechts blendet
