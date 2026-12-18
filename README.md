@@ -25,6 +25,21 @@ entsteht mit `node tools/render-cirrus.cjs`.
 Bei Änderungen an den Webdateien die Versionsangaben in den HTML-Dateien
 und bei geänderten Bildern auch die App-Version anpassen.
 
+## Zeitreise
+
+Fünfmal innerhalb von drei Sekunden auf den CozySite-Schriftzug klicken
+oder tippen. Mit der Tastatur den Schriftzug fokussieren und fünfmal die
+Eingabetaste drücken. **← Heute** führt zur aktuellen Seite zurück.
+Die [lokale Classic-Version](http://127.0.0.1:8173/classic/) lässt sich
+auch direkt öffnen. Der Pfad ist öffentlich erreichbar, in der Sitemap
+ausgelassen und mit `noindex` gekennzeichnet.
+
+Der Entenregen vom 11. August 2026 basiert auf dem Stand `e943983`.
+HTML, Gestaltung und Verhalten liegen separat in `classic/` und werden
+erst beim Wechsel geladen. Beide Versionen verwenden dieselben Schriften
+und WebP-Bilder. Beim Umbenennen oder Entfernen dieser Dateien auch die
+Verweise in `classic/` prüfen.
+
 ## Bedienung
 
 - Die Enten lassen sich mit der Maus oder einem Finger greifen und ziehen.
@@ -269,7 +284,7 @@ und nutzt zusätzlich
 in unterstützten Browsern. Der externe Unterstützungslink hat kein eingebettetes
 Widget. Ein normaler Seitenaufruf benötigt keine Drittanbieteranfragen.
 
-Nach dem Pages-Build prüft der folgende Befehl die Weiterleitungen, alle drei
+Nach dem Pages-Build prüft der folgende Befehl die Weiterleitungen, alle vier
 HTML-Seiten einschließlich ihrer Schutzregeln und die Veröffentlichungsausschlüsse.
 Dazu den veröffentlichten Git-Stand verwenden. Zwischengespeicherte Antworten
 können kurz nach dem Veröffentlichen noch von diesem Stand abweichen.

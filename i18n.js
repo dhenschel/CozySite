@@ -1,6 +1,7 @@
 const translations = {
   de: {
     language: "Sprache",
+    classicHint: "Fünfmal in drei Sekunden drücken, um die frühere CozySite zu öffnen.",
     support: "Unterstützen",
     supportLabel: "Projekt über Buy Me a Coffee unterstützen",
     legal: "Rechtliches",
@@ -104,6 +105,7 @@ const translations = {
   },
   en: {
     language: "Language",
+    classicHint: "Press five times in three seconds to open the old CozySite.",
     support: "Support",
     supportLabel: "Support the project on Buy Me a Coffee",
     legal: "Legal",
@@ -207,6 +209,7 @@ const translations = {
   },
   fr: {
     language: "Langue",
+    classicHint: "Appuyez cinq fois en trois secondes pour ouvrir l’ancienne version de CozySite.",
     support: "Soutenir",
     supportLabel: "Soutenir le projet sur Buy Me a Coffee",
     legal: "Infos légales",
@@ -310,6 +313,7 @@ const translations = {
   },
   es: {
     language: "Idioma",
+    classicHint: "Pulsa cinco veces en tres segundos para abrir la versión anterior de CozySite.",
     support: "Apoyar",
     supportLabel: "Apoyar el proyecto en Buy Me a Coffee",
     legal: "Información legal",

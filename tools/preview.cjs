@@ -19,6 +19,7 @@ const types = {
 
 const pages = new Set([
   "/index.html", "/impressum/index.html", "/datenschutz/index.html",
+  "/classic/index.html", "/classic/style.css", "/classic/script.js",
   "/script.js", "/clouds.js", "/rain-renderer.js", "/i18n.js", "/game.js", "/style.css", "/legal.css",
   "/catalog.js", "/album.js", "/album.css",
   "/robots.txt", "/sitemap.xml", "/manifest.webmanifest",

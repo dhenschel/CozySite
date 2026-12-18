@@ -2505,6 +2505,22 @@ tabs.forEach((tab) => tab.addEventListener("click", () => {
 }));
 
 languagePicker.addEventListener("change", () => syncLanguage(languagePicker.value));
+
+// Keep the archive completely off the main page's loading path.
+let logoTaps = 0;
+let firstLogoTap = 0;
+document.getElementById("wordmark").addEventListener("click", () => {
+  const now = performance.now();
+  if (!logoTaps || now - firstLogoTap > 3000) {
+    firstLogoTap = now;
+    logoTaps = 0;
+  }
+  if (++logoTaps === 5) {
+    logoTaps = 0;
+    window.location.assign("classic/");
+  }
+});
+
 const skySections = form.querySelectorAll(".sky-heading button");
 for (const button of skySections) {
   button.addEventListener("click", () => {

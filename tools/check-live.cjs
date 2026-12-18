@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 const origin = "https://www.cozysite.de";
-const pages = ["/", "/impressum/", "/datenschutz/"];
+const pages = ["/", "/classic/", "/impressum/", "/datenschutz/"];
 
 function request(url, method = "HEAD") {
   // Inspect the first response so a working HTTPS page cannot mask a bad redirect.
@@ -29,7 +29,8 @@ async function checkLive() {
     assert.match(html, /http-equiv="Content-Security-Policy"\s+content="default-src 'none';/i);
     assert.match(html, /name="referrer" content="no-referrer"/i);
     assert.doesNotMatch(html, /(?:src|href)\s*=\s*["']http:\/\//i);
-    if (path === "/") assert.match(html, /worker-src 'none'/);
+    if (path === "/" || path === "/classic/") assert.match(html, /worker-src 'none'/);
+    if (path === "/classic/") assert.match(html, /name="robots" content="noindex, nofollow"/i);
     console.log(path, "– HTML und Schutzregeln geprüft");
   }
 
