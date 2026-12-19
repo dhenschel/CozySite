@@ -1580,6 +1580,10 @@ function duckClearance(duck) {
   return duck.size * (.75 * Math.max(1, duckDisplayScale(duck)) - .5);
 }
 
+function duckFlightDistance(duck, clearance = duckClearance(duck)) {
+  return duckCanvasHeight + duck.size + 2 * clearance;
+}
+
 function getDuckScale(duck, now) {
   const target = duckDisplayScale(duck);
   const transition = duck.scaleTransition;
@@ -1642,14 +1646,16 @@ function refreshDuckAssetVariant(duck, assetSet = getActiveDuckAssetSet()) {
 }
 
 function continueDuckMotion(duck, left, top, rotation, now) {
-  const remaining = Math.max(40, duckCanvasHeight + duckClearance(duck) - top);
-  const duration = duck.duration * remaining / duck.fallDistance;
+  // Keep the full time scale of the drift and rotation even near the bottom.
+  // The draw loop ends the fall as soon as the duck clears the lower edge.
+  const distance = duckFlightDistance(duck);
+  const duration = duck.duration * distance / duck.fallDistance;
 
   if (duck.spawnMode !== "super-sign") {
     setDuckRotation(duck, createRotationProfileFromAngle(rotation, duck.rotationDirection));
   }
 
-  setDuckPath(duck, left - getDuckDrift(duck, 0), top, remaining, duration);
+  setDuckPath(duck, left - getDuckDrift(duck, 0), top, distance, duration);
   restartDuckAnimation(duck, now);
 }
 
@@ -1669,7 +1675,7 @@ function refreshDuckSpeed(duck, now) {
   }
 
   const progress = getDuckAnimationProgress(duck, now);
-  const fullDistance = duckCanvasHeight + duck.size + 2 * duckClearance(duck);
+  const fullDistance = duckFlightDistance(duck);
   const flight = flightDuration(createDurationProfile(), duck.motionScale, visitors.includes(duck));
   duck.duration = flight * duck.fallDistance / fullDistance;
   duck.delay = -progress * duck.duration;
@@ -1745,7 +1751,7 @@ function configureFreshDuckSpawn(duck, occupied = null, phase = 0, visitorFamily
   const duration = flightDuration(profile.duration, duck.motionScale, !!visitorFamily);
   // Leave enough space beyond the viewport for a rotating foreground duck.
   const clearance = duckClearance(duck);
-  const fallDistance = duckCanvasHeight + size + 2 * clearance;
+  const fallDistance = duckFlightDistance(duck, clearance);
   const startTop = -size - clearance;
   let startLeft = 0;
   let progress = phase;
