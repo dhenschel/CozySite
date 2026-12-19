@@ -17,8 +17,15 @@ node tools/preview.cjs
 Der Server lauscht nur auf der lokalen IPv4-Adresse. Strg+C beendet ihn.
 Für eine zweite Vorschau kann man den Port angeben, etwa mit
 `node tools/preview.cjs 8174`.
-Die Website selbst benötigt weder Node.js noch einen Build. Für die
-WebP-Konvertierung aus den unveränderten PNGs siehe [Konvertierungsskript](tools/convert-ducks.cjs).
+Die Website selbst benötigt weder Node.js noch einen Build. Für neue
+Motive gibt es die [Entenwerkstatt](http://127.0.0.1:8173/tools/studio.html).
+Die [Logo-Galerie](http://127.0.0.1:8173/tools/logos.html) zeigt vier
+Entwürfe mit Tag- und Nachtansicht sowie eigenständigen SVG-Downloads.
+Die Werkzeuge und ihre Downloads gehören nicht zur Startseite.
+Für die Offline-Ausgabe `node tools/export-kit.cjs` ausführen. Im Ordner
+`output/CozySite-Werkzeuge/` führt `Start.html` durch alle drei Werkzeuge.
+Die drei verlinkten HTML-Dateien können jeweils einzeln geöffnet werden.
+
 Die Tag- und Nachtansichten für **Natur** sind in `images/clouds.webp`
 enthalten. Sie werden beim Start gemeinsam geladen. Um sie nach Änderungen am
 Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
@@ -26,6 +33,7 @@ Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
 für **Natur** entsteht mit `node tools/render-cirrus.cjs`. Für **Pur** und
 **Comic** enthalten `images/cirrus-plain.svg` und `images/cirrus-comic.svg`
 je vier gezeichnete Formen. Sie werden erst beim jeweiligen Stilwechsel geladen.
+Die sechs bewegten Windpinsel entstehen mit `node tools/render-wind.cjs`.
 Bei Änderungen an den Webdateien die Versionsangaben in den HTML-Dateien
 und bei geänderten Bildern auch die App-Version anpassen.
 
@@ -63,6 +71,15 @@ Verweise in `classic/` prüfen.
   die Flugbahn nach mehrmaligem Greifen in verschiedenen Höhen.
 - Das Auge blendet die Bedienleisten aus. Ein weiteres Antippen oder Escape
   holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
+- **Entenregen → Leuchtkraft** bietet Aus, Sanft und Kräftig. Unter
+  **Leuchtfarbe** stehen sechs Farben und eine freie Farbauswahl bereit.
+  Wer bei ausgeschaltetem Licht eine Farbe wählt, aktiviert Sanft.
+  Der Wechsel zu Tag bzw. Nacht stellt die zugehörige Leuchtstufe wieder
+  her und behält die gewählte Farbe bis zum Zurücksetzen oder Neuladen.
+- **Bewegung → Blinzeln** animiert geeignete Motive. Bei reduzierter
+  Bewegung startet es ausgeschaltet. Beim Zeigen auf Unterstützen und
+  beim Tastaturfokus winkt und zwinkert eine kleine Ente. Bei reduzierter
+  Bewegung schaut sie ohne Animation über den Rand.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
   65 % ist die Voreinstellung. Bei 100 % geht das kräftigere Blau des
@@ -186,7 +203,11 @@ und ihre Tiefe. Erst mit dem nächsten Fall gilt wieder die normale Tiefe.
 Im Suchspiel gibt es keine Sammelfunde. Über das Buchsymbol in der unteren
 Leiste lassen sich die Motive ansehen. Die Farbe der Nummer entspricht
 der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Seite,
-Escape schließt das Buch. Währenddessen pausiert der Regen.
+Escape schließt das Buch. Währenddessen pausiert der Regen. Ein neuer Fund
+erscheint zuerst groß und fliegt anschließend zum Buch. Dessen Seiten
+wechseln auf einer gleichbleibenden Fläche. Bei schnellem Blättern laden
+die Bilder der Zielseite erst nach einer kurzen Pause. Mit reduzierter
+Bewegung entfallen Flug und Drehung.
 
 Die drei Leuchtstufen teilen sich einen Eintrag. Das große Schild zählt zur
 Schildente. Die drei Zahlenenten erscheinen im Brillen-Event. Der Browser
@@ -206,49 +227,113 @@ Schalter. Die normale Ente, Super-Events und das Suchspiel bleiben unabhängig.
 Die ausgeblendeten IDs stehen getrennt von den Funden unter
 `cozysite.hiddenDucks` und bleiben beim Zurücksetzen der Regler erhalten.
 
-### Neue Enten mit der Glow-Vorschau vorbereiten
+### Eine Ente aus einem einzigen Bild erstellen
 
-Nach dem Start der lokalen Vorschau [Glow-Vorschau öffnen](http://127.0.0.1:8173/tools/glow.html).
-Mit **Brotente testen** lässt sich der Ablauf ohne eigene Datei ausprobieren.
-Das Werkzeug läuft im Browser und gehört zum Ordner `tools`, den GitHub
-Pages beim Veröffentlichen auslässt.
+[Entenwerkstatt öffnen](http://127.0.0.1:8173/tools/studio.html) oder die
+exportierte `CozySite-Entenwerkstatt.html` im Browser öffnen. Alles läuft
+lokal. Für die spätere Bearbeitung das Original und das Paket aufheben.
 
-1. In Photoshop das Original mit Ebenen behalten. Eine Kopie des freigestellten
-   Motivs in sRGB als transparentes PNG ohne Leuchten exportieren. Eine
-   quadratische Fläche von 950 × 950 Pixeln oder größer verwenden. Die
-   [normale Ente](images/ducks/non_glowing_version/duck.png) eignet sich als
-   Vorlage für Größe und Position. Ihre sichtbare Silhouette ist rund
-   872 Pixel breit und 786 Pixel hoch. Rundherum etwas Platz für Füße,
-   Flügel und Zubehör lassen. Den zusätzlichen Glow-Rand erzeugt das Werkzeug.
-2. Die Datei in die Vorschau ziehen und das Motiv bei Tag und Nacht prüfen.
-   Der feste radiale Lichtschein ist auf die bisherigen runden Enten abgestimmt.
-   Bei einem schmalen Tier, großen Lücken oder einem transparenten Gegenstand
-   auch die Bildmitte kontrollieren. Die Vorschau zeigt die WebPs in ihrer
-   relativen Größe. Durchsichtige Flächen im Motiv können den Schein zeigen.
-3. Einen eindeutigen Bildnamen wie `party_duck` wählen. **Kompakt** erzeugt
-   WebPs mit 512 × 512 Pixeln für den Körper und 662 × 662 Pixeln samt
-   Leuchtrand. Das reicht für den normalen Regen einschließlich Anheben bei
-   den voreingestellten Größen bis zur zweifachen Pixeldichte. **Groß** behält
-   950 bzw. 1229 Pixel für große Events oder starke Vergrößerung bei.
-   Die drei PNGs haben in beiden Fällen 950 bzw. 1229 Pixel.
-4. **ZIP herunterladen** und in einem separaten Ordner entpacken. Das ZIP
-   enthält sechs Dateien mit den Unterordnern für `images/ducks/`. Vor dem
-   Kopieren den Namen auf Kollisionen prüfen. Bestehende Handarbeit wie
-   die etwas anders ausgerichtete Shaker-Ente beibehalten. Das Werkzeug
-   legt keinen Katalogeintrag an und veröffentlicht nichts.
+1. Wer erst eine Idee hat, kann unter **Noch kein Bild?** die unveränderte
+   Originalente herunterladen. Die gewünschte Änderung eintragen und die
+   Bildbeschreibung zusammen mit der Vorlage an Codex schicken. Die Werkstatt
+   selbst sendet keine Bilder oder Eingaben an einen Bilddienst.
+2. Ein transparentes PNG ohne Leuchtrand wählen, hineinziehen oder einfügen.
+   Ideal sind etwa 950 Pixel oder mehr für das Motiv. Bis 4096 × 4096 Pixel
+   und 48 MiB sind möglich. Eine bestehende Freistellung reicht, dafür
+   wird keine Photoshop-Datei benötigt. Das [Original](images/ducks/non_glowing_version/duck.png)
+   zeigt die gewünschte Größe von Augen, Schnabel und Füßen.
+3. **Beispiel laden** zeigt den Ablauf an der Brotente. Bei eigenen Bildern
+   passt die Werkstatt den Rand an und erhält das Seitenverhältnis. Bei
+   angeschnittenen Flügeln oder Füßen die Quelle korrigieren.
+4. Unter **Im Regen** bleibt dein Motiv in der Mitte, umgeben von
+   unterschiedlich großen Originalenten vor und hinter den Wolken.
+   So kannst du beurteilen, welche Details bei der normalen Größe von
+   82 Pixeln erkennbar bleiben. **Großansicht** führt zurück zur
+   Einzelansicht. Die Leuchtfarbe gilt nur für die Vorschau. Auf der
+   Website wählen die Besucher ihre Leuchtfarbe selbst.
+5. Augen in Zeitlupe ausprobieren. Es gibt einfaches Blinzeln,
+   Doppelblinzeln und abwechselndes Zwinkern. Die Erkennung sucht zwei runde,
+   dunkle Augen mit Lichtpunkt auf hellem Gefieder. Unter **Augen anpassen**
+   lassen sich Position und Größe korrigieren. Bei einer Brille, abweichender
+   Fellfarbe oder geschlossenen Augen die Vorschau prüfen und das Blinzeln
+   bei Bedarf deaktivieren. Die vorhandenen Masken passen zu den weißen Enten.
+6. Namen, Seltenheit und bei Bedarf Übersetzungen sowie Kennungen eintragen.
+   **Entenpaket speichern** speichert das normierte PNG mit den Einstellungen
+   als `.cozyduck`. Es kann wieder geöffnet und mit Codex ins Projekt
+   übernommen werden. Das Speichern allein verändert die Website nicht.
 
-Die beiden goldenen Verläufe sind aus den vorhandenen Vorlagen abgeleitet.
-Für sechs der sieben Motive wich die Deckkraft der beiden erzeugten PNGs im
-Chrome-Test an jedem Pixel um höchstens eine von 255 Stufen ab. Bei der
-Shaker-Ente sitzt das Motiv in den handgemachten Varianten 3 Pixel weiter
-links und 10 Pixel höher. Ihr Grundmotiv berührt außerdem den rechten Rand.
-Die ursprünglichen Varianten bleiben daher die Referenz.
+### Ein Paket oder PNG ins Projekt übernehmen
 
-Der Browser kodiert die WebPs mit Qualität 0,9. Die Dateigröße kann je nach
-Browser abweichen. Das ältere Skript `tools/convert-ducks.cjs` schreibt alle
-WebPs erneut in voller PNG-Auflösung und würde kompakte Exporte ersetzen.
+Das lokale Importwerkzeug benötigt Node.js und `sharp`. Im Projekt genügt
+bei Bedarf `npm install --no-save --no-package-lock sharp`. Zuerst die
+Vorschau der zu schreibenden Dateien und die Sammel-ID prüfen.
 
-#### Lokaler Formatvergleich für die sieben bisherigen Motive
+```sh
+node tools/ducks.cjs add "meine-ente.cozyduck"
+node tools/ducks.cjs add "meine-ente.cozyduck" --write
+node tools/check-catalog.cjs
+```
+
+Mehrere fertige Pakete lassen sich gemeinsam vorab prüfen und in derselben
+Reihenfolge übernehmen. Dabei gelten die Angaben in den einzelnen Paketen.
+Bei doppelten Sammel-IDs, Bildnamen, belegten Dateien oder defekten Bildern
+wird der Stapel nicht in den Katalog aufgenommen.
+
+```sh
+node tools/ducks.cjs add "sonne.cozyduck" "mond.cozyduck"
+node tools/ducks.cjs add "sonne.cozyduck" "mond.cozyduck" --write
+node tools/check-catalog.cjs
+```
+
+Alternativ kann Codex direkt ein PNG übernehmen. Der folgende Aufruf ist
+zunächst eine Vorschau. `--write` führt den Import aus.
+
+```sh
+node tools/ducks.cjs add "mond.png" --de "Mondente" --en "Moon duck" --fr "Canard lunaire" --es "Pato lunar" --id mond --family mond_duck --rarity rare --blink 5
+```
+
+- Der Import legt das PNG unter `images/ducks/non_glowing_version/` und
+  die vier WebPs unter `images/ducks/web/{96,128,256,512}/` an. Der
+  Katalogeintrag und die Versionskennung für `catalog.js` folgen automatisch.
+  Kein Leuchtbild und keine zweite Bildserie für die Augen erforderlich.
+- Der Import ergänzt automatisch einen **Bildbogen** für jeweils 16
+  Sondermotive in Katalogreihenfolge. Beim 32. Motiv muss er nur die
+  Vorlagen 17 bis 32 lesen. Er verkleinert die PNGs vor dem Zusammenfügen
+  und kodiert jeden neuen Bogen einmal. Der Bogen und die neuen Motive
+  werden gemeinsam in den Katalog aufgenommen. Die Vorschau kündigt
+  vollständige Gruppen an, schreibt aber keine Dateien.
+- Neue Bögen landen mit einem inhaltsabhängigen Dateinamen unter
+  `images/ducks/web/sheets/`. Der erzeugte `DUCK_SHEETS`-Abschnitt in
+  `catalog.js` enthält die Reihenfolge. `node tools/check-catalog.cjs`
+  prüft Reihenfolge und Dateiinhalt. Bei manuellen Änderungen der
+  Reihenfolge oder fehlenden Bögen genügt
+  `node tools/ducks.cjs build --sheets-only`. Der Befehl überprüft
+  alle Gruppen und lässt einzelne WebPs unberührt. Nicht mehr genutzte
+  Bögen werden aufgelistet und bleiben für ältere Seiten im Cache
+  verfügbar. Bei den aktuellen sechs Sondermotiven gibt es weder Bögen
+  noch einen zusätzlichen Index.
+- Beim PNG-Import übernimmt `--still` ein Motiv ohne automatische Augen.
+  `--original` erhält die ursprünglichen Ränder innerhalb des Quadrats.
+  `--blink` gibt den mittleren Abstand in Sekunden von 2 bis 15 vor.
+  Mit `--blink-style wink` zwinkert die Ente, mit `--blink-style double`
+  blinzelt sie zweimal. Ohne Angabe bleibt es bei einfachem Blinzeln.
+  Bei einem Paket gelten die darin gespeicherten Werte.
+- **Veröffentlichte Sammel-IDs dauerhaft beibehalten.** Dateiname, Namen,
+  Reihenfolge und Seltenheit können in [catalog.js](catalog.js) geändert
+  werden. Der Import überschreibt keine vorhandenen Motive. Für eine neue
+  Fassung desselben Motivs das Master-PNG ersetzen, die Augenpositionen
+  kontrollieren und `node tools/ducks.cjs build` ausführen. Die App-Version
+  sowie die Versionsangaben in `index.html` für die Veröffentlichung erhöhen.
+- `uncommon`, `rare` und `epic` sind die verfügbaren Stufen. Die Anteile in
+  `RARITY_SHARES` müssen zusammen 1 ergeben. Weitere Motive teilen sich den
+  Anteil ihrer Stufe. `common` und `event` bleiben reserviert.
+  `node tools/check-catalog.cjs --times` simuliert die Verteilung.
+- Die alte [Glow-Vorschau](http://127.0.0.1:8173/tools/glow.html) bleibt
+  für den Vergleich mit früheren Photoshop-Dateien und den separaten
+  ZIP-Export erhalten. `tools/convert-ducks.cjs` ist nur für diese alten
+  Vollbilder gedacht. Das Wächter-Event verwendet sein vorhandenes Bild.
+
+#### Früherer Formatvergleich der sieben Motive mit eigenen Leuchtdateien
 
 Verglichen wurden alle 21 Stufen aus den vorhandenen PNGs. Die letzte Spalte
 zeigt den Median von sieben Durchläufen nach einem Aufwärmdurchlauf in Chrome
@@ -277,32 +362,6 @@ Die Glow-Vorschau erzeugte in Chrome aus den sieben Grundmotiven insgesamt
 Browser. Wegen dieser Unterschiede steht dieser Wert getrennt vom Vergleich
 der vorhandenen Photoshop-Exporte.
 
-### Weitere Motive hinzufügen
-
-1. In [catalog.js](catalog.js) einen ähnlichen Eintrag in `DUCK_CATALOG`
-   kopieren. Eine neue, eindeutige `id` vergeben und die vier Namen anpassen.
-   **Veröffentlichte IDs nie ändern oder für ein anderes Motiv wiederverwenden.**
-   Anzeigenummern folgen der Reihenfolge im Buch. Die Speicherung nutzt nur
-   die ID. Auch vorübergehend entfernte Einträge behalten so ihren Zähler.
-2. Unter `family` den Bildnamen ohne Endung eintragen. Zu `example_duck`
-   gehören unter `images/ducks/` die Dateien
-   `non_glowing_version/example_duck.png`,
-   `halfglowing_version/example_duck_halfglow.png` und
-   `glowing_vesion/example_duck_glow.png`. Für vorhandene Motive mit
-   Verweisen aus Spiel oder Events den Familiennamen beibehalten.
-   Die Glow-Vorschau liefert alle sechs Dateien bereits in den passenden
-   Unterordnern. Bei selbst erstellten Varianten auch die WebPs exportieren.
-3. Für eine Sonderente `rarity` auf `uncommon`, `rare` oder `epic` setzen.
-   `RARITY_SHARES` in [catalog.js](catalog.js) legt die Anteile der Stufen
-   fest. Zusammen müssen sie 1 ergeben. Weitere Motive teilen sich nur
-   den Anteil ihrer Stufe. `SPECIAL_INTERVAL` und `EVENT_INTERVAL` enthalten
-   die Zeitspannen in Sekunden. `common` bleibt für die normale Ente und
-   `event` für die Zahlenenten reserviert.
-4. `node tools/check-catalog.cjs` prüft IDs, Familien, Namen, Wahrscheinlichkeiten,
-   Zeitsteuerung und Bilder. Mit `--times` simuliert es zusätzlich 50.000
-   Sitzungen mit allen Motiven. Bei Veröffentlichung die Version in `index.html`
-   aktualisieren. Die Sammlung ist von der App-Version unabhängig.
-
 ## Suchspiel
 
 - Vor dem Start zwischen Leicht, Normal und Schwer sowie 30, 45 und
@@ -326,146 +385,325 @@ der vorhandenen Photoshop-Exporte.
 
 ## Darstellung bei großen Schwärmen
 
-Ab 200 Enten kann WebGL 2 die Bilder gebündelt zeichnen. Unter 150 Enten
-werden die dafür reservierten Texturen wieder freigegeben. Ohne geeignete
-Grafikbeschleunigung und nach Verlust des WebGL-Kontexts übernimmt Canvas 2D.
-Es nutzt vorverkleinerte Bilder und überspringt bei hoher Dichte vollständig
-verdeckte Enten. Ihre Bewegung läuft weiter.
+[Normale Website](http://127.0.0.1:8173/) ·
+[Nacht mit Browser-Glow](http://127.0.0.1:8173/?glow=browser) ·
+[Vergleich mit den alten Leuchtbildern](http://127.0.0.1:8173/?glow=file) ·
+[Schwarmtest ohne Sammelfunde](http://127.0.0.1:8173/tools/flock.html)
 
-WebGL reserviert zuerst 16 Plätze mit je 512 × 512 Pixeln, bei Bedarf
-64 weitere mit 256 × 256 Pixeln und danach bis zu vier Gruppen mit je
-256 Plätzen à 96 × 96 Pixeln. Inklusive verkleinerter Stufen sind das etwa
-21,3 MiB für 16, 42,7 MiB für 80, 54,7 MiB für 336 und 90,7 MiB für
-1.104 unterschiedliche Bilder. Quellbilder, Zeichenfläche und Treiber
-belegen zusätzlichen Speicher. Sterne und Wolkenteile nutzen dieselben
-Plätze. Die Reihenfolge beim Zeichnen bleibt erhalten. Bei Platzmangel
-haben die gegriffene Ente und das große Schild Vorrang vor anderen
-großen Bildern. Dadurch können andere Motive etwas unschärfer werden.
-Nach 180 Bildern mit weniger Bedarf werden freie Gruppen schrittweise
-abgebaut. `node tools/check-renderer.cjs` testet die Belegung,
-Vergrößerung, Reihenfolge und Freigabe mit einem simulierten Grafiktreiber.
+Der normale Regen verwendet jetzt den Browser-Glow. Das Vergleichsbild aus
+der Datei gilt für die sieben ursprünglichen Motive bei Gold. Eigene Farben
+verwenden immer den Browser-Glow. Ein Farbwechsel verändert die Größe und die
+Trefferfläche des Körpers nicht. Das Wächter-Event behält sein eigenes Bild.
 
-Für die verkleinerten Kopien auf dem Canvas-2D-Weg sind 32 MiB der Zielwert.
-Noch benutzte Bilder können den Wert überschreiten. Dauert ein Bild trotz
-halbierter Auflösung im Mittel über 30 ms, kann der Browser fertig gedrehte
-Enten für höchstens 20 MiB zusätzliche Bildpunkte zwischenspeichern.
-Er zeichnet diese Kopien auf ganzen Pixeln der Zeichenfläche und erneuert
-sie, sobald sich eine Ecke durch die Drehung um etwa einen halben Bildpunkt
-verschiebt. Das kann bei langsamer Bewegung feine Abstufungen ergeben.
-Gegriffene und nach vorn geholte Enten bewegen sich weiter stufenlos.
-`node tools/check-sprites.cjs` prüft beide Speicher.
+### Was bei einer neuen Ente passiert
 
-### Glow im Browser ausprobieren
+1. Die Startseite kennt die Namen und die Augenpositionen aus `catalog.js`.
+   Sie lädt das Motiv erst für eine tatsächlich benötigte Ansicht. Die
+   normale Startente bekommt direkt eine 256er-Datei mit 11.918 Bytes.
+   Vorschaubilder im Buch, Spiel und Werkstatt haben eigene Ladewege.
+2. `duck-art.js` fasst Anfragen für dasselbe Motiv zusammen. Vier Bilder
+   können gleichzeitig laden. Entscheidend für die Auflösung sind die Zahl
+   verschiedener sichtbarer Körper und die größte Darstellung des jeweiligen
+   Körpers. Bis 16 Motive ist die Obergrenze 512 Pixel, bis 64 sind es 256,
+   ab 65 sind es 128. Ab 256 Motiven bleibt die Vorschau bei 96 Pixeln,
+   bis weniger als 160 übrig sind. Dadurch wechseln die Dateien nahe der
+   Grenze seltener. Die normale Ente bekommt mindestens 256 Pixel.
+3. Das große Schild, die gehaltene Ente und die letzten beiden nach vorn
+   geholten Favoriten bekommen Vorrang. Während eine schärfere Datei lädt,
+   bleibt das vorhandene Bild sichtbar. Bleibt ein Download aus, kann die
+   Seite beim ersten Laden auf das PNG zurückgreifen. Die Zeit einer neu
+   eintreffenden Sonderente beginnt erst, wenn sie zu sehen ist.
+4. Eine kleine, zeitweise aus dem Bild gewehte Ente darf ihr Motiv behalten.
+   Normalerweise verfällt eine ungenutzte Quelle nach etwa 20 Sekunden, bei
+   hohem Speicherbedarf früher. Wird ein sehr großer Schwarm zurückgesetzt
+   oder stark verkleinert, werden seine übrigen Bildquellen auch im
+   pausierten Zustand beim nächsten Zeichnen freigegeben.
+5. Für viele gleichzeitig fehlende 96er-Bilder prüft der Lader die
+   Bildbögen. Braucht er mindestens zwölf der 16 Motive, genügt eine
+   Anfrage. Für jedes benötigte Motiv entsteht ein eigener Ausschnitt aus
+   dem einmal dekodierten Bogen. Einzelne Besucher, die Sammlung und
+   vergrößerte Enten verwenden die Einzeldateien. Bei falschen Maßen,
+   Fehlern oder fehlender [Unterstützung für Bildausschnitte](https://developer.mozilla.org/en-US/docs/Web/API/Window/createImageBitmap#creating_sprites_from_a_sprite_sheet)
+   werden ebenfalls Einzelbilder geladen. Bei einem Fehler bleiben bereits
+   gelungene Ausschnitte erhalten. Ein defekter Bogen wird in derselben
+   Sitzung nicht erneut angefragt.
 
-Nach `node tools/preview.cjs 8175` starten der
-[Browser-Glow](http://127.0.0.1:8175/?glow=browser) und die
-[bisherigen Bilddateien](http://127.0.0.1:8175/?glow=file) jeweils bei Nacht.
-Die Leuchtkraft lässt sich wie gewohnt ändern. Ohne Parameter bleibt der
-Tag mit den bisherigen Dateien voreingestellt. Der Browser setzt Körper und
-Leuchtrand beim Aufbau einer Bildkopie zusammen. Alle passenden Enten teilen
-sich diese Kopie. Die Trefferfläche folgt dem Körper. Das separate Bild im
-Wächter-Event verwendet weiterhin die vorhandene Datei. Bei allen sieben
-Motiven in allen drei Stufen braucht der Regen so 7 WebPs mit 391.980 Bytes
-statt 21 mit 2.684.724 Bytes. Im normalen Betrieb werden Motive einzeln
-nach Bedarf geladen.
+Ein Katalog mit 1.000 Einträgen ist der günstige Fall, solange nur wenige
+Motive gebraucht werden. Für 1.000 tatsächlich gleichzeitig benötigte Motive
+ergeben sich bei vier Bytes pro Pixel rechnerisch 3,36 GiB für 950er-PNGs,
+62,5 MiB für 128er- und 35,16 MiB für 96er-Bilder. Die Dateigröße auf dem
+Server und der Speicherbedarf nach dem Dekodieren sind zwei unterschiedliche
+Größen. Die 32 MiB im Bildlader sind ein Richtwert. Gerade verwendete
+Quellen dürfen darüber liegen, um wiederholtes Laden zu vermeiden.
 
-Der [Schwarmtest](http://127.0.0.1:8175/tools/flock.html) läuft unabhängig
-vom Sammelbuch. Für den optischen Vergleich 30 Enten und 7 Motive wählen,
-für den Lasttest 1.000 Enten und 300 oder 1.000 Motive. Nach einem Wechsel
-**Neu starten** drücken. Blinzeln, Wolken und Sterne lassen sich im Lauf
-umschalten. Die FPS-Anzeige zählt Animationsaufrufe und kann an die
-Bildschirmfrequenz stoßen. P95 zeigt die Zeit, die 95 % der Abstände
-zwischen den Aufrufen höchstens dauern. Kleinere Werte sind besser.
+### Zeichnen, Licht und Bewegung
 
-### Messung mit 1.000 Enten und vielen verschiedenen Motiven
+- **Ab 200 Enten** kann WebGL 2 den Schwarm, die Augen, die Sterne und
+  die Wolkenteile gemeinsam zeichnen. Bis die Grafikkarte bereit ist, bleibt
+  das bisherige Bild stehen. Unter 150 Enten werden die reservierten
+  Texturen freigegeben. Bei fehlender Unterstützung, einem Fehler beim
+  Einrichten oder Verlust des Grafikkontexts übernimmt Canvas 2D.
+- **WebGL 2** hält den Körper einmal vor. Der Leuchtrand entsteht beim
+  Zeichnen aus Stärke und Farbe. Die Farbwahl ändert nur drei Zahlen für
+  den gesamten Schwarm. Der Speicher wächst in Gruppen mit 8 × 512,
+  24 × 256 und bis zu viermal 256 × 96 Pixeln Kantenlänge. Die zugehörigen
+  Texturen mit ihren Verkleinerungsstufen belegen rechnerisch 10,7 bis
+  66,7 MiB für bis zu 1.056 verschiedene Bilder. Beim vorigen Stand waren
+  es 21,3 bis 90,7 MiB. Nach 180 Bildern mit weniger Bedarf werden leere
+  Gruppen abgebaut. Die Reihenfolge vor und hinter den Wolken bleibt erhalten.
+- **Canvas 2D** hält eine wiederverwendbare Lichtmaske je Größe und
+  Stärke und zeichnet eine Kopie je benötigter Kombination aus Motiv,
+  Größe und Tiefe. 32 MiB sind der Zielwert für diese Kopien. Auf langsameren
+  Geräten kann die interne Auflösung des Regens schrittweise sinken und
+  sich nach mehreren stabilen Sekunden wieder erholen. Die Bedienelemente
+  und die Koordinaten zum Greifen bleiben unverändert.
+- **Große Lichtränder** nutzen in der 2D-Vorschau eine Maske von höchstens
+  512 Pixeln. Der Körper behält seine eigenen Bilddaten. Bei beiden
+  Lichtstärken und allen sieben Größenstufen zusammen sinkt der Platz für
+  die Masken rechnerisch von 22,19 auf 2,66 MiB. Im Vergleich bei 1.024 und
+  1.229 Pixeln blieben alle vollständig deckenden Körperpixel unverändert.
+  Die Transparenz wich in Chrome um höchstens eine von 255 Stufen ab.
+  Der separate ZIP-Export berechnet den Lichtverlauf in voller Auflösung.
+- **Bei langsamer Softwaredarstellung** stehen weitere Reserven zur Verfügung.
+  Bei gedrosselter Auflösung können weiche Windspuren auf derselben
+  Fläche wie die Enten laufen. Das spart zwei zusätzliche, hochaufgelöste
+  Zeichenflächen bei der Standardmenge Wind. Dauert ein Bild bei halber
+  Auflösung im Mittel noch über 30 ms, nutzt die Seite zusätzlich maximal
+  20 MiB für vorgedrehte Kopien. Die runden Lichtränder
+  brauchen weniger Platz als ein gedrehtes Quadrat. Die Kopien werden auf
+  ganze Bildpunkte gesetzt und erst bei einer sichtbaren Winkeländerung
+  erneuert. Die vorbereitete Drehung greift leicht in Bewegungsrichtung
+  vor. Die Winkelabweichung bleibt am Rand unter einem halben internen
+  Bildpunkt, auch bei der Richtungsumkehr. Gegriffene und nach vorn
+  geholte Enten bleiben stufenlos beweglich.
+- **Verdeckte Enten** bewegen sich weiter. Bei großer Überdeckung prüft
+  die Seite, welche Flächen vordere Körper vollständig verdecken. Nur
+  sicher undurchsichtige Kerne zählen. Eine 128 × 128 Bit große
+  Trefferfläche braucht 2 KiB. Das Suchspiel benutzt sechs genauere
+  Trefferflächen mit zusammen 48 KiB anstelle von 1,5 MiB Farbdaten.
+- **Blinzeln** verwendet fünf kleine Bilder für alle Augen gemeinsam.
+  Ein normales Blinzeln dauert 190 ms. Bei weniger als sechs Bildpunkten
+  Augendurchmesser entfällt es. Für die Zeitlupe berechnet nur die
+  Werkstatt zusätzliche Zwischenbilder. Die kleine Ente bei Unterstützen
+  zeigt eine weitere Möglichkeit. Körper, Flügel, Auge und Lid sind eigene
+  SVG-Teile. Nur der Flügel dreht sich um seinen Ansatz. Für ein winkendes
+  Motiv im Regen wäre ein Körper ohne den Flügel, ein freigestellter
+  Flügel und sein Drehpunkt nötig. Das Paketformat enthält derzeit die
+  Augenbewegungen. [web.dev zu Bewegungen ohne Layoutänderung](https://web.dev/articles/animations-guide)
+  erläutert die Wahl von Transformationen und Deckkraft.
 
-Chrome 159 unter Windows, RTX 3070, 1366 × 768, Pixeldichte 1.
-Jede Variante hat eine eigene Grafik mit farbiger Schleife, 128 Pixel
-Körperbreite bzw. 166 Pixel samt Glow. Die Szene zeichnet auch verdeckte
-Enten, 16 Wolken und 60 Sterne. Die Zeit vom Zeichenbeginn bis zum
-synchron ausgelesenen Kontrollpixel enthält die Arbeit der Grafikkarte.
-Die Tabelle zeigt die Mediane zweier Läufe in umgekehrter Reihenfolge,
-jeweils 61 Bilder nach dem ersten Bild und drei Aufwärmbildern.
-Der Test erzeugt die Motive vor der Messung lokal aus einer Vorlage.
-Es gibt keinen Download von Hunderten einzelner Dateien.
+Die genannten Speichergrößen beschreiben einzelne Bildpuffer. Dazu kommen
+u. a. die Zeichenfläche, die Browseroberfläche und der Grafiktreiber.
+Es gibt keinen portablen Messwert für den gesamten Grafikspeicher einer
+einzelnen Website. Die Aufteilung und das Bündeln der Zeichenaufrufe
+orientieren sich an [MDN zu WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices).
+Der Start nutzt, falls vorhanden,
+[paralleles Kompilieren](https://developer.mozilla.org/en-US/docs/Web/API/KHR_parallel_shader_compile).
+Kleine Bildquellen werden mit vorbereiteten Farbwerten direkt übertragen.
+Für ImageBitmap gilt dabei die
+[WebGL-Regel für vormultiplizierte Farbwerte](https://registry.khronos.org/webgl/specs/latest/1.0/#PIXEL_STORAGE_PARAMETERS).
+Das Freigeben erfolgt mit [ImageBitmap.close](https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap/close).
+Auf dem 2D-Weg folgt die Wiederverwendung den
+[Canvas-Empfehlungen von MDN](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas).
 
-| Motive | Glow aus Datei | Browser-Glow | Browser-Glow mit Blinzeln |
-| ---: | ---: | ---: | ---: |
-| 7 | 0,5–0,9 ms | 0,6–0,8 ms | 0,7–0,9 ms |
-| 60 | 0,6–0,8 ms | 0,6–0,7 ms | 0,6–0,8 ms |
-| 300 | 0,6–0,8 ms | 0,7–0,8 ms | 0,7–0,8 ms |
-| 1.000 | 0,9 ms | 0,7–0,9 ms | 0,7–0,9 ms |
+### Lokaler Vergleich mit 1.000 Enten
 
-Beim früheren Stand `04daf54` führten 300 gleichzeitig sichtbare Motive
-mit Datei-Glow im selben Test zu durchschnittlich 1.046 Bildübertragungen
-und 14 Zeichenaufrufen je Bild. Der Median betrug 1.459 ms bei neun
-Messbildern. Mit den zusätzlichen Plätzen blieben nach dem Aufbau in allen
-obigen Messreihen null Übertragungen und ein Zeichenaufruf pro Bild.
-Bei neu eintreffenden oder vergrößerten Motiven können Übertragungen anfallen.
+Gemessen in Chrome 159 unter Windows bei 1366 × 768 und Pixeldichte 1.
+Die Werte sind lokale Stichproben auf einem PC mit GeForce RTX 3070.
+Der erste Test zeichnet dieselbe Szene mit bereits vorbereiteten Motiven.
+Er liest zur Zeitmessung ein einzelnes Pixel synchron aus. Das passiert nur
+im Prüfwerkzeug. Zwei Durchläufe mit vertauschter Reihenfolge ergaben
+folgende Werte für das erste Bild mit Browser-Glow.
 
-Das erste Bild mit 1.000 verschiedenen Browser-Glows brauchte ohne Vorbereitung
-231–468 ms. Der interaktive Test verteilt die Vorbereitung auf kurze Abschnitte.
-Ein separater Lauf brauchte dafür insgesamt 412 ms in 43 Abschnitten,
-der längste davon 8,4 ms. Für das erste Zeichnen einschließlich Himmel und
-verkleinerter Texturen kamen 59 ms dazu. Das verteilt die Arbeit über die Zeit.
-Eine spätere große Sammlung sollte neue Motive schon vor ihrem Eintritt
-in den sichtbaren Bereich vorbereiten.
+| Verschiedene Motive | Vorher (`0dac1ba`) | Neuer Grafikcode |
+| ---: | ---: | ---: |
+| 300 | 111,5–114,2 ms | 85,4–97,1 ms |
+| 1.000 | 255,2–291,5 ms | 197,4–217,9 ms |
 
-Mit installiertem Playwright und Chrome sowie laufendem Vorschau-Server
-lassen sich die Messungen wiederholen.
+Bei 1.000 Motiven dauerten die folgenden Bilder mit Blinzeln im Median
+0,8–0,9 ms. Nach drei Aufwärmbildern wurden 61 Bilder ausgewertet. Für
+den Schwarm genügte in jedem davon ein Zeichenaufruf ohne erneute
+Übertragung der Motive. Der lokale Schwarmtest kann die Vorbereitung
+auf kurze Abschnitte verteilen. In einem Lauf waren es 27 Abschnitte mit
+maximal 7,3 ms und insgesamt 309 ms Vorbereitung, danach 47,7 ms für das
+erste Bild. Das reduziert das Blockieren der Bedienung und kostet insgesamt
+etwas Zeit. Siehe dazu [web.dev zu langen Aufgaben](https://web.dev/articles/optimize-long-tasks).
+
+Der zweite Test erzeugt für 300 oder 1.000 Varianten der Standardente
+jeweils ein anderes farbiges Muster. Er lädt die Bilder über den echten
+Bildlader. Die Muster lassen sich aus den Bildpunkten wieder auslesen.
+So prüft der Test die Zuordnung jedes einzelnen Motivs. Damit beim
+erneuten Fallen alle Motive vertreten bleiben, behält jeder Platz im
+Test dasselbe Motiv. Die Seltenheitslogik der Website bleibt unverändert.
+
+**Laden der Motive** · Für alle 1.000 gleichzeitig benötigten Motive
+wurden im Test 62 Bildbögen und acht einzelne Bilder gebraucht.
+Bei vier parallelen Ladevorgängen und einer künstlichen Verzögerung von
+60 ms vor jeder lokalen Antwort ergab sich in einem Vergleich mit WebGL 2
+folgendes Ergebnis. Die Zeit läuft ab dem Anfordern des großen Schwarms
+bis zur letzten benötigten Bildquelle. Die übrige Website ist bereits offen.
+
+| Test mit 1.000 Motiven | Bildanfragen | Dateigröße | Zeit |
+| --- | ---: | ---: | ---: |
+| Einzeldateien | 1.000 | 4,37 MB | 16,55 s |
+| 62 Bögen plus 8 Einzelbilder | 70 | 2,98 MB | 1,48 s |
+
+Die Testmotive haben sehr viele gemeinsame Bildteile. Andere Zeichnungen
+können zu anderen Dateigrößen führen. Die Verzögerung simuliert einen
+Anteil der Netzwerklaufzeit. Die verfügbare Bandbreite, Browsercache,
+Mobilfunk und Serverlast sind hier nicht nachgebildet. Der erste
+Versuch mit Bildbögen dauerte 4,21 s. Das einmalige Dekodieren vor dem
+Ausschneiden verringerte die Arbeit wesentlich. Ein Test mit 300 Motiven
+und einem absichtlich fehlenden Bogen erforderte 46 statt 30 Anfragen,
+einschließlich der fehlgeschlagenen. Alle 300 Enten waren verfügbar.
+
+**Laufender Regen** · Gemessen wurde die ganze Seite samt Nacht, Himmel,
+Blinzeln, Bildbögen und Bedienelementen nach 5,6 Sekunden Aufwärmzeit
+über vier Sekunden. Die folgenden Bereiche stammen aus zwei Durchläufen
+je Kombination. P95 bezeichnet den Abstand, den 95 Prozent der
+Animationsaufrufe nicht überschritten.
+
+| Verschiedene Motive | WebGL 2 · Aufrufe/s | P95 | Ohne Grafikbeschleunigung · Aufrufe/s | P95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 300 | 87,4 | 12,0–12,1 ms | 54,0–58,3 | 16,8–33,3 ms |
+| 1.000 | 87,4–87,7 | 11,9–12,0 ms | 57,8–59,3 | 16,7–16,8 ms |
+
+Die Softwaremessung nutzt die halbe interne Auflösung. Die Ergebnisse
+schwanken mit der Systemlast. Es werden Browseraufrufe gezählt. Wie viele
+Bilder tatsächlich auf dem Display erscheinen, wird dabei nicht gemessen.
+Insbesondere beim ersten Laden gab es längere Abstände bis über 100 ms.
+Der Farbwechsel löste keine neuen Bildanfragen oder Texturübertragungen aus.
+Die Zeit vom Farbwechsel bis zum zweiten Animationsaufruf betrug mit
+WebGL 2 rund 22–23 ms. Mit reiner Software waren es 126–140 ms. Nach der
+Rückkehr zur pausierten Standardansicht blieb im Bildlader nur das Grundmotiv.
+Mit `--repeat` wechselt die Seite viermal ohne Neuladen von 15 auf 1.000 Enten
+und zurück. Bei jeweils vier Wechseln mit und ohne WebGL wurden
+alle 1.000 Testbilder freigegeben. Nach dem Verkleinern blieben je nach Szene
+16 bis 19 Zeichenkopien und keine gespeicherten Drehungen übrig. Der Test
+zählt die vom Bildlader angeforderten Dateien und die im Browser beobachteten
+Netzanfragen getrennt.
+
+**Schwächere Geräte** · Bei 390 × 844 Pixeln, doppelter Pixeldichte und
+vierfach gedrosseltem Hauptthread in Chrome auf demselben PC erreichte die
+Website mit beschleunigter Grafik in einer Stichprobe 86,3 Aufrufe/s bei
+400 Enten. Ohne Grafikbeschleunigung kamen zwei Durchläufe in umgekehrter
+Reihenfolge mit zehn normalen Enten auf 36,4–45,3 und mit 400 Enten
+aus sechs Motiven auf 19,8–20,2 Aufrufe/s. Dabei betrug die Auflösung des
+Entenregens 0,75 bzw. 0,5 Pixel pro CSS-Pixel. Das ist eine bewusste
+Extremsituation. Ein älteres Handy sollte separat geprüft werden.
+
+### Bildqualität und erste Übertragung
+
+- Der reguläre Start rief im Test 20 Dateien ab. Vorher waren es 17.
+  Die Summe der lokalen Dateigrößen sank von 700 auf 597 kB. Mit lokal
+  geschätzter gzip-Komprimierung der HTML-, CSS- und JS-Dateien und
+  unveränderten übrigen Dateien waren es rund 510 statt jetzt 362 kB.
+  Netzwerkprotokoll, Servereinstellungen und Browsercache sind dabei
+  nicht berücksichtigt. Die Offline-Werkzeuge sind davon unabhängig.
+- Die Datei für beide Wolkenfarben sank von 264.716 auf 147.826 Bytes.
+  Beide Spalten teilen sich 52 Transparenzstufen, einschließlich ganz
+  durchsichtig und ganz undurchsichtig. Die Klickgrenze für einen einzelnen
+  Wolkenteil blieb im Pixelvergleich erhalten. An überlappenden Rändern
+  kann sich die kombinierte Durchlässigkeit geringfügig unterscheiden.
+  Die Wolkenschleier sanken von 51.548 auf 17.778 Bytes. Beim gemeinsamen
+  Vergleich der vier Himmel bei Tag und Nacht am PC und bei Handybreite
+  betrug der mittlere Farbunterschied jeweils weniger als 0,6 von 255.
+- Bei den 14 vorhandenen Leuchtbildern betrug die größte mittlere
+  Abweichung zum Browser-Glow 1,373 von 255 für die sichtbaren Farbanteile
+  und 0,334 für die Transparenz. Die Trefferfläche zählt nur den Körper.
+  Bei 360 Kombinationen von Größe, Drehung und Leuchtstufe wurde kein
+  Lichtpixel abgeschnitten. Zwölf dichte Testszenen waren mit und ohne
+  Überspringen verdeckter Enten pixelgleich. In einer der stark überdeckten
+  Szenen auf 390 × 844 Pixeln mit 400 Enten und Grundgröße 420 musste
+  die Software nur 21 von 400 Enten zeichnen. Die Bewegung der
+  verdeckten Enten wird weiterhin berechnet.
+- Im Sammelbuch mit 1.000 Einträgen löste schnelles Blättern über
+  24 Seiten im Test 14 Bildanfragen aus. Ohne das kurze Warten auf die
+  Zielseite wären bei sieben Bildern pro Seite bis zu 168 möglich.
+  Beim Seitenwechsel bleibt die Höhe des Buchs gleich.
+
+### Prüfen und weitergeben
+
+Der schnelle Test und die HTML-Exporte brauchen nur Node.js.
+Die Dateien landen ohne weiteren Parameter unter `output/`. Abhängige
+Bilder und Schriften sind eingebettet. Nach Änderungen an Motiven,
+Katalog oder Anzeige die passenden Werkzeuge neu exportieren.
 
 ```sh
-node tools/bench-rain.cjs 8175
-node tools/bench-rain.cjs 8175 --reverse
-node tools/bench-rain.cjs 8175 --baseline
-node tools/bench-rain.cjs 8175 --staged
-node tools/bench-rain.cjs 8175 --page
-node tools/bench-rain.cjs 8175 --page --cpu
-node tools/bench-rain.cjs 8175 --page --cpu --compare-rotations
+node tools/test.cjs
+node tools/export-kit.cjs
 ```
 
-### Vollständige Seite mit sechs echten Sondermotiven
+Für den Einzelexport genügt jeweils einer der folgenden Befehle.
 
-Der Modus `--page` aktiviert die Sonderenten-Vorschau bei Nacht mit der
-jeweiligen Höchstzahl. Er zählt vier Sekunden lang Animationsaufrufe der
-Seite mit Himmel und Bedienelementen. Auf der RTX 3070 lagen beide
-Glow-Verfahren bei 99,9 Aufrufen pro Sekunde und 10,1 ms P95, sowohl mit
-1.000 Enten bei 1366 × 768 als auch mit 400 bei 390 × 844 und Pixeldichte 2.
-Die Zahl der wirklich ausgegebenen Bilder kann abweichen.
+```sh
+node tools/export-studio.cjs
+node tools/export-logos.cjs
+node tools/export-bench.cjs
+```
 
-Mit deaktivierter Grafikbeschleunigung auf dem i7-13700F sank die interne
-Auflösung des Regens auf dem Desktop auf 683 × 384. Der direkte Vergleich
-mit 1.000 Enten nach 5,8 Sekunden Aufwärmzeit ergab folgende Werte.
+Für Bildprüfungen `sharp`, für die Browserprüfungen `playwright` und
+Chrome verwenden. Der Browserteil läuft in separaten Testprofilen.
+Dafür etwa `node tools/preview.cjs 8177` in einem zweiten Fenster starten.
+Der folgende Sammelaufruf prüft u. a. Katalog, Import in eine temporäre Kopie,
+Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel
+und Werkstatt. Die aus der Werkstatt exportierte Testente wird im Testbrowser
+in den Regen gesetzt, eingesammelt und nach einem Seltenheitswechsel im
+Sammelbuch wiedergefunden. Der echte Katalog wird dabei nicht verändert.
+Ohne `--browser` entfällt der Browser, ohne `--art` entfallen die
+Bildprüfungen mit Sharp.
 
-| Leuchtrand | Ohne gespeicherte Drehungen | Mit gespeicherten Drehungen | P95 vorher / nachher |
-| --- | ---: | ---: | ---: |
-| Im Browser | 15,1 Aufrufe/s | 35,6 Aufrufe/s | 83,4 / 49,9 ms |
-| In der Datei | 24,7 Aufrufe/s | 43,3 Aufrufe/s | 50,0 / 33,4 ms |
+```sh
+node tools/test.cjs --art --browser 8177
+node tools/check-studio-offline.cjs
+node tools/check-phone.cjs
+node tools/check-phone.cjs --2d
+```
 
-Die Softwaremessung schwankt deutlich. Bei einem weiteren Lauf mit
-gespeicherten Drehungen waren es 26,4 bzw. 25,6 Aufrufe/s. Daraus lässt
-sich kein verlässlicher Geschwindigkeitsvorteil einer Glow-Art ableiten.
-Ein kleines Browserfenster auf dem PC simuliert keine Handy-Hardware.
+Für eine vergleichbare Messung immer nur einen Leistungstest gleichzeitig
+laufen lassen. `--previous` liest den vorigen Stand per Git, ohne Dateien
+im Projekt auszutauschen. Die Messungen am vollständigen Fenster und
+am Zeichenverfahren haben verschiedene Einheiten.
 
-### Weitere Motive und Animationen vorbereiten
+```sh
+node tools/check-start.cjs 8177 --previous
+node tools/bench-rain.cjs 8177
+node tools/bench-rain.cjs 8177 --previous
+node tools/bench-rain.cjs 8177 --reverse
+node tools/bench-rain.cjs 8177 --staged
+node tools/bench-rain.cjs 8177 --page
+node tools/bench-rain.cjs 8177 --page --cpu
+node tools/bench-rain.cjs 8177 --page --slow
+node tools/bench-rain.cjs 8177 --page --slow --cpu
+node tools/bench-rain.cjs 8177 --page --slow --cpu --reverse
+node tools/check-stream.cjs 8177 300 --motion
+node tools/check-stream.cjs 8177 1000 --motion
+node tools/check-stream.cjs 8177 1000 --motion --cpu
+node tools/check-stream.cjs 8177 1000 --sheets --motion
+node tools/check-stream.cjs 8177 1000 --sheets --motion --cpu
+node tools/check-stream.cjs 8177 1000 --sheets --motion --repeat
+node tools/check-stream.cjs 8177 1000 --sheets --motion --repeat --cpu
+node tools/check-stream.cjs 8177 1000 --delay
+node tools/check-stream.cjs 8177 1000 --sheets --delay
+node tools/check-stream.cjs 8177 300 --missing
+node tools/check-coverage.cjs 8177 --phone
+node tools/check-coverage.cjs 8177 --cpu
+```
 
-- Für den großen Katalog kleine WebPs mit etwa 128 Pixeln für den Regen
-  vorsehen, 512 Pixel nur bei Bedarf nachladen und unbenutzte große Bilder
-  freigeben. Der aktuelle Lader behält bereits geladene Originale. 300
-  gleichzeitig entpackte Bilder mit 950 × 950 Pixeln und vier Bytes pro Pixel
-  ergeben rechnerisch gut 1 GiB, mit 128 × 128 Pixeln rund 19 MiB.
-- Beim Anlegen eines Motivs die Augenpositionen relativ zur Bildgröße
-  festhalten. Der Versuch nutzt für beide Augen aller Enten dasselbe
-  kleine Lidbild, nur während der 140 ms eines Blinzelns. Für Winken einen
-  freigestellten Flügel, seinen Drehpunkt und den Körper ohne diesen Flügel
-  auf getrennten Ebenen aufheben. Das spart komplette Bilder jeder Pose.
-- Sonnenstrahlen als gemeinsame Ebene in reduzierter Auflösung testen.
-  Vor einer Umstellung auf älteren Mobilgeräten die erste Darstellung,
-  längere Laufzeit, Bildabstände und Speicherbedarf prüfen.
-
-Die Verfahren orientieren sich an den MDN-Empfehlungen zum
-[gebündelten Zeichnen mit WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#batch_draw_calls)
-und [Vorbereiten wiederverwendeter Canvas-Bilder](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas#pre-render_similar_primitives_or_repeating_objects_on_an_offscreen_canvas).
+Für das eigene Handy `CozySite-Handytest.html` in einem Browser mit
+JavaScript öffnen. Im Vordergrund lassen, die Ausrichtung beibehalten und
+die Ergebnisse der drei Stufen vergleichen. Falls der Dateibetrachter des
+Geräts keine Skripte ausführt, wird ein Browser benötigt. Der Test erzeugt
+separate Bildkopien mit verschiedenfarbigen Schleifen direkt vor Ort.
+Er misst eine kontrollierte Szene bei fester Auflösung mit 30, 400 und
+1.000 Enten samt Leuchten, Blinzeln, Wolken, Schleiern, Wind und Sternen.
+Der Test misst die Animation nach der Vorbereitung der Bilder. Die Stufen
+verwenden 7, 60 und 300 Motive. Die Option Canvas 2D erzwingt dieses
+Zeichenverfahren. Der Browser kann es weiterhin beschleunigen.
+Die Website begrenzt die reguläre Handyansicht weiterhin auf
+400. Umstieg auf Softwaredarstellung, thermische Drosselung und Akkulaufzeit
+lassen sich am besten auf dem betreffenden Gerät untersuchen. Chrome
+beschreibt die [Grenzen der Simulation am PC](https://developer.chrome.com/docs/devtools/device-mode).
 
 ### Früherer Vergleich mit bis zu 60 Sondermotiven
 
@@ -551,7 +789,9 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 
 ## Für später vorgemerkt
 
-- Den Schriftzug und die Ente daneben als gemeinsames Logo überarbeiten.
+- Aus den Entwürfen Schlummer, Federzug, Wolkenpost und Tagtraum ein
+  Logo wählen und die Wortmarke auf der Hauptseite erst danach austauschen.
+- Optional die jetzt frei wählbaren Leuchtfarben als Sammelbelohnung anbieten.
 - Weitere Tiere und Sondervarianten entwerfen.
 - Zusätzliche Seltenheitsstufen wie „Legendär“ und „Mystisch“ für
   besonders seltene Motive erwägen. Anteile erst mit größerem Katalog
