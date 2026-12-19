@@ -1,6 +1,7 @@
 // Start the preview server first. Requires playwright and Chrome.
-// node tools/bench-rain.cjs 8175 [--baseline | --staged] [--reverse]
-// node tools/bench-rain.cjs 8175 --page [--cpu] [--compare-rotations] for the actual rain animation.
+// node tools/bench-rain.cjs 8177 [--baseline | --previous | --staged] [--reverse]
+// node tools/bench-rain.cjs 8177 --page [--cpu] [--compare-rotations] for the actual rain animation.
+// Add --slow for a 4x throttled main thread in a narrow Chrome window.
 const { chromium } = require("playwright");
 const { execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
@@ -79,18 +80,26 @@ async function measure(page, n, mode, samples) {
 
 async function measureSite(browser) {
   const compare = process.argv.includes("--compare-rotations");
-  const viewports = [[1366, 768, 1]];
+  const slow = process.argv.includes("--slow");
+  const viewports = slow ? [] : [[1366, 768, 1]];
+  if (slow && compare) throw Error("--compare-rotations uses desktop layout");
   if (!compare) viewports.push([390, 844, 2]);
   for (const [width, height, dpr] of viewports) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
+    if (slow) {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Emulation.setCPUThrottlingRate", {rate: 4});
+      console.log("Chrome main-thread throttling x4. This is not a physical phone.");
+    }
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
-    const modes = compare ? ["browser", "browser", "file", "file"] : ["file", "browser"];
+    const modes = slow ? ["default", "browser"] :
+      compare ? ["browser", "browser", "file", "file"] : ["file", "browser"];
     if (process.argv.includes("--reverse")) modes.reverse();
     for (const [index, mode] of modes.entries()) {
       const disableCache = compare && (index === 0 || index === 3);
-      await page.goto(new URL("/?glow=" + mode, url).href, { waitUntil: "networkidle" });
-      await page.evaluate(async disableCache => {
+      await page.goto(new URL(mode === "default" ? "/" : "/?glow=" + mode, url).href, { waitUntil: "networkidle" });
+      if (mode !== "default") await page.evaluate(async disableCache => {
         if (disableCache) drawCachedRotation = () => false;
         await Promise.all(Object.values(getActiveDuckAssetSet().byKey).map(loadDuckAsset));
         let seed = 41;
@@ -100,7 +109,7 @@ async function measureSite(browser) {
         renderDucks(true);
       }, disableCache);
       // Include clouds, stars, wind, controls and normal adaptive resolution.
-      await page.waitForTimeout(5800);
+      await page.waitForTimeout(slow ? 8300 : 5800);
       const sample = await page.evaluate(async () => {
         const tick = () => new Promise(requestAnimationFrame);
         const start = await tick(), times = [];
@@ -136,8 +145,10 @@ async function main() {
     const baseline = process.argv.includes("--baseline");
     const modes = baseline ? ["file"] : ["file", "browser"];
     if (process.argv.includes("--reverse")) modes.reverse();
-    if (baseline) {
-      const old = execFileSync("git", ["show", "04daf54:rain-renderer.js"], { encoding: "utf8" });
+    if (baseline || process.argv.includes("--previous")) {
+      const version = baseline ? "04daf54" : "0dac1ba";
+      const old = execFileSync("git", ["show", version + ":rain-renderer.js"], { encoding: "utf8" });
+      console.log("Renderer", version);
       await page.route("**/rain-renderer.js*", route => route.fulfill({ contentType: "text/javascript", body: old }));
     }
     await page.goto(url, { waitUntil: "networkidle" });

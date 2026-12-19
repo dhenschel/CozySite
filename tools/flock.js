@@ -53,22 +53,6 @@ function testVariant(source, index, mode, glow) {
   return { image: mode === "browser" ? glow(ctx.canvas, 2) : ctx.canvas };
 }
 
-function eyelid() {
-  const ctx = surface(64);
-  ctx.fillStyle = "#fefbf6";
-  ctx.beginPath();
-  ctx.arc(32, 32, 31, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#171310";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(13, 30);
-  ctx.quadraticCurveTo(32, 43, 51, 30);
-  ctx.stroke();
-  return { image: ctx.canvas };
-}
-
 function makeScene(target, count, art, mode, force2D = false) {
   let failed = false;
   const renderer = !force2D && createRainRenderer(target, () => { failed = true; });
@@ -84,7 +68,7 @@ function makeScene(target, count, art, mode, force2D = false) {
   }
   const clouds = createCloudField();
   const stars = createStarField();
-  const lid = eyelid();
+  const lids = createDuckBlinks();
   const factor = mode === "off" ? 1 : 1229 / 950;
   const ducks = Array.from({ length: count }, (_, i) => ({
     asset: art[i % art.length], phase: (i * .569840291) % 1, x: (i * .754877666 + .5) % 1,
@@ -135,13 +119,9 @@ function makeScene(target, count, art, mode, force2D = false) {
       const y = p * height;
       const angle = Math.sin(i + 8 * p) * .37;
       draw(duck.asset, x, y, size * factor, size * factor, angle);
-      if (blink && (now + duck.offset) % duck.period < 140) {
-        // Both eyes reuse one small patch, in the parent's coordinate system.
-        const c = Math.cos(angle) * size, s = Math.sin(angle) * size;
-        for (let eye = 0; eye < 2; eye++) {
-          const u = eye ? .162 : -.164;
-          draw(lid, x + u * c + .127 * s, y + u * s - .127 * c, size * .109, size * .109, angle);
-        }
+      if (blink && size * DUCK_EYES.duck[0][2] >= 6) {
+        const phase = ((now + duck.offset) % duck.period) / 190;
+        if (phase < 1) lids(draw, DUCK_EYES.duck, phase, x, y, size, angle);
       }
     }
     if (renderer) renderer.end();
