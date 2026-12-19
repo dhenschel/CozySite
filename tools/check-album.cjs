@@ -1,0 +1,196 @@
+// With the preview server running: node tools/check-album.cjs 8175
+// Isolated Chrome contexts, no persistent changes to a visitor's collection.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+
+const url = "http://127.0.0.1:" + Number(process.argv[2] || 8173) + "/";
+const errors = [];
+
+async function isolatedPage(browser, options = {}) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: "de-DE", ...options });
+  page.setDefaultTimeout(7500);
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("response", r => {
+    if (r.status() >= 400) errors.push(r.status() + " " + r.url());
+  });
+  return page;
+}
+
+async function motion(browser) {
+  const page = await isolatedPage(browser);
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    setRainPaused(true);
+    duckAlbum.collect("duck", 100, 160);
+    duckAlbum.collect("duck", 120, 190);
+    duckAlbum.collect("bread_duck", 100, 320);
+  });
+  await page.waitForSelector("#discovery img.ready");
+  assert.equal(await page.textContent(".discovery-name"), "Ente");
+  await page.waitForFunction(() => document.querySelector(".discovery-name").textContent === t("bread_duck"));
+  await page.click("#albumToggle");
+  assert(await page.isHidden("#discovery"));
+  const total = await page.evaluate(() => DUCK_CATALOG.length);
+  assert.equal(await page.textContent("#albumCount"), "2 / " + total);
+  assert.match(await page.textContent("#albumNote"), /× 2/);
+  assert.equal(await page.locator("#albumGrid .found").count(), 2);
+
+  await page.click("#albumGrid button[data-index='1']");
+  await page.click("#albumVisibility");
+  assert(await page.isVisible("#albumShowAll"));
+  await page.click("#albumShowAll");
+  assert(await page.isHidden("#albumShowAll"));
+
+  // Moving focus from a real card into the next page must not leave the
+  // keyboard on the inert, outgoing page. Interrupt two turns in progress.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForSelector(".album-grid.previous", { state: "detached" });
+  assert(await page.evaluate(() => document.activeElement.matches('#albumGrid [aria-pressed="true"]')));
+  assert.equal(await page.locator("#albumGrid button").count(), Math.min(6, total - 6));
+  await page.keyboard.press("Home");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => reducedMotion.matches);
+  await page.keyboard.press("End");
+  assert.equal(await page.locator(".album-grid.previous").count(), 0);
+  assert.equal(await page.evaluate(() => album.getAnimations({ subtree: true }).length), 0);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#album", { state: "hidden" });
+  assert(await page.locator("#albumToggle").evaluate(el => el === document.activeElement));
+  assert(await page.evaluate(() => isRainPaused()));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.click("#albumToggle");
+  await page.click("#albumClose");
+  await page.waitForSelector("#album", { state: "hidden" });
+  assert(await page.evaluate(() => !isRainPaused()));
+  await page.evaluate(() => {
+    const read = Storage.prototype.getItem;
+    const write = Storage.prototype.setItem;
+    for (const method of ["getItem", "setItem"]) {
+      Storage.prototype[method] = function(key, ...args) {
+        if (key.startsWith("cozysite.ducks.")) throw new DOMException("Test", "SecurityError");
+        return (method === "getItem" ? read : write).call(this, key, ...args);
+      };
+    }
+    duckAlbum.collect("glasses_duck", 100, 160);
+  });
+  await page.click("#albumToggle");
+  assert(await page.isVisible("#albumStorageWarning"));
+  assert.equal(await page.textContent("#albumCount"), "3 / " + total);
+  await page.close();
+  console.log("New finds, counts, filters, keyboard, reduced motion and focus passed.");
+}
+
+async function layouts(browser) {
+  const page = await isolatedPage(browser, { reducedMotion: "reduce" });
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    for (const entry of DUCK_CATALOG) localStorage.setItem("cozysite.ducks." + entry.id, "1");
+  });
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [740, 414], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    for (const code of ["de", "en", "es", "fr"]) {
+      const shifts = await page.evaluate(code => {
+        setLanguage(code);
+        const byId = id => document.getElementById(id);
+        specialDucksToggle.checked = false;
+        byId("albumToggle").click();
+        const positions = [];
+        const record = () => positions.push(byId("albumNext").getBoundingClientRect().top);
+        record();
+        byId("albumShowAll").click();
+        record();
+        for (const card of byId("albumGrid").children) {
+          card.click();
+          record();
+          if (!byId("albumVisibility").hidden) {
+            byId("albumVisibility").click();
+            record();
+            byId("albumShowAll").click();
+            record();
+          }
+        }
+        byId("albumNext").click();
+        record();
+        byId("albumPrev").click();
+        const overflowing = album.scrollWidth > album.clientWidth || album.scrollHeight > album.clientHeight;
+        byId("albumClose").click();
+        return { delta: Math.max(...positions) - Math.min(...positions), overflowing };
+      }, code);
+      assert(!shifts.overflowing && shifts.delta < 1, [code, width, height, JSON.stringify(shifts)].join(" "));
+    }
+  }
+  await page.close();
+  console.log("Stable book layout in four languages, portrait and landscape passed.");
+}
+
+async function largeAlbum(browser) {
+  const page = await isolatedPage(browser, { viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const read = Storage.prototype.getItem;
+    window.albumReads = 0;
+    Storage.prototype.getItem = function(key) {
+      if (key.startsWith("cozysite.ducks.")) window.albumReads++;
+      return read.call(this, key);
+    };
+  });
+  // Only test catalogue and DOM scale. All fake entries share the same
+  // source pixels, served through unique URLs in this page alone.
+  await page.route("**/album.js*", async route => {
+    const response = await route.fetch();
+    const prefix = 'while (DUCK_CATALOG.length < 1000) { const i = DUCK_CATALOG.length; DUCK_CATALOG.push({ id:"probe"+i, family:"album_probe_"+i, rarity:"common" }); }\n';
+    await route.fulfill({ response, body: prefix + await response.text() });
+  });
+  const image = readFileSync(join(__dirname, "..", "images", "ducks", "web", "128", "duck.webp"));
+  const assets = new Set();
+  await page.route("**/images/ducks/web/*/album_probe_*.webp*", route => {
+    assets.add(route.request().url());
+    return route.fulfill({ contentType: "image/webp", body: image });
+  });
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.click("#albumToggle");
+  assert.equal(await page.textContent("#albumCount"), "0 / 1000");
+  assert.equal(assets.size, 0);
+  assert.equal(await page.locator("#albumGrid button").count(), 6);
+  await page.fill("#albumPage input", "167");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#albumGrid img.ready").length === 4);
+  assert.equal(await page.locator("#albumGrid button").count(), 4);
+  assert(assets.size <= 5 && assets.size >= 4);
+  assert(await page.evaluate(() => album.scrollWidth <= album.clientWidth));
+  // A burst of previous-page requests should only decode the first and
+  // final page, at most six cards and one portrait apiece.
+  await page.waitForSelector("#albumPicture.ready");
+  await page.waitForTimeout(150);
+  assets.clear();
+  await page.evaluate(() => {
+    for (let i = 0; i < 24; i++) document.getElementById("albumPrev").click();
+  });
+  await page.waitForFunction(() => document.querySelector("#albumGrid button").dataset.index === "852" &&
+    document.querySelectorAll("#albumGrid img.ready").length === 6 && document.querySelector("#albumPicture.ready"));
+  assert(assets.size <= 14, assets.size + " requests after rapid paging");
+  console.log("24 rapid page changes used", assets.size, "different image URLs.");
+  await page.click("#albumClose");
+  await page.evaluate(() => { window.albumReads = 0; });
+  await page.click("#albumToggle");
+  assert.equal(await page.evaluate(() => window.albumReads), 0);
+  await page.close();
+  console.log("1,000-entry album stayed on its requested page and reused the saved counts.");
+}
+
+async function main() {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    await motion(browser);
+    await layouts(browser);
+    await largeAlbum(browser);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
