@@ -225,6 +225,25 @@
     return slots;
   }
 
+  // Turn some of the existing courses before shuffling the draw order.
+  // Start with two crossing slopes, then add shallower and steeper paths.
+  function addDiagonals(slots) {
+    if (stage < 8) return;
+    const share = Math.min(.5, .10 + (stage - 8) * .05);
+    const count = Math.round(slots.length * share);
+    const angles = stage < 12 ? [45] : [45, 30, 60];
+    const start = Math.random();
+    const slope = Math.random() < .5 ? 1 : -1;
+    for (let i = 0; i < count; i++) {
+      const duck = slots[Math.floor((i + start) * slots.length / count)];
+      const direction = duck.vx || duck.vy;
+      const angle = angles[i % angles.length] * Math.PI / 180;
+      // Unit vectors keep the actual distance travelled per second constant.
+      duck.vx = direction * Math.cos(angle);
+      duck.vy = direction * Math.sin(angle) * (i % 2 ? slope : -slope);
+    }
+  }
+
   function populateBoard() {
     const hits = score / POINTS;
     stage = hits + { easy: 0, normal: 2, hard: 5 }[setting("difficulty")];
@@ -242,6 +261,7 @@
     const sideCount = crossing ? Math.floor(count / 3) : 0;
     flock = lanes(count - sideCount, vertical, still);
     if (sideCount) flock.push(...lanes(sideCount, true, false));
+    addDiagonals(flock);
 
     // Randomise depth independently of lane and costume. The last lane
     // must not always cover all of the other lanes at intersections.
@@ -379,14 +399,14 @@
   function drawDuck(duck, highlight = false, reveal = false) {
     const { cx, cy } = duck;
     drawAt(duck, cx, cy, highlight, reveal);
-    // Clip both parts in the same layer. The canvas handles the actual
-    // crop, including the ring on a keyboard selection or successful tap.
+    // Clip up to four parts in the same layer, including the selection
+    // ring when a diagonal path crosses a corner.
     const edge = size / 2 + 2;
-    if (duck.vx && (cx < edge || cx > width - edge)) {
-      drawAt(duck, cx + (cx < edge ? width : -width), cy, highlight, reveal);
-    } else if (duck.vy && (cy < edge || cy > height - edge)) {
-      drawAt(duck, cx, cy + (cy < edge ? height : -height), highlight, reveal);
-    }
+    const dx = duck.vx && (cx < edge ? width : cx > width - edge ? -width : 0);
+    const dy = duck.vy && (cy < edge ? height : cy > height - edge ? -height : 0);
+    if (dx) drawAt(duck, cx + dx, cy, highlight, reveal);
+    if (dy) drawAt(duck, cx, cy + dy, highlight, reveal);
+    if (dx && dy) drawAt(duck, cx + dx, cy + dy, highlight, reveal);
   }
 
   function paint() {

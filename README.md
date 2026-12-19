@@ -396,6 +396,12 @@ der vorhandenen Photoshop-Exporte.
   Schwierigkeit. Der Schwarm wächst bis zu einer Grenze, die zur Größe des
   Spielfelds passt. Das Tempo bleibt bei gleicher Spielfeldgröße konstant.
   Normal und Schwer starten zwei bzw. fünf Stufen später.
+- Auch diagonale Bahnen behalten ihre Richtung beim Randwechsel.
+  Ab Runde 9 auf Leicht, Runde 7 auf Normal und Runde 4 auf Schwer
+  fliegt etwa jede zehnte Ente diagonal. Der Anteil wächst pro Runde um
+  fünf Prozentpunkte bis auf die Hälfte. Zu den ersten 45°-Bahnen kommen
+  nach vier weiteren Runden auch 30° und 60° hinzu. Selbst an den Ecken
+  zählen alle sichtbaren Teile einer Ente als derselbe Treffer.
 - Die Liste `groups` in `game.js` legt fest, welche Motive überhaupt im
   Spiel auftauchen dürfen. Pro Runde kommt höchstens ein Motiv aus jeder
   Gruppe vor. So treten z. B. die beiden Getränke nie gegeneinander an.

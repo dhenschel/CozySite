@@ -9,7 +9,7 @@ const source = readFileSync(join(__dirname, "..", "game.js"), "utf8");
 const gameScript = source.replace(/\}\)\(\);\s*$/, `
   window.inspectGame = () => ({ sprites, board, covers, makeSprite, width, height, size,
     flock, target, phase, remaining, move, paint, topDuckAt, pointerHit, recentFrames, speed,
-    separateNeighbours, choose, setTime: ms => { remaining = ms; lastTick = performance.now(); },
+    separateNeighbours, resizeBoard, choose, setTime: ms => { remaining = ms; lastTick = performance.now(); },
     round: hits => { score = hits * POINTS; populateBoard(); resizeBoard(); paint(); } });
 })();`);
 assert.notEqual(gameScript, source);
@@ -60,8 +60,9 @@ function verifyGeometry() {
 function verifyLanes(unlocked) {
   const { round, speed, width, height } = inspectGame();
   const expectedSpeed = speed * (matchMedia("(prefers-reduced-motion: reduce)").matches ? .28 : 1);
+  const step = (delta, span) => delta - Math.round(delta / span) * span;
   let count = 0;
-  for (const n of [0, 1, 2, 4, 6, 9, 15, 20, 100]) {
+  for (const n of [0, 1, 2, 4, 6, 7, 8, 9, 12, 15, 16, 20, 100]) {
     round(n);
     const { flock, target, move } = inspectGame();
     const keys = new Set(flock.map(d => d.key));
@@ -72,13 +73,20 @@ function verifyLanes(unlocked) {
     if (n >= 6 && keys.size !== (unlocked ? 4 : 3)) throw Error("Unexpected group size");
     if (!unlocked && (keys.has("spezi_duck") || keys.has("shaker_duck"))) throw Error("Spoiler");
     count = flock.length;
+    const diagonals = flock.filter(d => d.vx && d.vy);
+    const share = n < 8 ? 0 : Math.min(.5, (n - 6) / 20);
+    if (diagonals.length !== Math.round(count * share)) throw Error("Diagonal progression at " + n);
+    const slopes = new Set(diagonals.map(d => Math.sign(d.vx * d.vy)));
+    if (n >= 8 && slopes.size !== 2) throw Error("Expected both diagonal directions");
+    const angles = new Set(diagonals.map(d => Math.round(Math.atan(Math.abs(d.vy / d.vx)) * 180 / Math.PI)));
+    if (n >= 12 && ![30, 45, 60].every(a => angles.has(a))) throw Error("Missing inclinations");
     const before = flock.map(d => [d, d.cx, d.cy, d.vx, d.vy]);
     move(80);
     for (const [duck, x, y, vx, vy] of before) {
-      const dx = Math.abs(x - duck.cx), dy = Math.abs(y - duck.cy);
-      const distance = Math.min(dx, width - dx) + Math.min(dy, height - dy);
-      if (Math.abs(distance - expectedSpeed * .08) > 1e-6 || !!vx === !!vy ||
-          duck.vx !== vx || duck.vy !== vy || (vx ? dy : dx) > 1e-6) throw Error("Lane or speed changed");
+      const dx = step(duck.cx - x, width), dy = step(duck.cy - y, height);
+      if (Math.abs(Math.hypot(dx, dy) - expectedSpeed * .08) > 1e-6 ||
+          Math.abs(dx - vx * expectedSpeed * .08) > 1e-6 || Math.abs(dy - vy * expectedSpeed * .08) > 1e-6 ||
+          duck.vx !== vx || duck.vy !== vy) throw Error("Lane or speed changed");
     }
   }
   round(0);
@@ -114,6 +122,28 @@ function verifySeams() {
         throw Error("No grace period at opposite edge");
       }
     }
+  }
+  // A diagonal can cross two edges in the same frame. All four visible
+  // fragments must be clickable and the movement must keep its overshoot.
+  round(12);
+  const { target, flock, resizeBoard } = inspectGame();
+  for (const duck of flock) duck.x = duck.y = .5;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    target.vx = sx * Math.SQRT1_2;
+    target.vy = sy * Math.SQRT1_2;
+    target.x = target.y = 0;
+    resizeBoard();
+    paint();
+    for (const x of [9, width - 9]) for (const y of [9, height - 9]) {
+      const alpha = ctx.getImageData(x * board.width / width, y * board.height / height, 1, 1).data[3];
+      if (!alpha || topDuckAt(x, y) !== target || pointerHit(x, y, true) !== target) throw Error("Corner fragment");
+    }
+    target.x = sx > 0 ? 1 - 1 / width : 1 / width;
+    target.y = sy > 0 ? 1 - 1 / height : 1 / height;
+    move(80);
+    const past = speed * .08 * Math.SQRT1_2 - 1;
+    if (Math.abs(target.cx - (sx > 0 ? past : width - past)) > 1e-6 ||
+        Math.abs(target.cy - (sy > 0 ? past : height - past)) > 1e-6) throw Error("Corner wrap");
   }
   round(0);
 }
@@ -313,6 +343,20 @@ async function check(page) {
   assert.doesNotMatch(await page.textContent("#gameMessage"), /50/);
   await page.click("#gameClose");
   await page.waitForFunction(() => inspectGame().phase === "closed");
+  for (const [mode, first] of [["normal", 7], ["hard", 4]]) {
+    await page.click("#gameToggle");
+    await page.click('[name=difficulty][value="' + mode + '"]');
+    await page.click("#gameStart");
+    await page.evaluate(first => {
+      for (const n of [first - 1, first]) {
+        inspectGame().round(n - 1);
+        const diagonal = inspectGame().flock.some(d => d.vx && d.vy);
+        if (diagonal !== (n === first)) throw Error("Diagonal start at " + n);
+      }
+    }, first);
+    await page.click("#gameExit");
+    await page.waitForFunction(() => inspectGame().phase === "closed");
+  }
   for (const [width, height] of [[320,568], [568,320]]) {
     await page.setViewportSize({ width, height });
     for (const lang of ["de", "fr", "es", "en"]) {
@@ -343,7 +387,7 @@ async function main() {
     page.setDefaultTimeout(7500);
     await check(page);
     assert.deepEqual(errors, []);
-    console.log("Lanes, speed, seams, timers, spoilers, touch, mouse, keyboard, resize, masks and retry passed.");
+    console.log("Lanes, diagonals, speed, corners, seams, timers, spoilers, touch, mouse, keyboard, resize, masks and retry passed.");
   } finally { await browser.close(); }
 }
 
