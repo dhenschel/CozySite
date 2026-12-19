@@ -45,7 +45,74 @@ function frame(count, pixels = 450, held) {
   store.end(now += 16);
 }
 
+// Synthetic 96px sheets. One atlas covers 16 families, not the whole catalogue.
+async function sheetTests() {
+  const keys = Array.from({length:16}, (_,i) => "tile" + i + "_duck");
+  const calls = [];
+  class Source extends FakeImage {
+    set src(url) {
+      this.url = url;
+      calls.push(url);
+      this.naturalHeight = this.naturalWidth = url.includes("/sheets/") ? 384 : Number(url.split("/")[3]);
+      queueMicrotask(() => this.onload());
+    }
+  }
+  async function check(n, options = {}) {
+    calls.length = 0;
+    const context = {
+      DUCK_SHEETS:[{key:"f00dcafe1357ab02",families:keys}],
+      versionedUrl:url => url, performance:{now:() => now}, Image:Source,
+      createImageBitmap:async (img, x, y, w, h, settings) => {
+        if (typeof x !== "number") return img;
+        if (options.fail && x === 192) throw Error("Crop rejected");
+        assert.equal(w,96);
+        assert.equal(h,96);
+        assert.equal(settings.premultiplyAlpha, "premultiply");
+        return {width:w, height:h, index:(y / 96) * 4 + x / 96};
+      },
+    };
+    if (options.legacy) delete context.createImageBitmap;
+    const create = runInNewContext(code + "\ncreateDuckArtStore",context);
+    const group = create(() => {}, () => {}, () => {});
+    const ducks = Array.from({length:256}, (_,i) => group.create(i < n ? keys[i] : "extra" + i + "_duck"));
+    group.begin();
+    for (const [i, body] of ducks.entries()) group.need(body, 415, options.held && i === 0);
+    group.end(now);
+    const pending = ducks.map(b => b.loadPromise);
+    if (options.cancel) {
+      group.begin();
+      group.end(now, true);
+    }
+    await Promise.all(pending);
+    assert.equal(group.stats().active + group.stats().queued, 0);
+    if (options.cancel) {
+      assert.equal(group.stats().loaded, 0, "In-flight requests outlived their paused preview");
+      assert(calls.length <= 4);
+      return;
+    }
+    const packed = !options.legacy && n - (options.held ? 1 : 0) >= 12;
+    assert.equal(calls.filter(s => s.includes("/sheets/")).length, Number(packed));
+    assert.equal(group.stats().loaded, 256);
+    for (const [i, body] of ducks.entries()) {
+      if (options.held && i === 0) assert.equal(body.size,512);
+      else {
+        assert.equal(body.size,96);
+        if (packed && i < n && (!options.fail || i < 2)) assert.equal(body.image.index,i);
+        else assert(body.image.url.endsWith(body.family + ".webp"));
+      }
+    }
+  }
+  await check(11);
+  await check(12);
+  await check(16,{legacy:true});
+  await check(16,{cancel:true});
+  await check(16,{fail:true});
+  await check(16,{held:true});
+  await check(12,{held:true});
+}
+
 async function run() {
+  await sheetTests();
   assert.equal(reads.length, 0);
   frame(1000);
   assert.equal(pending.length, 4);

@@ -40,12 +40,12 @@ async function openSource(input, fit) {
   return { master, place };
 }
 
+const webpOptions = size => ({ quality: size === 512 ? 92 : 88, alphaQuality: 100, effort: 5, smartSubsample: true });
+
 async function makeTiers(master, family) {
   const files = [];
   for (const size of source.tiers) {
-    const data = await sharp(master).resize(size, size)
-      .webp({ quality: size === 512 ? 92 : 88, alphaQuality: 100, effort: 5, smartSubsample: true })
-      .toBuffer();
+    const data = await sharp(master).resize(size, size).webp(webpOptions(size)).toBuffer();
     files.push({ name: webDir + "/" + size + "/" + family + ".webp", data });
   }
   return files;
@@ -86,10 +86,17 @@ async function readInput(file, opts, expected) {
   return { entry, master, place };
 }
 
+function versionCatalog(html) {
+  const next = html.replace(/(src="catalog\.js\?v=)[^"]+/, "$1" + "duck-" + Date.now());
+  if (html === next) throw Error("Die Katalogversion im HTML konnte nicht aktualisiert werden.");
+  return next;
+}
+
 // Only evaluate the project's own existing catalogue. External .cozyduck
 // packages are data, and only the validated fields are serialized below.
 function planAddition(catalog, html, additions) {
-  const entries = runInNewContext(catalog + "\nDUCK_CATALOG");
+  const { entries, count } = runInNewContext(catalog +
+    "\n({ entries: DUCK_CATALOG, count: typeof SPECIAL_DUCKS === 'undefined' ? 0 : SPECIAL_DUCKS.length })");
   const ids = new Set(entries.map(duck => duck.id));
   const families = new Set(entries.map(duck => duck.family));
   if (catalog.split(marker).length !== 2) throw Error("Einfügeposition im Katalog fehlt oder ist nicht eindeutig.");
@@ -103,9 +110,7 @@ function planAddition(catalog, html, additions) {
     records += JSON.stringify(entry, null, 2).split("\n").map(line => "  " + line).join(newline) + "," + newline;
   }
   const updated = catalog.replace(marker, () => records + marker);
-  const next = html.replace(/(src="catalog\.js\?v=)[^"]+/, "$1" + "duck-" + Date.now());
-  if (html === next) throw Error("Die Katalogversion im HTML konnte nicht aktualisiert werden.");
-  return { updated, next };
+  return { updated, next: versionCatalog(html), specialCount: count + (Array.isArray(additions) ? additions.length : 1) };
 }
 
 async function addDucks(inputs, opts = {}, project = root) {
@@ -133,7 +138,7 @@ async function addDucks(inputs, opts = {}, project = root) {
       }
     }
   }
-  const { updated, next } = planAddition(catalog, html, plans.map(plan => plan.entry));
+  const { updated, next, specialCount } = planAddition(catalog, html, plans.map(plan => plan.entry));
   const results = [];
   async function prepare(stage) {
     for (const [i, file] of inputs.entries()) {
@@ -162,125 +167,231 @@ async function addDucks(inputs, opts = {}, project = root) {
   }
   if (!opts.write) await prepare();
   else {
-    const lockPath = path.join(project, ".duck-import.lock");
-    const lock = await fs.open(lockPath, "wx").catch(error => {
-      if (error.code === "EEXIST") throw Error("Ein Entenimport läuft bereits. Bitte nach dessen Abschluss erneut prüfen.");
-      throw error;
-    });
-    const created = new Map();
-    const staged = async (target, data) => {
-      const file = await fs.open(target, "wx");
-      created.set(target, data);
-      try {
-        await file.writeFile(data);
-        // Keep the original buffer only for a possible short write.
-        created.set(target, { length: data.length, hash: digest(data) });
-      } finally { await file.close(); }
-    };
-    async function ours(file, expected) {
-      const stat = await fs.lstat(file).catch(() => null);
-      if (!stat?.isFile() || stat.size > expected.length) return false;
-      const data = await fs.readFile(file).catch(() => null);
-      return data && (Buffer.isBuffer(expected) ? expected.subarray(0, data.length).equals(data) : digest(data) === expected.hash);
-    }
-    async function verify(file) {
-      if (!await ours(file, created.get(file))) throw Error("Datei wurde parallel geändert – " + file);
-    }
-    async function ownLock() {
-      const current = await fs.lstat(lockPath).catch(() => null);
-      const held = await lock.stat();
-      return current?.isFile() && current.size === 0 && current.dev === held.dev && current.ino === held.ino;
-    }
-    async function unchanged(expectedHtml = html) {
-      if (!await ownLock()) throw Error("Importsperre wurde parallel geändert.");
-      if (await fs.readFile(home, "utf8") !== expectedHtml || await fs.readFile(catalogPath, "utf8") !== catalog) {
-        throw Error("Katalog oder Startseite wurde parallel geändert. Bitte den Import erneut prüfen.");
-      }
-    }
-    try {
-      await unchanged();
-      const stagedIndex = home + ".duck-import";
-      const stagedCatalog = catalogPath + ".duck-import";
-      await staged(stagedIndex, Buffer.from(next));
-      await staged(stagedCatalog, Buffer.from(updated));
-      await prepare(staged);
-      for (const file of created.keys()) {
-        if (file !== stagedIndex && file !== stagedCatalog) await verify(file);
-      }
-      await verify(stagedIndex);
-      await unchanged();
-      // Install the harmless cache key first and publish the catalogue last.
-      // No reader can discover an entry before all its files exist.
-      await fs.rename(stagedIndex, home);
-      created.delete(stagedIndex);
-      try {
-        await verify(stagedCatalog);
-        await unchanged(next);
-        await fs.rename(stagedCatalog, catalogPath);
-      } catch (error) {
-        if (await fs.readFile(home, "utf8") === next) {
-          await staged(stagedIndex, Buffer.from(html));
-          await verify(stagedIndex);
-          if (await fs.readFile(home, "utf8") === next) {
-            await fs.rename(stagedIndex, home);
-            created.delete(stagedIndex);
-          }
-        }
-        throw error;
-      }
-      created.clear();
-    } finally {
-      try {
-        let cleanupError;
-        for (const [file, expected] of created) {
-          // Never remove a file that has since been changed by someone else.
-          if (await ours(file, expected)) {
-            try { await fs.unlink(file); }
-            catch (error) { if (error.code !== "ENOENT") cleanupError ??= error; }
-          }
-        }
-        if (cleanupError) throw cleanupError;
-      } finally {
-        const release = await ownLock();
-        await lock.close();
-        if (release) await fs.unlink(lockPath);
-      }
-    }
+    await publish(project, { catalog, html, updated, next }, prepare);
+    if (specialCount >= 16) console.log("Mindestens 16 Sondermotive im Katalog. Aktualisiere die Bildbögen mit node tools/ducks.cjs build --sheets-only");
   }
   return results;
+}
+
+// Imports and sheet builds share the same lock, exclusive creates and
+// final catalogue switch. A rebuild with the same index leaves both
+// catalogue and HTML untouched, even if a missing image was restored.
+async function publish(project, { catalog, html, updated, next }, prepare) {
+  const catalogPath = path.join(project, "catalog.js");
+  const home = path.join(project, "index.html");
+  const lockPath = path.join(project, ".duck-import.lock");
+  const lock = await fs.open(lockPath, "wx").catch(error => {
+    if (error.code === "EEXIST") throw Error("Ein Entenimport läuft bereits. Bitte nach dessen Abschluss erneut prüfen.");
+    throw error;
+  });
+  const created = new Map();
+  const staged = async (target, data) => {
+    const file = await fs.open(target, "wx");
+    created.set(target, data);
+    try {
+      await file.writeFile(data);
+      // Keep the original buffer only for a possible short write.
+      created.set(target, { length: data.length, hash: digest(data) });
+    } finally { await file.close(); }
+  };
+  async function ours(file, expected) {
+    const stat = await fs.lstat(file).catch(() => null);
+    if (!stat?.isFile() || stat.size > expected.length) return false;
+    const data = await fs.readFile(file).catch(() => null);
+    return data && (Buffer.isBuffer(expected) ? expected.subarray(0, data.length).equals(data) : digest(data) === expected.hash);
+  }
+  async function verify(file) {
+    if (!await ours(file, created.get(file))) throw Error("Datei wurde parallel geändert – " + file);
+  }
+  // Only rebuild may refresh a derived, individually named WebP.
+  // Sheets have immutable content names and are always exclusive creates.
+  async function replaceTier(target, data, old) {
+    const temporary = target + ".duck-import";
+    await staged(temporary, data);
+    await verify(temporary);
+    if (!(await regularFile(target))?.equals(old)) throw Error("Bild wurde parallel geändert – " + target);
+    await fs.rename(temporary, target);
+    created.delete(temporary);
+  }
+  async function ownLock() {
+    const current = await fs.lstat(lockPath).catch(() => null);
+    const held = await lock.stat();
+    return current?.isFile() && current.size === 0 && current.dev === held.dev && current.ino === held.ino;
+  }
+  async function unchanged(expectedHtml = html) {
+    if (!await ownLock()) throw Error("Importsperre wurde parallel geändert.");
+    if (await fs.readFile(home, "utf8") !== expectedHtml || await fs.readFile(catalogPath, "utf8") !== catalog) {
+      throw Error("Katalog oder Startseite wurde parallel geändert. Bitte den Import erneut prüfen.");
+    }
+  }
+  try {
+    await unchanged();
+    const stagedIndex = home + ".duck-import";
+    const stagedCatalog = catalogPath + ".duck-import";
+    if (updated !== catalog) {
+      await staged(stagedIndex, Buffer.from(next));
+      await staged(stagedCatalog, Buffer.from(updated));
+    }
+    await prepare(staged, replaceTier);
+    for (const file of created.keys()) {
+      if (file !== stagedIndex && file !== stagedCatalog) await verify(file);
+    }
+    if (updated === catalog) {
+      await unchanged();
+      created.clear();
+      return;
+    }
+    await verify(stagedIndex);
+    await unchanged();
+    // Install the harmless cache key first and publish the catalogue last.
+    // No reader can discover an entry before all its files exist.
+    await fs.rename(stagedIndex, home);
+    created.delete(stagedIndex);
+    try {
+      await verify(stagedCatalog);
+      await unchanged(next);
+      await fs.rename(stagedCatalog, catalogPath);
+    } catch (error) {
+      if (await fs.readFile(home, "utf8") === next) {
+        await staged(stagedIndex, Buffer.from(html));
+        await verify(stagedIndex);
+        if (await fs.readFile(home, "utf8") === next) {
+          await fs.rename(stagedIndex, home);
+          created.delete(stagedIndex);
+        }
+      }
+      throw error;
+    }
+    created.clear();
+  } finally {
+    try {
+      let cleanupError;
+      for (const [file, expected] of created) {
+        // Never remove a file that has since been changed by someone else.
+        if (await ours(file, expected)) {
+          try { await fs.unlink(file); }
+          catch (error) { if (error.code !== "ENOENT") cleanupError ??= error; }
+        }
+      }
+      if (cleanupError) throw cleanupError;
+    } finally {
+      const release = await ownLock();
+      await lock.close();
+      if (release) await fs.unlink(lockPath);
+    }
+  }
 }
 
 async function addDuck(file, opts, project = root) {
   return (await addDucks([file], opts, project))[0];
 }
 
-async function rebuild(project = root) {
-  let total = 0, changed = 0;
-  const dir = path.join(project, masterDir);
-  for (const filename of (await fs.readdir(dir)).sort()) {
-    if (!/^[a-z0-9_-]+\.png$/.test(filename)) continue;
-    const files = await makeTiers(path.join(dir, filename), path.parse(filename).name);
-    for (const { name, data } of files) {
-      const target = path.join(project, name);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      const old = await fs.readFile(target).catch(error => { if (error.code !== "ENOENT") throw error; });
-      if (!old?.equals(data)) {
-        await fs.writeFile(target, data);
-        changed++;
+async function statIfPresent(file) {
+  return fs.lstat(file).catch(error => { if (error.code !== "ENOENT") throw error; });
+}
+
+async function regularFile(file) {
+  const stat = await statIfPresent(file);
+  if (!stat) return null;
+  if (!stat.isFile()) throw Error("Keine reguläre Datei – " + file);
+  return fs.readFile(file);
+}
+
+async function outputFolder(directory, create = true) {
+  const stat = await statIfPresent(directory);
+  if (stat && !stat.isDirectory()) throw Error("Kein regulärer Bildordner – " + directory);
+  if (!stat && create) await fs.mkdir(directory);
+  return !!stat || create;
+}
+
+async function rebuild(project = root, { sheetsOnly = false } = {}) {
+  const { planSheets } = require("./pack-ducks.cjs");
+  project = await fs.realpath(project);
+  const dir = path.join(project, masterDir), web = path.join(project, webDir);
+  const sheetDir = path.join(web, "sheets");
+  if (path.relative(dir, await fs.realpath(dir))) throw Error("Verknüpfter Vorlagenordner – " + dir);
+  const catalog = await fs.readFile(path.join(project, "catalog.js"), "utf8");
+  const html = await fs.readFile(path.join(project, "index.html"), "utf8");
+  const plan = await planSheets(catalog, dir, webpOptions(96));
+  const { updated, groups, remaining } = plan;
+  const next = updated === catalog ? html : versionCatalog(html);
+  let total = 0, changed = 0, added = 0, sheetBytes = 0;
+  const obsolete = [];
+  await publish(project, { catalog, html, updated, next }, async (stage, replaceTier) => {
+    const needSheets = plan.files.size > 0;
+    if (await outputFolder(web, !sheetsOnly || needSheets) && await outputFolder(sheetDir, needSheets)) {
+      for (const name of await fs.readdir(sheetDir)) {
+        if (/^[0-9a-f]{16}\.webp$/.test(name) && !plan.files.has(name.slice(0, 16))) obsolete.push(name);
       }
-      total += data.length;
     }
-  }
-  console.log(changed, "WebPs aktualisiert · alle Größen zusammen", total, "Bytes");
+    for (const [key, data] of plan.files) {
+      const file = path.join(sheetDir, key + ".webp");
+      const existing = await regularFile(file);
+      if (existing && !existing.equals(data)) throw Error("Abweichender Bildbogen bereits vorhanden – " + file);
+      if (!existing) {
+        await stage(file, data);
+        added++;
+      }
+      sheetBytes += data.length;
+    }
+    // A successful import already produced all individual WebPs. Updating
+    // just the sheets must not scan or re-encode those files again.
+    if (!sheetsOnly) {
+      for (const size of source.tiers) await outputFolder(path.join(web, String(size)));
+      for (const filename of (await fs.readdir(dir)).sort()) {
+        if (!/^[a-z0-9_-]+\.png$/.test(filename)) continue;
+        const file = path.join(dir, filename);
+        const master = await regularFile(file);
+        if (!master) throw Error("Vorlage wurde entfernt – " + filename);
+        if (plan.masters.has(file) && digest(master) !== plan.masters.get(file)) {
+          throw Error("Vorlage wurde parallel geändert – " + file);
+        }
+        const files = await makeTiers(master, path.parse(filename).name);
+        for (const { name, data } of files) {
+          const target = path.join(project, name);
+          const old = await regularFile(target);
+          if (!old?.equals(data)) {
+            if (old) await replaceTier(target, data, old);
+            else await stage(target, data);
+            changed++;
+          }
+          total += data.length;
+        }
+      }
+    }
+    // A long build must not publish stale cells after a parallel art edit.
+    for (const [file, hash] of plan.masters) {
+      if (digest(await fs.readFile(file)) !== hash) throw Error("Vorlage wurde parallel geändert – " + file);
+    }
+    for (const [key, data] of plan.files) {
+      const file = path.join(sheetDir, key + ".webp");
+      if (!(await regularFile(file))?.equals(data)) throw Error("Bildbogen wurde parallel geändert – " + file);
+    }
+  });
+  return { total, changed, added, groups, sheetBytes, remaining, obsolete, indexChanged: updated !== catalog };
 }
 
 async function main() {
   const options = Object.fromEntries(["id", "family", "de", "en", "fr", "es", "rarity", "blink", "blink-style"].map(k => [k, { type: "string" }]));
   const { values, positionals: [action, ...inputs] } = parseArgs({ allowPositionals: true, options: {
     ...options, write: { type: "boolean" }, original: { type: "boolean" }, still: { type: "boolean" },
+    "sheets-only": { type: "boolean" },
   } });
-  if (action === "build" && !inputs.length) return rebuild();
-  if (action !== "add" || !inputs.length) throw Error("Aufruf mit build, add DATEI [--de NAME] [--write] oder add A.cozyduck B.cozyduck … [--write].");
+  if (action === "build" && !inputs.length) {
+    const sheetsOnly = values["sheets-only"];
+    const { total, changed, added, groups, sheetBytes, remaining, obsolete, indexChanged } = await rebuild(root, { sheetsOnly });
+    if (!sheetsOnly) console.log(changed, "WebPs aktualisiert · alle Größen zusammen", total, "Bytes");
+    if (sheetsOnly || groups.length || indexChanged) {
+      console.log(groups.length, groups.length === 1 ? "Bildbogen" : "Bildbögen", "·", added, "neu ·", sheetBytes, "Bytes ·",
+        remaining, remaining === 1 ? "Sondermotiv weiterhin einzeln" : "Sondermotive weiterhin einzeln");
+      if (indexChanged) console.log("Bildbogen-Index und Katalogversion aktualisiert.");
+    }
+    if (obsolete.length) console.warn("Nicht mehr verwendete Bildbögen bleiben erhalten – " + obsolete.join(", "));
+    return;
+  }
+  if (action !== "add" || !inputs.length || values["sheets-only"]) {
+    throw Error("Aufruf mit build [--sheets-only], add DATEI [--de NAME] [--write] oder add A.cozyduck B.cozyduck … [--write].");
+  }
   const results = await addDucks(inputs, values);
   for (const [i, { entry, place, files }] of results.entries()) {
     if (results.length > 1) console.log((i + 1) + "/" + results.length, inputs[i]);
@@ -294,7 +405,7 @@ async function main() {
     "Vorschau abgeschlossen. Mit --write lokal übernehmen.");
 }
 
-module.exports = { openSource, makeTiers, addDuck, addDucks, planAddition, readInput };
+module.exports = { openSource, makeTiers, addDuck, addDucks, planAddition, readInput, rebuild };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

@@ -21,17 +21,31 @@ function createDuckArtStore(onChange, release, makeGlow) {
   const waiting = new Map();
   const priority = new Set();
   const requested = [];
+  // The optional manifest lives with the catalogue. It adds no requests
+  // for ordinary rain, individual encounters or compact collections.
+  const tiles = new Map();
+  if (typeof DUCK_SHEETS !== "undefined" && typeof createImageBitmap === "function") {
+    for (const {key, families} of DUCK_SHEETS) {
+      if (!/^[0-9a-f]{16}$/.test(key) || families.length !== 16 || new Set(families).size !== 16) continue;
+      const sheet = {key, members: [], failed: false};
+      families.forEach((family, index) => tiles.set(family, {sheet, index}));
+    }
+  }
   let frame = 0, bytes = 0, active = 0;
   let useSmallestTier = false;
   let color = "#e8c93c";
 
   function create(family) {
-    return {
+    const tile = tiles.get(family);
+    const body = {
+      tile,
       family, path: "non_glowing_version/" + family, url: duckArtUrl(family, 256),
       sourceWidth: 950, sourceHeight: 950, image: null, level: 0,
       glows: [], size: 0, bytes: 0, last: 0, frame: -1, kept: -1, pixels: 0, urgent: false,
       loadPromise: null, failedSize: 0, retryAt: 0, task: null,
     };
+    if (tile) tile.sheet.members[tile.index] = body;
+    return body;
   }
 
   function refresh(body) {
@@ -118,15 +132,18 @@ function createDuckArtStore(onChange, release, makeGlow) {
     return { image, url };
   }
 
-  async function load(task) {
+  function obsolete(task) {
+    return !task.urgent && task.body.frame !== frame && task.body.kept !== frame;
+  }
+
+  function settle(task, source) {
     const { body, size } = task;
-    let source;
-    // A browser can refuse an image or the fallback sizing canvas when
-    // resources are exhausted. Never leave a worker slot or caller waiting.
-    try { source = await decode(body, size); }
-    catch { /* Treat a decoder exception like a failed image request. */ }
     const now = performance.now();
-    if (source?.image) {
+    if (obsolete(task)) {
+      // Leaving a preview while paused can make this the very last update.
+      // Don't retain the tail of a download that nobody needs any more.
+      source?.image?.close?.();
+    } else if (source?.image) {
       body.url = source.url;
       replace(body, source.image, size);
       body.last = now;
@@ -137,15 +154,77 @@ function createDuckArtStore(onChange, release, makeGlow) {
       body.retryAt = now + 30000;
     }
     body.task = body.loadPromise = null;
-    active--;
     task.resolve(body);
+  }
+
+  function complete(urgent) {
+    active--;
     pump();
-    onChange(active + waiting.size, task.urgent);
+    onChange(active + waiting.size, urgent);
+  }
+
+  async function load(task) {
+    let source;
+    // A browser can refuse an image or the fallback sizing canvas when
+    // resources are exhausted. Never leave a worker slot or caller waiting.
+    try { source = await decode(task.body, task.size); }
+    catch { /* Treat a decoder exception like a failed image request. */ }
+    settle(task, source);
+    complete(task.urgent);
+  }
+
+  async function loadSheet(sheet, tasks) {
+    const atlas = await read("images/ducks/web/sheets/" + sheet.key + ".webp").catch(() => null);
+    let pixels;
+    if (atlas?.naturalWidth === 384 && atlas.naturalHeight === 384) {
+      // Cropping the HTML image sixteen times can decode the entire WebP
+      // for every small rectangle. Share one decoded bitmap instead.
+      try { pixels = await createImageBitmap(atlas, {premultiplyAlpha:"premultiply"}); }
+      catch { /* Continue with individual files. */ }
+    }
+    if (!pixels) sheet.failed = true;
+    for (const task of tasks) {
+      if (obsolete(task)) {
+        settle(task);
+        continue;
+      }
+      if (!sheet.failed) {
+        const {index} = task.body.tile;
+        try {
+          const image = await createImageBitmap(pixels, index % 4 * 96, (index >> 2) * 96, 96, 96,
+            {premultiplyAlpha:"premultiply"});
+          // A DOM image used in the search game still needs the individual URL.
+          settle(task, {image, url:duckTierUrl(task.body.family, 96)});
+          continue;
+        } catch { sheet.failed = true; }
+      }
+      // Old clients, a missing sheet or a failed crop fall back to the
+      // individual files, still respecting the same four worker slots.
+      waiting.set(task.body, task);
+      if (task.urgent) priority.add(task);
+    }
+    pixels?.close?.();
+    complete(tasks.some(task => task.urgent));
   }
 
   function pump() {
     while (active < maxPending && waiting.size) {
       const next = priority.size ? priority.values().next().value : waiting.values().next().value;
+      const sheet = next.body.tile?.sheet;
+      if (sheet && !sheet.failed && next.size === 96 && !next.urgent) {
+        const tasks = [];
+        for (const body of sheet.members) {
+          const task = waiting.get(body);
+          if (task?.size === 96 && !task.urgent) tasks.push(task);
+        }
+        // Only pay for the extra tiles when at least 75% are wanted now.
+        if (tasks.length >= 12) {
+          for (const task of tasks) waiting.delete(task.body);
+          active++;
+          loadSheet(sheet, tasks);
+          continue;
+        }
+      }
       priority.delete(next);
       waiting.delete(next.body);
       active++;

@@ -1,0 +1,72 @@
+"use strict";
+// Build-time only. Each cell comes straight from a master PNG. Resizing
+// the whole sheet or decoding an individual WebP first would blend edges
+// or introduce a second lossy encode.
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { runInNewContext } = require("node:vm");
+const { createHash } = require("node:crypto");
+const sharp = require("sharp");
+const { size } = require("./duck-source.js");
+
+const cell = 96, columns = 4, side = columns * cell, count = columns ** 2;
+const digest = data => createHash("sha256").update(data).digest("hex");
+
+function updateIndex(catalog, previous, groups) {
+  const newline = catalog.includes("\r\n") ? "\r\n" : "\n";
+  const block = list => [
+    "// Generated from SPECIAL_DUCKS by tools/ducks.cjs build.",
+    "const DUCK_SHEETS = [",
+    ...list.map(({ key, families }) =>
+      "  { key: " + JSON.stringify(key) + ", families: " + JSON.stringify(families) + " },"),
+    "];",
+  ].join(newline);
+  if (previous === undefined) {
+    if (!groups.length) return catalog;
+    return catalog + (catalog.endsWith("\n") ? "" : newline) + newline + block(groups) + newline;
+  }
+  // Only replace the generated block. Never erase nearby edits or insert
+  // a second declaration if someone has reformatted the existing index.
+  if (!Array.isArray(previous) || !catalog.includes(block(previous))) {
+    throw Error("Der vorhandene DUCK_SHEETS-Abschnitt weicht vom erzeugten Format ab. Bitte prüfen.");
+  }
+  return catalog.replace(block(previous), () => block(groups));
+}
+
+async function planSheets(catalog, directory, webpOptions) {
+  const { names, previous } = runInNewContext(catalog + "\n({ names: SPECIAL_DUCKS.map(d => d.family), " +
+    "previous: typeof DUCK_SHEETS === 'undefined' ? undefined : DUCK_SHEETS })");
+  if (new Set(names).size !== names.length || names.some(name =>
+    typeof name !== "string" || !/^[a-z0-9_-]+$/.test(name))) {
+    throw Error("Doppelte oder ungültige Bildnamen in SPECIAL_DUCKS. Bitte den Katalog prüfen.");
+  }
+  const groups = [], files = new Map(), masters = new Map();
+  for (let first = 0; first + count <= names.length; first += count) {
+    const families = Array.from(names.slice(first, first + count));
+    const sheet = Buffer.alloc(side * side * 4);
+    for (const [index, family] of families.entries()) {
+      const file = path.join(directory, family + ".png");
+      if (!(await fs.lstat(file)).isFile()) throw Error("Keine reguläre Vorlage – " + file);
+      const input = await fs.readFile(file);
+      const image = sharp(input, { failOn: "warning", limitInputPixels: size * size });
+      const info = await image.metadata();
+      if (info.format !== "png" || info.width !== size || info.height !== size || !info.hasAlpha) {
+        throw Error("Für den Bildbogen fehlt ein transparentes Original mit 950 × 950 Pixeln – " + file);
+      }
+      masters.set(file, digest(input));
+      const pixels = await image.resize(cell, cell).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+      const left = index % columns * cell, top = Math.floor(index / columns) * cell;
+      for (let y = 0; y < cell; y++) {
+        pixels.copy(sheet, ((top + y) * side + left) * 4, y * cell * 4, (y + 1) * cell * 4);
+      }
+    }
+    const data = await sharp(sheet, { raw: { width: side, height: side, channels: 4 } }).webp(webpOptions).toBuffer();
+    const key = digest(data).slice(0, 16);
+    if (files.has(key) && !files.get(key).equals(data)) throw Error("Mehrdeutige Bildbogen-Kennung " + key);
+    files.set(key, data);
+    groups.push({ key, families });
+  }
+  return { files, masters, groups, remaining: names.length % count, updated: updateIndex(catalog, previous, groups) };
+}
+
+module.exports = { planSheets };

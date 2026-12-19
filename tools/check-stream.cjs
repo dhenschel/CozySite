@@ -1,6 +1,8 @@
 // Load separate, uniquely encoded WebPs through the real catalogue and rain.
 // Local Playwright routing replaces only synthetic entries and their images.
 // node tools/check-stream.cjs 8177 [300|1000] [--cpu] [--motion]
+// Add --sheets for 4×4 WebP sheets, --delay for 60ms before each
+// response, or --missing to simulate one unavailable sheet.
 "use strict";
 const { chromium } = require("playwright");
 const { readFile } = require("node:fs/promises");
@@ -12,12 +14,17 @@ const count = Number(process.argv[3] || 300);
 assert([300, 1000].includes(count));
 const root = join(__dirname, "..");
 const software = process.argv.includes("--cpu");
+const missing = process.argv.includes("--missing");
+const pack = missing || process.argv.includes("--sheets");
+const delayMs = process.argv.includes("--delay") ? 60 : 0;
+const wait = () => delayMs ? new Promise(resolve => setTimeout(resolve,delayMs)) : null;
 const family = i => "loadtest" + i + "_duck";
 
 async function bodies() {
   const { data, info } = await sharp(join(root, "images/ducks/web/96/duck.webp"))
     .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const result = [];
+  const sheets = new Map(), index = [], tiles = [];
   for (let i = 0; i < count; i++) {
     // Coloured pixel patches make the compressed files distinct. No catalogue artwork is changed.
     for (let bit = 0; bit < 10; bit++) {
@@ -30,14 +37,24 @@ async function bodies() {
       }
     }
     result.push(await sharp(data, {raw: info}).webp({quality: 88, alphaQuality: 100, effort: 2}).toBuffer());
+    if (pack) {
+      tiles.push({input:Buffer.from(data), raw:info, left:i % 4 * 96, top:(i % 16 >> 2) * 96});
+      if (tiles.length < 16) continue;
+      const key = sheets.size.toString(16).padStart(16, "0");
+      sheets.set(key, await sharp({create:{width:384,height:384,channels:4,background:"#0000"}})
+        .composite(tiles).webp({quality:88,alphaQuality:100,effort:2}).toBuffer());
+      index.push({key, families:Array.from({length:16}, (_, n) => family(i - 15 + n))});
+      tiles.length = 0;
+    }
   }
   assert.equal(new Set(result.map(file => file.toString("base64"))).size, count);
-  return result;
+  return {files:result,sheets,index};
 }
 
-async function run(browser, files) {
+async function run(browser, {files,sheets,index}) {
   const page = await browser.newPage({viewport: {width: 1366, height: 768}});
   const errors = [], reads = [];
+  let bytes = 0;
   page.on("pageerror", e => errors.push(e.message));
   const catalog = await readFile(join(root, "catalog.js"), "utf8");
   const entries = Array.from({length: count}, (_, i) => ({
@@ -46,11 +63,26 @@ async function run(browser, files) {
   }));
   const marker = "  // New ducks from tools/ducks.cjs";
   assert(catalog.includes(marker));
+  const sheetIndex = /const DUCK_SHEETS\s*=/.test(catalog) ?
+    "DUCK_SHEETS.splice(0, DUCK_SHEETS.length, ..." + JSON.stringify(index) + ");" :
+    "const DUCK_SHEETS = " + JSON.stringify(index) + ";";
   await page.route("**/catalog.js?*", route => route.fulfill({ contentType: "text/javascript",
-    body: catalog.replace(marker, () => entries.map(e => JSON.stringify(e) + ",").join("\n") + "\n" + marker) }));
+    body: catalog.replace(marker, () => entries.map(e => JSON.stringify(e) + ",").join("\n") + "\n" + marker)
+      + "\n" + sheetIndex }));
+  await page.route("**/images/ducks/web/sheets/*", async route => {
+    const key = route.request().url().split("/").pop().split(".")[0];
+    reads.push("sheet/" + key);
+    await wait();
+    if (!sheets.has(key) || (missing && key === index[0].key)) return route.fulfill({status:404});
+    const body = sheets.get(key);
+    bytes += body.length;
+    await route.fulfill({contentType:"image/webp",body});
+  });
   await page.route("**/images/ducks/web/*/loadtest*_duck.webp?*", async route => {
     const [, tier, n] = /\/(\d+)\/loadtest(\d+)_duck/.exec(route.request().url());
     reads.push(tier + "/" + n);
+    bytes += files[n].length;
+    await wait();
     await route.fulfill({contentType: "image/webp", body: files[n]});
   });
   await page.goto("http://127.0.0.1:" + port + "/?glow=browser", {waitUntil: "networkidle"});
@@ -125,6 +157,23 @@ async function run(browser, files) {
     const same = duckPool.every(d => before.has(d.asset.image.body));
     const max = Math.round(Math.max(...frames));
     const p95 = Math.round(frames.sort((a,b) => a-b)[Math.ceil(frames.length * .95)-1]);
+    // Verify every motif, not just the number of decoded sources. This
+    // also catches accidentally displaying a whole sheet in a DOM image.
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 96;
+    const ctx = canvas.getContext("2d", {willReadFrequently:true});
+    for (let i = 0; i < count; i++) {
+      const body = duckPool[i].asset.body;
+      if (body.url.includes("/sheets/") || body.image.width !== 96) throw Error("Invalid tile");
+      ctx.clearRect(0,0,96,96);
+      ctx.drawImage(body.image,0,0);
+      const {data} = ctx.getImageData(34,60,30,12);
+      for (let bit = 0; bit < 10; bit++) {
+        const x = (bit % 5) * 6 + 2, y = 6 * (bit > 4) + 2;
+        const pos = (x + 30 * y) * 4;
+        if ((data[pos] > data[pos + 2]) !== !!(i & (1 << bit))) throw Error("Wrong motif " + i + " bit " + bit);
+      }
+    }
     let motion;
     if (measureMotion) {
       // Retain every motif on respawn in this test only. Use production
@@ -180,7 +229,8 @@ async function run(browser, files) {
       maxUploads, tint, profile, recolourUploads, same, sourceMiB: +(memory.bytes / 1048576).toFixed(2),
       remaining: artStore.stats().loaded, released, cachedSprites: duckSprites.size, angles: rotations.size };
   }, {count, measureMotion: process.argv.includes("--motion")});
-  console.log(JSON.stringify({ ...result, requests: reads.length, unique: new Set(reads).size,
+  console.log(JSON.stringify({ ...result, requests: reads.length, unique: new Set(reads).size, delayMs, bytes,
+    sheets:sheets.size, fallback:missing,
     fileBytes: files.reduce((total, file) => total + file.length, 0) }));
   assert.deepEqual(errors, []);
   assert.equal(result.visible, count);
@@ -195,9 +245,10 @@ async function run(browser, files) {
   assert(result.released);
   assert(result.cachedSprites < 100);
   assert.equal(result.angles, 0);
-  assert.equal(reads.length, count);
-  assert(reads.every(r => r.startsWith("96/")));
-  assert.equal(new Set(reads).size, count);
+  assert.equal(reads.length, count - sheets.size * 15 + (missing ? 16 : 0));
+  assert.equal(reads.filter(r => r.startsWith("sheet/")).length,sheets.size);
+  assert(reads.every(r => /^(96|sheet)\//.test(r)));
+  assert.equal(new Set(reads).size, reads.length);
   await page.close();
 }
 
