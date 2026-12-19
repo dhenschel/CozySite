@@ -193,7 +193,6 @@ header {
 h1 {
   display: flex;
   align-items: center;
-  gap: 7px;
   font-size: clamp(1.7rem, 2.55vw, 2.4rem);
   font-weight: 650;
   letter-spacing: -.03em;
@@ -208,12 +207,17 @@ h1 {
   cursor: default;
   font: inherit;
   letter-spacing: inherit;
-  gap: inherit;
+  gap: 0;
   padding: 0;
   min-height: 0;
   background: none;
 }
-h1 img { transform: rotate(-12deg); }
+#wordmark img {
+  width: .92em;
+  height: .92em;
+  margin-inline: -.04em .025em;
+  transform: translateY(.04em) rotate(-12deg);
+}
 .toolbar, .toolbar label, .dock {
   display: flex;
   align-items: center;
@@ -915,8 +919,7 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
   .game-score { grid-column: 3; padding-inline: 8px; }
 }
 @media (max-width: 700px) {
-  h1 { font-size: 1.65rem; gap: 5px; -webkit-text-stroke-width: 4px; }
-  h1 img { width: 36px; height: 36px; }
+  h1 { font-size: 1.65rem; -webkit-text-stroke-width: 4px; }
   .toolbar { gap: 7px; }
   .toolbar .locale { gap: 4px; padding: 0 7px; font-size: .95rem; }
   .toolbar .icon-globe { width: 17px; }
@@ -939,7 +942,7 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
   .dock .icon-find { display: none; }
 }
 @media (max-width: 340px) {
-  h1 img, .dock .icon-find { display: none; }
+  .dock .icon-find { display: none; }
   .dock .primary { font-size: .9rem; }
   .dock .icon-button, #panelToggle { width: 40px; }
   .target img { width: 40px; }
@@ -993,7 +996,8 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
 .support-peek {
   position: absolute;
   width: 66px;
-  height: 43px;
+  /* Clip the body at the bottom of the bill (y = 28 in the 64 × 54 viewBox). */
+  height: 29px;
   bottom: calc(100% + 1px);
   right: 12%;
   pointer-events: none;
@@ -1022,7 +1026,7 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
   }
   .support-link:hover .support-peek svg {
     transform: translateY(0) rotate(-8deg);
-    transition: transform .5s cubic-bezier(.24,1.42,.4,1);
+    transition: transform .5s cubic-bezier(.22,1,.32,1);
   }
 }
 .hello-lid { opacity: 0 }
@@ -1042,10 +1046,8 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
   28%, 60% { opacity: 1; }
 }
 @media (max-width: 1230px) {
-  .support-peek { right: -32px; bottom: 50%; transform: rotate(90deg) scale(.74); }
-}
-@media (max-width: 500px) {
-  .support-peek { right: 0; bottom: calc(100% + 1px); transform: scale(.38); }
+  /* The gap between the compact footer and the dock is 16px. */
+  .support-peek { right: 50%; transform: translateX(50%) scale(.55); }
 }
 .ui-hidden .page-links, .playing .page-links { opacity: 0; visibility: hidden; }
 
