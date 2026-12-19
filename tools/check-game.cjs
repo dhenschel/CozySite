@@ -118,9 +118,14 @@ function verifySeams() {
       }
       target[axis] = .5;
       move(0);
-      if (pointerHit(vertical ? target.cx : span - 4, vertical ? span - 4 : target.cy, false) !== target) {
-        throw Error("No grace period at opposite edge");
-      }
+      // The two GPU readbacks above can take longer than the 100 ms tap
+      // window. Give the painted frame a known age for each assertion.
+      const previous = recentFrames.at(-1);
+      const hit = () => pointerHit(vertical ? target.cx : span - 4, vertical ? span - 4 : target.cy, false);
+      previous.time = performance.now() - 25;
+      if (hit() !== target) throw Error("No grace period at opposite edge");
+      previous.time -= 200;
+      if (hit() === target) throw Error("Expired tap accepted at opposite edge");
     }
   }
   // A diagonal can cross two edges in the same frame. All four visible
