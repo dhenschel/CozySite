@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync, statSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
+const { validate, tiers } = require("./duck-source.js");
 
 const root = join(__dirname, "..");
 const source = readFileSync(join(root, "catalog.js"), "utf8");
@@ -27,8 +28,11 @@ function checkKey(value, label, seen, index) {
   return true;
 }
 
-function checkArt(path) {
-  for (const file of [path + ".png", "web/" + path + ".webp"]) {
+function checkArt(family) {
+  const files = ["non_glowing_version/" + family + ".png",
+    ...tiers.map(size => "web/" + size + "/" + family + ".webp")];
+  if (family === "real_duck") files.push("web/glowing_vesion/real_duck_glow.webp");
+  for (const file of files) {
     const stat = statSync(join(root, "images", "ducks", file), { throwIfNoEntry: false });
     if (!stat?.isFile() || !stat.size) errors.push(`Bild fehlt oder ist leer – images/ducks/${file}`);
   }
@@ -44,12 +48,13 @@ for (const [index, { id, family, rarity, names }] of catalog.entries()) {
   if (!validRarity) {
     errors.push(`${id} – ungültige Seltenheit „${rarity}“.`);
   }
-  checkArt("non_glowing_version/" + family);
-  if (rarity !== "event") {
-    checkArt("halfglowing_version/" + family + "_halfglow");
-    checkArt("glowing_vesion/" + family + "_glow");
+  checkArt(family);
+  if (rarity !== "event" && rarity !== "common") {
+    try { validate(catalog[index]); }
+    catch (error) { errors.push(id + " – " + error.message); }
   }
 }
+checkArt("squint_duck");
 
 if (!families.has("duck")) errors.push("Die normale Ente fehlt.");
 if (!catalog.some(entry => entry.rarity === "event")) errors.push("Keine Zahlenente für das Event.");

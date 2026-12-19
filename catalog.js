@@ -33,6 +33,7 @@ const DUCK_CATALOG = [
     id: "speed-" + number, family: number + "_duck", rarity: "event",
     names: { de: "Tempo " + number, en: "Speed " + number, fr: "Vitesse " + number, es: "Velocidad " + number },
   })),
+  // New ducks from tools/ducks.cjs are inserted above this line.
 ];
 
 const DUCK_BY_FAMILY = new Map(DUCK_CATALOG.map(entry => [entry.family, entry]));
