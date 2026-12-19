@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'">
+  <title>Entenregen im Test · CozySite</title>
+  <link rel="icon" href="../images/ducks/web/icon.png">
+  <style>
+    @font-face { font-family: Fredoka; src: url(../fonts/fredoka-latin.woff2); font-weight: 500 700 }
+    @font-face { font-family: Nunito; src: url(../fonts/nunito-latin.woff2); font-weight: 400 800 }
+    * { box-sizing: border-box }
+    body { font: 700 16px/1.35 Nunito, sans-serif; color: #203753; margin: 0; background: linear-gradient(#0b1737, #304777) fixed }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100% }
+    main { position: fixed; z-index: 1; bottom: 20px; left: 50%; transform: translateX(-50%); width: min(94%, 850px); max-height: 92dvh; overflow: auto; padding: 14px 20px; border-radius: 28px; border: 2px solid; background: #fffefa; box-shadow: 0 5px #20375350 }
+    header, form, label, #options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+    h1 { margin: 0 auto 0 0; font: 600 22px Fredoka, sans-serif }
+    #timing { font-variant-numeric: tabular-nums; font-size: .97rem }
+    form { margin-top: 12px; align-items: end }
+    label { flex: 1; min-width: 110px; gap: 4px }
+    select, button { font: 570 16px Fredoka, sans-serif; color: inherit; background: #e4f2fb; border: 2px solid #203753; border-radius: 22px; min-height: 42px; padding: 6px 12px; cursor: pointer }
+    select { width: 100% }
+    button[type=submit] { background: #ffce53; padding-inline: 24px }
+    :disabled { opacity: .7; cursor: wait }
+    #options { margin-top: 12px; gap: 16px }
+    #options label { flex: none; cursor: pointer }
+    #options a { margin-left: auto; color: inherit }
+    input { width: 19px; height: 19px; accent-color: #203753 }
+    p { margin: 10px 0 2px; font-size: .92rem; color: #506782 }
+    #panel[hidden], [hidden] { display: none }
+    @media(max-width: 680px) {
+      main { bottom: 8px; padding: 11px 15px }
+      header { display: grid; grid-template-columns: 1fr auto; gap: 3px 6px }
+      h1 { font-size: 19px }
+      #timing { font-size: .86rem; grid-row: 2 }
+      header button { grid-column: 2; min-height: 36px; font-size: 15px }
+      form > * { flex: 1 1 45% }
+      #options { gap: 6px }
+      #options a { margin-left: 0 }
+    }
+  </style>
+  <script defer src="../rain-renderer.js"></script>
+  <script defer src="../clouds.js"></script>
+  <script defer src="flock.js"></script>
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <main>
+    <header>
+      <h1>Entenregen im Test</h1>
+      <span id="timing">Vorbereitung …</span>
+      <button id="pause" type="button">Pause</button>
+      <button id="fold" type="button" aria-expanded="true" aria-controls="panel">Einklappen</button>
+    </header>
+    <div id="panel">
+      <form>
+        <label>Enten
+          <select name="ducks">
+            <option>30</option><option>100</option><option>400</option><option selected>1000</option>
+          </select>
+        </label>
+        <label>Motive
+          <select name="motifs">
+            <option>1</option><option>7</option><option>30</option><option>60</option><option>100</option>
+            <option selected>300</option><option>400</option><option>1000</option>
+          </select>
+        </label>
+        <label>Glow
+          <select name="glow">
+            <option value="browser">Im Browser</option><option value="file">Im Bild</option><option value="off">Ohne</option>
+          </select>
+        </label>
+        <button type="submit">Neu starten</button>
+      </form>
+      <div id="options">
+        <label><input id="blink" type="checkbox" checked>Blinzeln</label>
+        <label><input id="sky" type="checkbox" checked>Wolken und Sterne</label>
+        <a href="/?glow=browser">Im normalen Regen testen ↗</a>
+      </div>
+      <p id="details" role="status"></p>
+      <p>Jede Schleifenfarbe hat ein eigenes Testbild. Auch verdeckte Enten werden gezeichnet. Bei 95 % der Bilder ist der Abstand zum vorigen Bild höchstens so lang wie der P95-Wert. Der Test zählt keine Funde.</p>
+    </div>
+  </main>
+</body>
+</html>

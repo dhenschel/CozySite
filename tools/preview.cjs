@@ -19,6 +19,7 @@ const types = {
 
 const pages = new Set([
   "/tools/glow.html", "/tools/glow.js",
+  "/tools/flock.html", "/tools/flock.js",
   "/index.html", "/impressum/index.html", "/datenschutz/index.html",
   "/classic/index.html", "/classic/style.css", "/classic/script.js",
   "/script.js", "/clouds.js", "/rain-renderer.js", "/i18n.js", "/game.js", "/style.css", "/legal.css",

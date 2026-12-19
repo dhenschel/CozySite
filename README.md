@@ -332,17 +332,142 @@ Grafikbeschleunigung und nach Verlust des WebGL-Kontexts übernimmt Canvas 2D.
 Es nutzt vorverkleinerte Bilder und überspringt bei hoher Dichte vollständig
 verdeckte Enten. Ihre Bewegung läuft weiter.
 
-WebGL hält zunächst 16 Bilder mit je 512 × 512 Pixeln bereit. Erst wenn in
-einem Bild mehr verschiedene Motive zusammenkommen, reserviert es Platz für
-64 weitere mit 256 × 256 Pixeln. Große Darstellungen erhalten bevorzugt die
-höhere Auflösung. Der Speicherbedarf beider Texturen einschließlich der
-verkleinerten Stufen beträgt zunächst rund 21,3 MiB und maximal 42,7 MiB.
-Bei über 80 gleichzeitig benötigten Bildern können wieder Übertragungen
-anfallen. Die Reihenfolge von Enten und Wolkenteilen bleibt erhalten.
-`node tools/check-renderer.cjs` prüft die Übertragungen, Zeichenreihenfolge,
-Vergrößerung und Freigabe mit einem simulierten Grafiktreiber.
+WebGL reserviert zuerst 16 Plätze mit je 512 × 512 Pixeln, bei Bedarf
+64 weitere mit 256 × 256 Pixeln und danach bis zu vier Gruppen mit je
+256 Plätzen à 96 × 96 Pixeln. Inklusive verkleinerter Stufen sind das etwa
+21,3 MiB für 16, 42,7 MiB für 80, 54,7 MiB für 336 und 90,7 MiB für
+1.104 unterschiedliche Bilder. Quellbilder, Zeichenfläche und Treiber
+belegen zusätzlichen Speicher. Sterne und Wolkenteile nutzen dieselben
+Plätze. Die Reihenfolge beim Zeichnen bleibt erhalten. Bei Platzmangel
+haben die gegriffene Ente und das große Schild Vorrang vor anderen
+großen Bildern. Dadurch können andere Motive etwas unschärfer werden.
+Nach 180 Bildern mit weniger Bedarf werden freie Gruppen schrittweise
+abgebaut. `node tools/check-renderer.cjs` testet die Belegung,
+Vergrößerung, Reihenfolge und Freigabe mit einem simulierten Grafiktreiber.
 
-### Vergleich mit vielen verschiedenen Motiven
+Für die verkleinerten Kopien auf dem Canvas-2D-Weg sind 32 MiB der Zielwert.
+Noch benutzte Bilder können den Wert überschreiten. Dauert ein Bild trotz
+halbierter Auflösung im Mittel über 30 ms, kann der Browser fertig gedrehte
+Enten für höchstens 20 MiB zusätzliche Bildpunkte zwischenspeichern.
+Er zeichnet diese Kopien auf ganzen Pixeln der Zeichenfläche und erneuert
+sie, sobald sich eine Ecke durch die Drehung um etwa einen halben Bildpunkt
+verschiebt. Das kann bei langsamer Bewegung feine Abstufungen ergeben.
+Gegriffene und nach vorn geholte Enten bewegen sich weiter stufenlos.
+`node tools/check-sprites.cjs` prüft beide Speicher.
+
+### Glow im Browser ausprobieren
+
+Nach `node tools/preview.cjs 8175` starten der
+[Browser-Glow](http://127.0.0.1:8175/?glow=browser) und die
+[bisherigen Bilddateien](http://127.0.0.1:8175/?glow=file) jeweils bei Nacht.
+Die Leuchtkraft lässt sich wie gewohnt ändern. Ohne Parameter bleibt der
+Tag mit den bisherigen Dateien voreingestellt. Der Browser setzt Körper und
+Leuchtrand beim Aufbau einer Bildkopie zusammen. Alle passenden Enten teilen
+sich diese Kopie. Die Trefferfläche folgt dem Körper. Das separate Bild im
+Wächter-Event verwendet weiterhin die vorhandene Datei. Bei allen sieben
+Motiven in allen drei Stufen braucht der Regen so 7 WebPs mit 391.980 Bytes
+statt 21 mit 2.684.724 Bytes. Im normalen Betrieb werden Motive einzeln
+nach Bedarf geladen.
+
+Der [Schwarmtest](http://127.0.0.1:8175/tools/flock.html) läuft unabhängig
+vom Sammelbuch. Für den optischen Vergleich 30 Enten und 7 Motive wählen,
+für den Lasttest 1.000 Enten und 300 oder 1.000 Motive. Nach einem Wechsel
+**Neu starten** drücken. Blinzeln, Wolken und Sterne lassen sich im Lauf
+umschalten. Die FPS-Anzeige zählt Animationsaufrufe und kann an die
+Bildschirmfrequenz stoßen. P95 zeigt die Zeit, die 95 % der Abstände
+zwischen den Aufrufen höchstens dauern. Kleinere Werte sind besser.
+
+### Messung mit 1.000 Enten und vielen verschiedenen Motiven
+
+Chrome 159 unter Windows, RTX 3070, 1366 × 768, Pixeldichte 1.
+Jede Variante hat eine eigene Grafik mit farbiger Schleife, 128 Pixel
+Körperbreite bzw. 166 Pixel samt Glow. Die Szene zeichnet auch verdeckte
+Enten, 16 Wolken und 60 Sterne. Die Zeit vom Zeichenbeginn bis zum
+synchron ausgelesenen Kontrollpixel enthält die Arbeit der Grafikkarte.
+Die Tabelle zeigt die Mediane zweier Läufe in umgekehrter Reihenfolge,
+jeweils 61 Bilder nach dem ersten Bild und drei Aufwärmbildern.
+Der Test erzeugt die Motive vor der Messung lokal aus einer Vorlage.
+Es gibt keinen Download von Hunderten einzelner Dateien.
+
+| Motive | Glow aus Datei | Browser-Glow | Browser-Glow mit Blinzeln |
+| ---: | ---: | ---: | ---: |
+| 7 | 0,5–0,9 ms | 0,6–0,8 ms | 0,7–0,9 ms |
+| 60 | 0,6–0,8 ms | 0,6–0,7 ms | 0,6–0,8 ms |
+| 300 | 0,6–0,8 ms | 0,7–0,8 ms | 0,7–0,8 ms |
+| 1.000 | 0,9 ms | 0,7–0,9 ms | 0,7–0,9 ms |
+
+Beim früheren Stand `04daf54` führten 300 gleichzeitig sichtbare Motive
+mit Datei-Glow im selben Test zu durchschnittlich 1.046 Bildübertragungen
+und 14 Zeichenaufrufen je Bild. Der Median betrug 1.459 ms bei neun
+Messbildern. Mit den zusätzlichen Plätzen blieben nach dem Aufbau in allen
+obigen Messreihen null Übertragungen und ein Zeichenaufruf pro Bild.
+Bei neu eintreffenden oder vergrößerten Motiven können Übertragungen anfallen.
+
+Das erste Bild mit 1.000 verschiedenen Browser-Glows brauchte ohne Vorbereitung
+231–468 ms. Der interaktive Test verteilt die Vorbereitung auf kurze Abschnitte.
+Ein separater Lauf brauchte dafür insgesamt 412 ms in 43 Abschnitten,
+der längste davon 8,4 ms. Für das erste Zeichnen einschließlich Himmel und
+verkleinerter Texturen kamen 59 ms dazu. Das verteilt die Arbeit über die Zeit.
+Eine spätere große Sammlung sollte neue Motive schon vor ihrem Eintritt
+in den sichtbaren Bereich vorbereiten.
+
+Mit installiertem Playwright und Chrome sowie laufendem Vorschau-Server
+lassen sich die Messungen wiederholen.
+
+```sh
+node tools/bench-rain.cjs 8175
+node tools/bench-rain.cjs 8175 --reverse
+node tools/bench-rain.cjs 8175 --baseline
+node tools/bench-rain.cjs 8175 --staged
+node tools/bench-rain.cjs 8175 --page
+node tools/bench-rain.cjs 8175 --page --cpu
+node tools/bench-rain.cjs 8175 --page --cpu --compare-rotations
+```
+
+### Vollständige Seite mit sechs echten Sondermotiven
+
+Der Modus `--page` aktiviert die Sonderenten-Vorschau bei Nacht mit der
+jeweiligen Höchstzahl. Er zählt vier Sekunden lang Animationsaufrufe der
+Seite mit Himmel und Bedienelementen. Auf der RTX 3070 lagen beide
+Glow-Verfahren bei 99,9 Aufrufen pro Sekunde und 10,1 ms P95, sowohl mit
+1.000 Enten bei 1366 × 768 als auch mit 400 bei 390 × 844 und Pixeldichte 2.
+Die Zahl der wirklich ausgegebenen Bilder kann abweichen.
+
+Mit deaktivierter Grafikbeschleunigung auf dem i7-13700F sank die interne
+Auflösung des Regens auf dem Desktop auf 683 × 384. Der direkte Vergleich
+mit 1.000 Enten nach 5,8 Sekunden Aufwärmzeit ergab folgende Werte.
+
+| Leuchtrand | Ohne gespeicherte Drehungen | Mit gespeicherten Drehungen | P95 vorher / nachher |
+| --- | ---: | ---: | ---: |
+| Im Browser | 15,1 Aufrufe/s | 35,6 Aufrufe/s | 83,4 / 49,9 ms |
+| In der Datei | 24,7 Aufrufe/s | 43,3 Aufrufe/s | 50,0 / 33,4 ms |
+
+Die Softwaremessung schwankt deutlich. Bei einem weiteren Lauf mit
+gespeicherten Drehungen waren es 26,4 bzw. 25,6 Aufrufe/s. Daraus lässt
+sich kein verlässlicher Geschwindigkeitsvorteil einer Glow-Art ableiten.
+Ein kleines Browserfenster auf dem PC simuliert keine Handy-Hardware.
+
+### Weitere Motive und Animationen vorbereiten
+
+- Für den großen Katalog kleine WebPs mit etwa 128 Pixeln für den Regen
+  vorsehen, 512 Pixel nur bei Bedarf nachladen und unbenutzte große Bilder
+  freigeben. Der aktuelle Lader behält bereits geladene Originale. 300
+  gleichzeitig entpackte Bilder mit 950 × 950 Pixeln und vier Bytes pro Pixel
+  ergeben rechnerisch gut 1 GiB, mit 128 × 128 Pixeln rund 19 MiB.
+- Beim Anlegen eines Motivs die Augenpositionen relativ zur Bildgröße
+  festhalten. Der Versuch nutzt für beide Augen aller Enten dasselbe
+  kleine Lidbild, nur während der 140 ms eines Blinzelns. Für Winken einen
+  freigestellten Flügel, seinen Drehpunkt und den Körper ohne diesen Flügel
+  auf getrennten Ebenen aufheben. Das spart komplette Bilder jeder Pose.
+- Sonnenstrahlen als gemeinsame Ebene in reduzierter Auflösung testen.
+  Vor einer Umstellung auf älteren Mobilgeräten die erste Darstellung,
+  längere Laufzeit, Bildabstände und Speicherbedarf prüfen.
+
+Die Verfahren orientieren sich an den MDN-Empfehlungen zum
+[gebündelten Zeichnen mit WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#batch_draw_calls)
+und [Vorbereiten wiederverwendeter Canvas-Bilder](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas#pre-render_similar_primitives_or_repeating_objects_on_an_offscreen_canvas).
+
+### Früherer Vergleich mit bis zu 60 Sondermotiven
 
 Lokaler WebGL-Test in Chrome auf einer GeForce RTX 3070 bei 1366 × 768 Pixeln.
 Pro Bild wurden 1.000 Enten mit 82 Pixeln Grundgröße, sieben verschiedene
