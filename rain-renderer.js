@@ -4,16 +4,20 @@ function createRainRenderer(canvas, onFailure) {
   const capacity = 1280; // 1,000 ducks + 200 stars + 20 clouds of four parts
   const floatsPerSprite = 8;
   const instances = new Float32Array(capacity * floatsPerSprite);
-  // 16 RGBA layers at 512², including mipmaps, take about 21.3 MiB.
-  const side = 512;
-  const layerCount = 16;
+  // The initial 16 × 512² layers cost 21.3 MiB including mipmaps. Only a
+  // frame with more than 16 distinct images needs the second 21.3 MiB.
+  const full = { unit: 0, side: 512, count: 16 };
+  const compact = { unit: 1, side: 256, count: 64 };
   const layers = new Map();
-  let gl, program, vertexArray, corners, buffer, texture, viewport, hazeColor, staging;
+  let gl, program, vertexArray, corners, buffer, viewport, hazeColor, staging;
   let disposed = false;
   let count = 0;
-  let dirty = false;
   let sequence = 0;
   let lastFlush = 0;
+  let frameStart = 0;
+  let frame = 0;
+  let pixelRatio = 1;
+  let fullBusy = false;
 
   function dispose() {
     if (disposed) return;
@@ -28,7 +32,8 @@ function createRainRenderer(canvas, onFailure) {
     if (vertexArray) gl.deleteVertexArray(vertexArray);
     if (corners) gl.deleteBuffer(corners);
     if (buffer) gl.deleteBuffer(buffer);
-    if (texture) gl.deleteTexture(texture);
+    if (full.texture) gl.deleteTexture(full.texture);
+    if (compact.texture) gl.deleteTexture(compact.texture);
   }
 
   function fail() {
@@ -54,6 +59,21 @@ function createRainRenderer(canvas, onFailure) {
     gl.compileShader(shader);
     gl.attachShader(program, shader);
     gl.deleteShader(shader);
+  }
+
+  function allocate(bank) {
+    const target = gl.TEXTURE_2D_ARRAY;
+    gl.activeTexture(gl.TEXTURE0 + bank.unit);
+    bank.texture = gl.createTexture();
+    gl.bindTexture(target, bank.texture);
+    gl.texStorage3D(target, 1 + Math.log2(bank.side), gl.RGBA8, bank.side, bank.side, bank.count);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // Both samplers initially point at unit 0. Never sample an incomplete texture.
+    if (bank === compact) gl.uniform1i(gl.getUniformLocation(program, "compactSprites"), bank.unit);
+    if (gl.getError() !== gl.NO_ERROR) throw new Error("Cannot allocate rain textures");
   }
 
   function initialize() {
@@ -89,13 +109,20 @@ function createRainRenderer(canvas, onFailure) {
     attachShader(gl.FRAGMENT_SHADER, `#version 300 es
       precision highp float;
       uniform highp sampler2DArray sprites;
+      uniform highp sampler2DArray compactSprites;
       uniform vec3 hazeColor;
       in vec3 uv;
       in float opacity;
       in float haze;
       out vec4 color;
       void main() {
-        color = texture(sprites, uv) * opacity;
+        // Compute gradients before branching so both arrays use the right mip level.
+        vec2 dx = dFdx(uv.xy);
+        vec2 dy = dFdy(uv.xy);
+        color = uv.z < ${full.count - .5}
+          ? textureGrad(sprites, uv, dx, dy)
+          : textureGrad(compactSprites, vec3(uv.xy, uv.z - ${full.count}.0), dx, dy);
+        color *= opacity;
         color.rgb = mix(color.rgb, hazeColor * color.a, haze);
       }`);
     gl.linkProgram(program);
@@ -123,21 +150,14 @@ function createRainRenderer(canvas, onFailure) {
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 4 * Float32Array.BYTES_PER_ELEMENT);
     gl.vertexAttribDivisor(2, 1);
 
-    texture = gl.createTexture();
-    const target = gl.TEXTURE_2D_ARRAY;
-    gl.bindTexture(target, texture);
-    gl.texStorage3D(target, 1 + Math.log2(side), gl.RGBA8, side, side, layerCount);
-    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
-    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    allocate(full);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
 
     const surface = document.createElement("canvas");
-    surface.width = surface.height = side;
+    surface.width = surface.height = full.side;
     // Keep staging on the CPU. Uploading a GPU canvas directly can block
     // drawing while the browser waits for each new sprite to be read back.
     staging = surface.getContext("2d", { willReadFrequently: true });
@@ -146,43 +166,75 @@ function createRainRenderer(canvas, onFailure) {
     return true;
   }
 
+  function updateMipmaps(bank) {
+    if (!bank.dirty) return;
+    gl.activeTexture(gl.TEXTURE0 + bank.unit);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    bank.dirty = false;
+  }
+
   function flush() {
     if (!count) return;
-    if (dirty) {
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-      dirty = false;
-    }
+    updateMipmaps(full);
+    updateMipmaps(compact);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances, 0, count * floatsPerSprite);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     lastFlush = sequence;
     count = 0;
   }
 
-  function upload(image) {
-    let layer = layers.size;
-    if (layer === layerCount) {
-      let oldest;
-      for (const entry of layers.values()) {
-        if (!oldest || entry.used < oldest.used) oldest = entry;
-      }
-      // Draw pending users of this layer before reusing it. Never sort by
-      // texture, since translucent glows and the held duck need painter's order.
-      if (oldest.used > lastFlush) flush();
-      layer = oldest.layer;
-      layers.delete(oldest.image);
-    }
+  function upload({ image, layer }) {
+    const bank = layer < full.count ? full : compact;
+    if (!bank.texture) allocate(bank);
+    const side = bank.side;
+    const index = bank === full ? layer : layer - full.count;
     staging.clearRect(0, 0, side, side);
     staging.drawImage(image, 0, 0, side, side);
     const pixels = staging.getImageData(0, 0, side, side);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, side, side, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    dirty = true;
-    const entry = { image, layer, used: 0 };
-    layers.set(image, entry);
-    return entry;
+    gl.activeTexture(gl.TEXTURE0 + bank.unit);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, index, side, side, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    bank.dirty = true;
+  }
+
+  function nextLayer() {
+    if (layers.size < full.count) return layers.size;
+    let oldest;
+    for (const entry of layers.values()) {
+      if (!oldest || entry.used < oldest.used) oldest = entry;
+    }
+    // Recycle inactive art (e.g. after changing theme) before growing.
+    if (oldest.used > frameStart && layers.size < full.count + compact.count) return layers.size;
+    if (oldest.used > lastFlush) flush();
+    layers.delete(oldest.image);
+    return oldest.layer;
+  }
+
+  function promote(entry) {
+    // A held duck or a large cloud can reclaim a full-size layer. Remember
+    // large draws for one more frame so repeated small/large pairs don't
+    // evict each other every time the painter visits them in a different order.
+    let small;
+    for (const candidate of layers.values()) {
+      if (candidate.layer >= full.count || candidate.lastLarge >= frame - 1) continue;
+      if (!small || candidate.used < small.used) small = candidate;
+    }
+    if (!small) {
+      fullBusy = true;
+      return false;
+    }
+    // Draw any queued users before reusing their slots. Never sort by image.
+    if (small.used > lastFlush || entry.used > lastFlush) flush();
+    [small.layer, entry.layer] = [entry.layer, small.layer];
+    upload(small);
+    return true;
   }
 
   function begin(widthCSS, heightCSS, tint) {
     if (disposed) return;
+    frame++;
+    frameStart = sequence;
+    fullBusy = false;
+    pixelRatio = Math.max(canvas.width / widthCSS, canvas.height / heightCSS);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(viewport, widthCSS, heightCSS);
     gl.uniform3f(hazeColor, tint[0] / 255, tint[1] / 255, tint[2] / 255);
@@ -193,14 +245,21 @@ function createRainRenderer(canvas, onFailure) {
     if (disposed || !asset.image) return;
     if (count === capacity) flush();
     let entry = layers.get(asset.image);
-    if (!entry) {
+    const large = Math.max(widthCSS, heightCSS) * pixelRatio > compact.side;
+    if (!entry || (large && entry.layer >= full.count && !fullBusy)) {
       try {
-        entry = upload(asset.image);
+        if (!entry) {
+          entry = { image: asset.image, layer: nextLayer(), used: 0, lastLarge: -1 };
+          layers.set(asset.image, entry);
+        }
+        const promoted = large && entry.layer >= full.count && !fullBusy && promote(entry);
+        if (!entry.used || promoted) upload(entry);
       } catch {
         fail();
         return;
       }
     }
+    if (large) entry.lastLarge = frame;
     entry.used = ++sequence;
     let i = count++ * floatsPerSprite;
     instances[i++] = centerX;

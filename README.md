@@ -197,6 +197,16 @@ Grafikbeschleunigung und nach Verlust des WebGL-Kontexts übernimmt Canvas 2D.
 Es nutzt vorverkleinerte Bilder und überspringt bei hoher Dichte vollständig
 verdeckte Enten. Ihre Bewegung läuft weiter.
 
+WebGL hält zunächst 16 Bilder mit je 512 × 512 Pixeln bereit. Erst wenn in
+einem Bild mehr verschiedene Motive zusammenkommen, reserviert es Platz für
+64 weitere mit 256 × 256 Pixeln. Große Darstellungen erhalten bevorzugt die
+höhere Auflösung. Der Speicherbedarf beider Texturen einschließlich der
+verkleinerten Stufen beträgt zunächst rund 21,3 MiB und maximal 42,7 MiB.
+Bei über 80 gleichzeitig benötigten Bildern können wieder Übertragungen
+anfallen. Die Reihenfolge von Enten und Wolkenteilen bleibt erhalten.
+`node tools/check-renderer.cjs` prüft die Übertragungen, Zeichenreihenfolge,
+Vergrößerung und Freigabe mit einem simulierten Grafiktreiber.
+
 Sterne, Wolkenteile und Enten nutzen dieselbe Zeichenfläche. Canvas 2D
 verwendet für die Wolken einen einfacheren Bildfilter. Bei anhaltend
 langsamen Bildern kann die interne Auflösung auch bei wenigen Enten mit
