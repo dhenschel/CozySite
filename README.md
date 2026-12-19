@@ -110,6 +110,51 @@ Verweise in `classic/` prüfen.
   Bei 0 % Größenvariation funkeln alle in gleicher Größe.
   Voreingestellt sind 60 Sterne, bis 600 Pixel Bildschirmbreite sind es 27.
 
+## Sonderenten und Super-Events
+
+Für den ganzen Himmel laufen zwei unabhängige Uhren. Neue Enten am oberen
+Rand, mehr Enten, höhere Geschwindigkeit und das Zurücksetzen der Einstellungen
+lösen keine Ziehung aus. Die Seite wählt beim Start und nach jedem Termin
+zufällig einen Abstand aus dem jeweiligen Bereich.
+
+| Was erscheint? | Aktive Zeit zwischen zwei Terminen | Durchschnitt |
+| --- | --- | --- |
+| Eine Sonderente | 30 bis 150 Sekunden | 90 Sekunden |
+| Eines von drei Super-Events | 10 bis 30 Minuten | 20 Minuten |
+
+Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
+im Suchspiel, während einer Vorschau oder eines Events und solange der
+Hinweis nach zehn Minuten offen ist. Jeder Schalter pausiert seinen eigenen
+Bereich. Nach dem Fortsetzen läuft nur die Restzeit weiter. Beim Neuladen
+beginnt eine neue Sitzung. Fallen beide Termine zusammen, hat das Event
+Vorrang. Es werden keine verpassten Besuche nachgeholt.
+
+Eine Sonderente kommt zusätzlich zum normalen Schwarm von oben ins Bild.
+Sie wartet auf keinen freien Platz und fliegt vor den Wolken. Ihre Flugdauer
+ist auf 8 bis 22 Sekunden begrenzt, damit man sie auch bei hohem Tempo noch
+greifen kann. Angehobene Lieblinge bleiben weiter ganz vorne.
+
+Beim normalen Besuch entscheidet zuerst die Seltenheitsstufe. Danach sind
+alle Motive derselben Stufe gleich wahrscheinlich. Der aktuelle Katalog
+enthält je zwei Sonderenten pro Stufe.
+
+| Stufe | Anteil der Besuche | Chance für ein bestimmtes Motiv pro Besuch | Mittlere Wartezeit für dieses Motiv |
+| --- | ---: | ---: | ---: |
+| Ungewöhnlich | 60 % | 30 % | 5 Minuten |
+| Selten | 30 % | 15 % | 10 Minuten |
+| Sehr selten | 10 % | 5 % | 30 Minuten |
+
+Ausgeblendete Motive lassen ihren Termin aus. Die übrigen werden dadurch
+nicht häufiger. Das Sammelbuch zeigt den Durchschnitt pro Motiv im normalen
+Regen. Die zusätzliche Chance auf das große Schild im Event ist darin nicht
+enthalten. Die Angaben sind Mittelwerte, einzelne Besuche können deutlich
+früher oder später eintreffen.
+
+Zehn Sekunden auf **Besondere Enten** schalten die Vorschau ein oder aus.
+Zehn Sekunden auf **Super-Events** starten eine zufällige Eventvorschau.
+Vorschauen bringen keine Funde. Auch beim Beenden der Vorschau bleiben
+ihre bereits sichtbaren Enten für den Rest ihres Falls vom Sammeln ausgenommen.
+
 ## Sammelbuch
 
 Eine fallende Ente antippen, anklicken oder greifen und ziehen. Sie zählt
@@ -159,13 +204,14 @@ Die ausgeblendeten IDs stehen getrennt von den Funden unter
    Verweisen aus Spiel oder Events den Familiennamen beibehalten.
    Bei neuen Bildern die WebP-Versionen wie oben beschrieben erzeugen.
 3. Für eine Sonderente `rarity` auf `uncommon`, `rare` oder `epic` setzen.
-   Die Gewichte in `RARITY_WEIGHTS` sind 4, 2 und 1. Bei aktivierten
-   Sonderenten beträgt ihre gemeinsame Chance im normalen Regen 1 zu 100.
-   Die Chance verteilt sich nach den Gewichten der eingeblendeten Motive.
-   Ist keines ausgewählt, fällt nur die normale Ente. `common` ist für die normale Ente
-   und `event` für die Zahlenenten reserviert.
-4. `node tools/check-catalog.cjs` prüft IDs, Familien, Namen, Gewichte,
-   Auswahl und Bilder. Bei Veröffentlichung die Version in `index.html`
+   `RARITY_SHARES` in [catalog.js](catalog.js) legt die Anteile der Stufen
+   fest. Zusammen müssen sie 1 ergeben. Weitere Motive teilen sich nur
+   den Anteil ihrer Stufe. `SPECIAL_INTERVAL` und `EVENT_INTERVAL` enthalten
+   die Zeitspannen in Sekunden. `common` bleibt für die normale Ente und
+   `event` für die Zahlenenten reserviert.
+4. `node tools/check-catalog.cjs` prüft IDs, Familien, Namen, Wahrscheinlichkeiten,
+   Zeitsteuerung und Bilder. Mit `--times` simuliert es zusätzlich 50.000
+   Sitzungen mit allen Motiven. Bei Veröffentlichung die Version in `index.html`
    aktualisieren. Die Sammlung ist von der App-Version unabhängig.
 
 ## Suchspiel
@@ -206,6 +252,22 @@ Bei über 80 gleichzeitig benötigten Bildern können wieder Übertragungen
 anfallen. Die Reihenfolge von Enten und Wolkenteilen bleibt erhalten.
 `node tools/check-renderer.cjs` prüft die Übertragungen, Zeichenreihenfolge,
 Vergrößerung und Freigabe mit einem simulierten Grafiktreiber.
+
+### Vergleich mit vielen verschiedenen Motiven
+
+Lokaler WebGL-Test in Chrome auf einer GeForce RTX 3070 bei 1366 × 768 Pixeln.
+Pro Bild wurden 1.000 Enten mit 82 Pixeln Grundgröße, sieben verschiedene
+Wolkenteile und zwei unterschiedliche Sterngrafiken verwendet. Die Sondermotive
+waren separate Bildkopien. Gemessen wurde die Zeit vom Zeichenbeginn bis zum
+synchronen Auslesen eines Pixels. Die Werte sind Mediane aus zwei Durchläufen
+mit je elf Bildern nach drei Aufwärmbildern. Die Messung erfasst ausschließlich
+den Zeichenablauf bei bereits geladenen Bildern.
+
+| Gleichzeitig verwendete Sondermotive | Vorher (`712bdba`) | Mit zweiter Textur (`ac8d6a8`) |
+| ---: | ---: | ---: |
+| 6 | 0,6 ms | 0,6 ms |
+| 10 | 39,9 ms | 0,6 ms |
+| 60 | 294,3 ms | 0,45 ms |
 
 Sterne, Wolkenteile und Enten nutzen dieselbe Zeichenfläche. Canvas 2D
 verwendet für die Wolken einen einfacheren Bildfilter. Bei anhaltend

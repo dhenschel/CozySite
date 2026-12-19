@@ -1,14 +1,17 @@
-// Run with node tools/check-catalog.cjs after editing the catalogue or artwork.
+// node tools/check-catalog.cjs prüft Katalog und Zeitsteuerung.
+// Mit --times zusätzlich die Wartezeiten für den aktuellen Katalog schätzen.
+const assert = require("node:assert/strict");
 const { readFileSync, statSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
 const root = join(__dirname, "..");
 const source = readFileSync(join(root, "catalog.js"), "utf8");
-const math = Object.create(Math);
-const { catalog, weights, chance, pick } = runInNewContext(source + `
-  ({ catalog: DUCK_CATALOG, weights: RARITY_WEIGHTS, chance: SPECIAL_DUCK_CHANCE, pick: pickSpecialFamily })
-`, { Math: math }, { filename: "catalog.js" });
+const { catalog, shares, special, event, pick, specialProbability, meanSeconds, createEncounterClock } =
+  runInNewContext(source + `
+    ({ catalog: DUCK_CATALOG, shares: RARITY_SHARES, special: SPECIAL_INTERVAL, event: EVENT_INTERVAL,
+       pick: pickSpecialEntry, specialProbability, meanSeconds, createEncounterClock })
+  `, {}, { filename: "catalog.js" });
 
 const ids = new Set();
 const families = new Set();
@@ -31,20 +34,13 @@ function checkArt(path) {
   }
 }
 
-if (!(Number.isFinite(chance) && chance > 0 && chance < 1)) errors.push("Ungültige Sonderenten-Chance.");
-for (const [rarity, weight] of Object.entries(weights)) {
-  if (["common", "event"].includes(rarity) || !Number.isFinite(weight) || weight <= 0) {
-    errors.push(`Ungültiges Gewicht für „${rarity}“.`);
-  }
-}
-
 for (const [index, { id, family, rarity, names }] of catalog.entries()) {
   checkKey(id, "ID", ids, index);
   if (!checkKey(family, "Bildfamilie", families, index)) continue;
   for (const lang of ["de", "en", "fr", "es"]) {
     if (typeof names?.[lang] !== "string" || !names[lang].trim()) errors.push(`${id} – Name für ${lang} fehlt.`);
   }
-  const validRarity = family === "duck" ? rarity === "common" : rarity === "event" || Object.hasOwn(weights, rarity);
+  const validRarity = family === "duck" ? rarity === "common" : rarity === "event" || Object.hasOwn(shares, rarity);
   if (!validRarity) {
     errors.push(`${id} – ungültige Seltenheit „${rarity}“.`);
   }
@@ -58,32 +54,114 @@ for (const [index, { id, family, rarity, names }] of catalog.entries()) {
 if (!families.has("duck")) errors.push("Die normale Ente fehlt.");
 if (!catalog.some(entry => entry.rarity === "event")) errors.push("Keine Zahlenente für das Event.");
 
-// Probe the actual picker just inside both edges of each weighted interval.
-const specials = catalog.filter(entry => Object.hasOwn(weights, entry.rarity));
-const total = specials.reduce((sum, entry) => sum + weights[entry.rarity], 0);
-if (!Number.isFinite(total) || total <= 0) errors.push("Keine gültige Auswahl für Sonderenten.");
-if (!errors.length) {
-  if (pick([]) !== "duck") errors.push("Ohne Sonderenten muss die normale Ente erscheinen.");
-  for (const entry of specials) {
-    math.random = () => .999;
-    if (pick([entry]) !== entry.family) errors.push(`${entry.id} – Einzelauswahl wird ignoriert.`);
+const groups = Object.entries(shares).map(([rarity, share]) => ({
+  rarity, share, entries: catalog.filter(entry => entry.rarity === rarity),
+}));
+let start = 0;
+for (const { rarity, share, entries } of groups) {
+  if (["common", "event"].includes(rarity) || !Number.isFinite(share) || share <= 0 || share > 1) {
+    errors.push(`Ungültiger Anteil für „${rarity}“.`);
+    continue;
   }
-  let start = 0;
-  for (const { id, family, rarity } of specials) {
-    for (const fraction of [.001, .999]) {
-      math.random = () => (start + fraction * weights[rarity]) / total;
-      if (pick() !== family) {
-        errors.push(`${id} – Auswahl stimmt nicht mit dem Gewicht überein.`);
-        break;
+  if (!entries.length) errors.push(`Keine Motive für „${rarity}“.`);
+  for (const [index, entry] of entries.entries()) {
+    const probability = specialProbability(entry);
+    if (!Number.isFinite(probability) || Math.abs(probability - share / entries.length) > 1e-12) {
+      errors.push(`${entry.id} – falsche Wahrscheinlichkeit pro Motiv.`);
+    }
+    // Bei beiden Ziehungen die linke und rechte Grenze von innen prüfen.
+    for (const groupEdge of [1e-8, 1 - 1e-8]) {
+      for (const itemEdge of [1e-8, 1 - 1e-8]) {
+        const rolls = [start + groupEdge * share, (index + itemEdge) / entries.length];
+        if (pick(() => rolls.shift()) !== entry) errors.push(`${entry.id} – falsche Auswahl am Intervallrand.`);
       }
     }
-    start += weights[rarity];
   }
+  start += share;
+}
+if (Math.abs(start - 1) > 1e-12) errors.push("Die Anteile der Seltenheiten müssen zusammen 100 % ergeben.");
+for (const entry of catalog) {
+  if (!Object.hasOwn(shares, entry.rarity) && specialProbability(entry) !== 0) {
+    errors.push(`${entry.id} darf nicht als Sonderente erscheinen.`);
+  }
+}
+
+function checkClock() {
+  for (const [kind, interval] of [["special", special], ["event", event]]) {
+    const { min, max } = interval;
+    assert(Number.isFinite(min) && Number.isFinite(max) && min > 0 && max > min, `Ungültige Zeitspanne für ${kind}`);
+    assert.equal(meanSeconds(interval), (min + max) / 2);
+    for (const roll of [0, .5, 1 - Number.EPSILON]) {
+      const { tick, pause } = createEncounterClock(() => roll);
+      const wait = (min + roll * (max - min)) * 1000;
+      const advance = now => tick(now, kind === "special", kind === "event");
+      assert.equal(advance(0), null);
+      assert.equal(advance(wait - 1), null);
+      assert.equal(advance(wait), kind);
+      // Ausschalten und Pausieren erhalten die zweite Hälfte der Wartezeit.
+      assert.equal(advance(wait * 1.5), null);
+      assert.equal(tick(wait * 10, false, false), null);
+      pause();
+      assert.equal(advance(wait * 20), null);
+      assert.equal(advance(wait * 20.5 - 1), null);
+      assert.equal(advance(wait * 20.5 + 1), kind);
+    }
+  }
+  const { tick } = createEncounterClock(() => 0);
+  const gap = 10 * Math.max(special.max, event.max) * 1000;
+  const specialDue = gap + special.min * 1000;
+  const eventDue = specialDue + event.min * 1000;
+  assert.equal(tick(0, true, true), null);
+  assert.equal(tick(gap, true, true), "event", "Bei Gleichzeitigkeit hat das Event Vorrang.");
+  assert.equal(tick(gap, true, true), null, "Nach langer Unterbrechung nichts nachholen.");
+  assert.equal(tick(specialDue - 1, true, false), null);
+  assert.equal(tick(specialDue, true, false), "special");
+  assert.equal(tick(eventDue - 1, false, true), null);
+  assert.equal(tick(eventDue, false, true), "event");
+}
+
+function showTimes() {
+  // Fester Startwert für reproduzierbare Vergleiche bei Änderungen am Katalog.
+  let seed = 20261219;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const total = groups.reduce((sum, group) => sum + group.entries.length, 0);
+  const runs = 50000;
+  const samples = new Map(groups.map(({ entries }) => [entries[0], []]));
+  const all = [];
+  for (let run = 0; run < runs; run++) {
+    const seen = new Set();
+    let seconds = 0;
+    while (seen.size < total) {
+      seconds += special.min + random() * (special.max - special.min);
+      const entry = pick(random);
+      if (!seen.has(entry)) samples.get(entry)?.push(seconds);
+      seen.add(entry);
+    }
+    all.push(seconds);
+  }
+  const number = n => n.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+  const minutes = seconds => number(seconds / 60) + " min";
+  const tiers = { uncommon: "Ungewöhnlich", rare: "Selten", epic: "Sehr selten" };
+  console.log(`Sonderente im Mittel alle ${meanSeconds(special)} s, Event alle ${minutes(meanSeconds(event))}.`);
+  console.log(`${number(runs)} simulierte Sitzungen ab Start, alle Motive aktiv, ohne Pausen und Eventdauer.`);
+  function report(label, times, mean) {
+    times.sort((a, b) => a - b);
+    const quantile = fraction => minutes(times[Math.ceil(runs * fraction) - 1]);
+    console.log(`${label} – Mittel ${minutes(mean)}, Median ${quantile(.5)}, 90 % bis ${quantile(.9)}`);
+  }
+  for (const { rarity, share, entries } of groups) {
+    const chance = specialProbability(entries[0]);
+    const label = `${tiers[rarity] ?? rarity} (${number(share * 100)} %) · einzelnes Motiv (${number(chance * 100)} %)`;
+    report(label, samples.get(entries[0]), meanSeconds(special) / chance);
+  }
+  report(`Alle ${total} Sondermotive`, all, all.reduce((a, b) => a + b) / runs);
 }
 
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exitCode = 1;
 } else {
-  console.log(`Katalog geprüft – ${ids.size} Enten mit Namen, Seltenheiten und Bildern.`);
+  checkClock();
+  console.log(`Katalog und Zeitsteuerung geprüft – ${ids.size} Enten mit Namen, Seltenheiten und Bildern.`);
+  if (process.argv.includes("--times")) showTimes();
 }

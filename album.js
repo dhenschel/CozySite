@@ -97,6 +97,17 @@ const duckAlbum = (() => {
     }
 
     const enabled = areSpecialDucksEnabled();
+    const count = counts.get(entry.id);
+    const notes = [];
+    if (count) notes.push(t("collected") + " × " + count.toLocaleString(language));
+    if (isSpecialEntry(entry)) {
+      if (isDuckHidden(entry)) notes.push(t("duckHidden"));
+      else if (isPreviewing()) notes.push(t("preview"));
+      else if (enabled) notes.push(averageWait(meanSeconds(SPECIAL_INTERVAL) / specialProbability(entry)));
+    } else if (!count) {
+      notes.push(t(entry.rarity === "event" ? "eventHint" : "albumHint"));
+    }
+    document.getElementById("albumNote").textContent = notes.join(" · ");
     document.getElementById("albumPaused").hidden = enabled;
     showAll.hidden = enabled && !hasHiddenDucks();
     document.getElementById("albumStorageWarning").hidden = !duckStorageBlocked;
@@ -132,9 +143,6 @@ const duckAlbum = (() => {
     rarity.dataset.rarity = entry.rarity;
     rarity.textContent = t(entry.rarity);
     document.getElementById("albumName").textContent = count ? t(entry.family) : t("unseen");
-    document.getElementById("albumNote").textContent = count
-      ? t("collected") + " × " + count.toLocaleString(language)
-      : t(entry.rarity === "event" ? "eventHint" : "albumHint");
     if (!reducedMotion.matches) {
       portrait.animate([
         { transform: "scale(.75) rotate(-12deg)", opacity: .35 },

@@ -30,7 +30,7 @@ const DRAG_SCALE = 2;
 const DISTANT_SCALE = .4;
 const DAY_HAZE = [143, 206, 243];
 const NIGHT_HAZE = [54, 80, 135];
-const SUPER_EVENT_CHANCE = 1 / 5000;
+const encounterClock = createEncounterClock();
 const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign"];
 const GUARDIAN_EVENT_FAMILY_KEY = "real_duck";
 const GUARDIAN_EVENT_BLACK_FADE_MS = 4200;
@@ -128,6 +128,9 @@ const glassCard = document.getElementById("glassCard");
 const panelToggle = document.getElementById("panelToggle");
 const controlElements = Array.from(document.querySelectorAll("[data-setting]"));
 const duckPool = [];
+// A timed visitor has its own flight, independent of the next free rain slot.
+// Even a single slow duck (or a favourite held indefinitely) cannot delay it.
+const visitors = [];
 // Keep the rain's depth slots fixed. Insertion order puts the last lift on top.
 const foregroundDucks = new Set();
 let activeDuckDrag = null;
@@ -145,7 +148,8 @@ let guardianEventRestoreUi = false;
 let visionEventActive = false;
 let visionEventRunId = 0;
 let visionEventRestoreUi = false;
-let superSignDuckActive = false;
+let superSignDuck = null;
+let eventPreviewActive = false;
 let numberedDuckRainMode = false;
 let specialDucksOnlyMode = false;
 const hiddenDucksKey = "cozysite.hiddenDucks";
@@ -400,22 +404,33 @@ function visibleRainFamily(family) {
   return isDuckHidden(DUCK_BY_FAMILY.get(family)) ? "duck" : family;
 }
 
+function averageWait(seconds) {
+  const minutes = Math.round(seconds / 6) / 10;
+  return t("averageWait").replace("{minutes}", minutes.toLocaleString(language));
+}
+
+function isPreviewing() {
+  return specialDucksOnlyMode || eventPreviewActive;
+}
+
 function syncDuckOdds() {
   const count = document.getElementById("specialCount");
   count.hidden = !hasHiddenDucks();
   count.textContent = "(" + visibleSpecialDucks.length + "/" + SPECIAL_DUCKS.length + ")";
-  const odds = document.getElementById("duckOdds");
-  const parts = [];
-  if (areSpecialDucksEnabled() && visibleSpecialDucks.length) parts.push(t("specialOdds"));
-  if (areSuperEventsEnabled()) parts.push(t("eventOdds"));
-  odds.hidden = !parts.length;
-  odds.textContent = parts.join(" · ");
+  const preview = isPreviewing();
+  const share = visibleSpecialDucks.reduce((sum, entry) => sum + specialProbability(entry), 0);
+  document.getElementById("specialWait").textContent = !preview && areSpecialDucksEnabled() && share
+    ? averageWait(meanSeconds(SPECIAL_INTERVAL) / share) : "";
+  document.getElementById("eventWait").textContent = !preview && areSuperEventsEnabled()
+    ? averageWait(meanSeconds(EVENT_INTERVAL)) : "";
+  document.getElementById("collectionHint").textContent = t(preview ? "preview" : "hint");
 }
 
 function syncDuckVisibility() {
   // Keep the original motif, flight and discovery state. Re-enabling a
   // favourite can restore it even if it is still falling in the same spot.
-  for (const duck of duckPool) {
+  if (!visibleSpecialDucks.length) specialDucksOnlyMode = false;
+  for (const duck of [...duckPool, ...visitors]) {
     if (duck.spawnMode !== "normal" || duck.normalFamilyKey === "duck" || numberedDuckRainMode) continue;
     if (duck.familyKey !== visibleRainFamily(duck.normalFamilyKey)) refreshDuckAssetVariant(duck);
   }
@@ -447,30 +462,11 @@ function getDuckAssetForFamily(assetSet, familyKey) {
 
 function pickVisionNumberDuckVariant() {
   const index = Math.floor(Math.random() * VISION_EVENT_NUMBER_DUCK_VARIANTS.length);
-  const variant = VISION_EVENT_NUMBER_DUCK_VARIANTS[index];
-
-  loadDuckAsset(variant.asset);
-  return variant;
+  return VISION_EVENT_NUMBER_DUCK_VARIANTS[index];
 }
 
 function getReferenceAssetForFamily(familyKey) {
   return NON_GLOWING_ASSET_SET.byKey[familyKey] || NON_GLOWING_ASSET_SET.base;
-}
-
-function pickDuckVariant(assetSet) {
-  if (!areSpecialDucksEnabled() || !visibleSpecialDucks.length ||
-      (!specialDucksOnlyMode && Math.random() >= SPECIAL_DUCK_CHANCE)) {
-    loadDuckAsset(assetSet.base);
-    return {
-      familyKey: assetSet.baseKey,
-      asset: assetSet.base,
-    };
-  }
-
-  const familyKey = pickSpecialFamily(visibleSpecialDucks);
-  const asset = assetSet.byKey[familyKey];
-  loadDuckAsset(asset);
-  return { familyKey, asset };
 }
 
 function getRenderedDuckSize(baseSize, asset, familyKey) {
@@ -491,7 +487,7 @@ function getDuckSizeForMode(logicalSize, asset, familyKey, mode = "normal") {
 }
 
 function hasActiveSuperEvent() {
-  return guardianEventActive || visionEventActive || superSignDuckActive;
+  return guardianEventActive || visionEventActive || superSignDuck !== null;
 }
 
 function isVisionNumberDuckFamilyKey(familyKey) {
@@ -535,179 +531,76 @@ function triggerSecretSpecialDucksVibration() {
   }
 }
 
-function releaseSuperEventLockForDuck(duck) {
-  if (getStoredDuckSpawnMode(duck) === "super-sign") {
-    superSignDuckActive = false;
-    flushDeferredAttentionPopup();
+function finishEvent() {
+  if (eventPreviewActive) {
+    eventPreviewActive = false;
+    syncDuckOdds();
   }
+  flushDeferredAttentionPopup();
 }
 
-function pickRandomSuperEventType() {
-  return SUPER_EVENT_TYPES[Math.floor(Math.random() * SUPER_EVENT_TYPES.length)] || "";
-}
-
-function triggerSelectedFullscreenSuperEvent(superEventType) {
-  if (superEventType === "vision") {
-    void triggerVisionEvent();
-    return true;
+function startSuperEvent(preview = false) {
+  if (hasActiveSuperEvent() || isAttentionPopupBlockingSuperEvents()) return false;
+  eventPreviewActive = preview;
+  if (preview) syncDuckOdds();
+  const type = SUPER_EVENT_TYPES[Math.floor(Math.random() * SUPER_EVENT_TYPES.length)];
+  if (type === "super-sign") {
+    triggerSuperEventVibration();
+    superSignDuck = createCanvasDuck();
+    const asset = getDuckAssetForFamily(getActiveDuckAssetSet(), SUPER_SIGN_DUCK_FAMILY_KEY);
+    loadDuckAsset(asset);
+    const size = duckCanvasWidth;
+    const duration = speedValueToDuration(SUPER_SIGN_DUCK_SPEED);
+    applyDuckMotionProfile(superSignDuck, {
+      mode: "super-sign", familyKey: SUPER_SIGN_DUCK_FAMILY_KEY,
+      logicalSize: size, size, duration, asset, preview,
+    });
+    setDuckPath(superSignDuck, 0, size * -1.25, duckCanvasHeight + size * 1.5, duration);
+    restartDuckAnimation(superSignDuck);
+    visitors.push(superSignDuck);
+  } else {
+    const event = type === "vision" ? triggerVisionEvent() : triggerGuardianEvent();
+    void event.finally(finishEvent);
   }
-
-  if (superEventType === "guardian") {
-    void triggerGuardianEvent();
-    return true;
-  }
-
-  return false;
-}
-
-function triggerForcedSuperSignEvent() {
-  if (hasActiveSuperEvent() || isAttentionPopupBlockingSuperEvents()) {
-    return false;
-  }
-
-  const targetDuck = duckPool.find((duck) => !duck.isDragged);
-
-  if (!targetDuck) {
-    return false;
-  }
-
-  superSignDuckActive = true;
-  triggerSuperEventVibration();
-
-  const profile = createDuckMotionProfile({
-    mode: "super-sign",
-    logicalSize: window.innerWidth,
-  });
-  const { size, duration } = applyDuckMotionProfile(targetDuck, profile);
-  const fallDistance = window.innerHeight + size * 1.5;
-  const startTop = size * -1.25;
-
-  setDuckPath(targetDuck, 0, startTop, fallDistance, duration, 0);
-  restartDuckAnimation(targetDuck);
   return true;
 }
 
-function triggerForcedRandomSuperEvent() {
-  if (hasActiveSuperEvent() || isAttentionPopupBlockingSuperEvents()) {
-    return false;
+function advanceEncounters(now, paused) {
+  if (paused || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
+    encounterClock.pause();
+    return;
   }
-
-  const eventTypes = [...SUPER_EVENT_TYPES];
-
-  for (let index = eventTypes.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    const currentValue = eventTypes[index];
-
-    eventTypes[index] = eventTypes[swapIndex];
-    eventTypes[swapIndex] = currentValue;
+  const due = encounterClock.tick(now, areSpecialDucksEnabled() && visibleSpecialDucks.length > 0, areSuperEventsEnabled());
+  if (due === "event") {
+    startSuperEvent();
+  } else if (due === "special") {
+    const entry = pickSpecialEntry();
+    if (!entry || isDuckHidden(entry)) return;
+    const duck = createCanvasDuck();
+    configureFreshDuckSpawn(duck, null, 0, entry.family);
+    restartDuckAnimation(duck, now);
+    visitors.push(duck);
   }
-
-  for (const selectedSuperEventType of eventTypes) {
-    if (selectedSuperEventType === "super-sign") {
-      if (triggerForcedSuperSignEvent()) {
-        return true;
-      }
-
-      continue;
-    }
-
-    if (triggerSelectedFullscreenSuperEvent(selectedSuperEventType)) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
-function preloadActiveSpecialDuckAssets() {
-  const activeAssetSet = getActiveDuckAssetSet();
-  const specialAssets = visibleSpecialDucks.map(({ family }) => activeAssetSet.byKey[family]);
-
-  if (!specialAssets.length) {
-    return Promise.resolve();
+function createDuckMotionProfile(logicalSize, familyKey) {
+  // Ordinary respawns cannot roll a rare motif or start an event. Only the
+  // explicit long-press preview replaces the regular ducks in the pool.
+  const numbers = numberedDuckRainMode && !familyKey;
+  const preview = numbers ? eventPreviewActive : !familyKey && specialDucksOnlyMode;
+  if (!numbers && preview && visibleSpecialDucks.length) {
+    familyKey = visibleSpecialDucks[Math.floor(Math.random() * visibleSpecialDucks.length)].family;
   }
-
-  return Promise.allSettled(specialAssets.map(loadDuckAsset)).then(() => undefined);
-}
-
-function maybeTriggerRandomSuperEvent() {
-  if (
-    !areSuperEventsEnabled() ||
-    hasActiveSuperEvent() ||
-    isAttentionPopupBlockingSuperEvents() ||
-    Math.random() >= SUPER_EVENT_CHANCE
-  ) {
-    return "";
-  }
-
-  const selectedSuperEventType = pickRandomSuperEventType();
-
-  if (selectedSuperEventType === "super-sign") {
-    return "super-sign";
-  }
-
-  if (triggerSelectedFullscreenSuperEvent(selectedSuperEventType)) {
-    return selectedSuperEventType;
-  }
-
-  return "";
-}
-
-function createDuckMotionProfile(options = {}) {
-  const assetSet = getActiveDuckAssetSet();
-  const isFreshSpawn = !options.mode && !options.familyKey;
-  const triggeredSuperEventType = isFreshSpawn ? maybeTriggerRandomSuperEvent() : "";
-  const preservedFamilyKey =
-    options.normalFamilyKey ||
-    (options.familyKey && !isVisionNumberDuckFamilyKey(options.familyKey) ? options.familyKey : "");
-  const spawnMode =
-    options.mode ||
-    (triggeredSuperEventType === "super-sign" ? "super-sign" : "normal");
-
-  if (spawnMode === "super-sign") {
-    superSignDuckActive = true;
-    if (isFreshSpawn) {
-      triggerSuperEventVibration();
-    }
-    const asset = getDuckAssetForFamily(assetSet, SUPER_SIGN_DUCK_FAMILY_KEY);
-    const logicalSize = options.logicalSize ?? window.innerWidth;
-
-    loadDuckAsset(asset);
-
-    return {
-      mode: "super-sign",
-      asset,
-      familyKey: SUPER_SIGN_DUCK_FAMILY_KEY,
-      logicalSize,
-      size: getDuckSizeForMode(logicalSize, asset, SUPER_SIGN_DUCK_FAMILY_KEY, "super-sign"),
-      duration: speedValueToDuration(SUPER_SIGN_DUCK_SPEED),
-      driftBase: 0,
-    };
-  }
-
-  const logicalSize =
-    options.logicalSize ?? randomAround(state.size, state.sizeVariance, 24, 520);
-  const baseVariant = preservedFamilyKey
-    ? {
-        familyKey: preservedFamilyKey,
-        asset: getDuckAssetForFamily(assetSet, preservedFamilyKey),
-      }
-    : pickDuckVariant(assetSet);
-  const selectedVariant = numberedDuckRainMode ? pickVisionNumberDuckVariant() : baseVariant;
-  const size = getDuckSizeForMode(logicalSize, selectedVariant.asset, baseVariant.familyKey);
-  const effectiveSpeed = randomAround(state.speed, state.speedVariance, MIN_SPEED, MAX_SPEED);
-  const duration = speedValueToDuration(effectiveSpeed);
-  const driftBase = randomAround(state.drift, state.driftVariance, 0, 420);
-
+  const normalFamilyKey = familyKey || "duck";
+  const variant = numbers ? pickVisionNumberDuckVariant() : null;
+  const asset = variant?.asset ?? getDuckAssetForFamily(getActiveDuckAssetSet(), normalFamilyKey);
+  loadDuckAsset(asset);
   return {
-    mode: "normal",
-    asset: selectedVariant.asset,
-    familyKey: selectedVariant.familyKey,
-    normalFamilyKey: baseVariant.familyKey,
-    logicalSize,
-    size,
-    duration,
-    driftBase,
+    asset, preview, normalFamilyKey, logicalSize,
+    familyKey: variant?.familyKey ?? normalFamilyKey,
+    size: getRenderedDuckSize(logicalSize, asset, normalFamilyKey),
+    duration: createDurationProfile(),
+    driftBase: randomAround(state.drift, state.driftVariance, 0, 420),
   };
 }
 
@@ -1320,7 +1213,7 @@ function applyDuckAssetVariant(
   const referenceFamilyKey =
     normalFamilyKey || (isVisionNumberDuckFamilyKey(familyKey) ? "duck" : familyKey);
   const visibleFamily = mode === "normal" ? visibleRainFamily(referenceFamilyKey) : familyKey;
-  const resolvedVariant = numberedDuckRainMode && mode === "normal"
+  const resolvedVariant = numberedDuckRainMode && mode === "normal" && !visitors.includes(duck)
     ? pickVisionNumberDuckVariant()
     : { familyKey: visibleFamily, asset: getDuckAssetForFamily(assetSet, visibleFamily) };
   const asset = resolvedVariant.asset;
@@ -1331,6 +1224,7 @@ function applyDuckAssetVariant(
 
   duck.asset = asset;
   duck.familyKey = resolvedVariant.familyKey;
+  if (eventPreviewActive && isVisionNumberDuckFamilyKey(duck.familyKey)) duck.preview = true;
   duck.normalFamilyKey = referenceFamilyKey;
   duck.logicalSize = logicalSize;
   duck.size = size;
@@ -1422,7 +1316,7 @@ function resizeDuckCanvas() {
   // Preserve relative positions when rotating a phone or resizing the window.
   if (duckPool.length && (scaleX !== 1 || scaleY !== 1)) {
     const now = performance.now();
-    for (const duck of duckPool) {
+    for (const duck of [...duckPool, ...visitors]) {
       if (duck.isDragged) {
         continue;
       }
@@ -1531,6 +1425,7 @@ function createCanvasDuck() {
     animationPausedAt: 0,
     isDragged: false,
     collected: false,
+    preview: false,
     scaleTransition: null,
     sizeOffset: 0,
     slotScale: 1,
@@ -1590,6 +1485,7 @@ function applyDuckMotionProfile(duck, profile) {
   duck.spawnMode = mode;
   // A pool slot can be reused for another fall of the very same motif.
   duck.collected = false;
+  duck.preview = profile.preview;
   duck.scaleTransition = null;
   foregroundDucks.delete(duck);
   setDuckDepth(duck, mode === "super-sign" ? 1 : duck.slotScale);
@@ -1611,10 +1507,6 @@ function applyDuckMotionProfile(duck, profile) {
   setDuckDrift(duck, driftBase);
 
   return { size, duration };
-}
-
-function getStoredDuckSpawnMode(duck) {
-  return duck.spawnMode;
 }
 
 function getDuckDisplayHeight(size, asset) {
@@ -1778,7 +1670,8 @@ function refreshDuckSpeed(duck, now) {
 
   const progress = getDuckAnimationProgress(duck, now);
   const fullDistance = duckCanvasHeight + duck.size + 2 * duckClearance(duck);
-  duck.duration = createDurationProfile() / duck.motionScale * duck.fallDistance / fullDistance;
+  const flight = flightDuration(createDurationProfile(), duck.motionScale, visitors.includes(duck));
+  duck.duration = flight * duck.fallDistance / fullDistance;
   duck.delay = -progress * duck.duration;
   restartDuckAnimation(duck, now);
 }
@@ -1792,7 +1685,7 @@ function refreshExistingDucks(updateType) {
   const activeAssetSet = updateType === "asset" ? getActiveDuckAssetSet() : null;
   const now = performance.now();
 
-  duckPool.forEach((duck) => {
+  [...duckPool, ...visitors].forEach((duck) => {
     if (updateType === "asset") {
       refreshDuckAssetVariant(duck, activeAssetSet);
       return;
@@ -1839,31 +1732,42 @@ function pickDuckEntry(duck, occupied, phaseY) {
   return best;
 }
 
-function configureFreshDuckSpawn(duck, occupied = null, phase = 0) {
+function flightDuration(duration, motionScale, visitor) {
+  // Keep the rare visit catchable even at the highest rain speed.
+  return visitor ? clamp(duration, 8, 22) : duration / motionScale;
+}
+
+function configureFreshDuckSpawn(duck, occupied = null, phase = 0, visitorFamily = null) {
   duck.sizeOffset = randomBetween(-1, 1);
   const logicalSize = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
-  const profile = createDuckMotionProfile({ logicalSize });
+  const profile = createDuckMotionProfile(logicalSize, visitorFamily);
   const { size } = applyDuckMotionProfile(duck, profile);
-  const duration = profile.duration / duck.motionScale;
+  const duration = flightDuration(profile.duration, duck.motionScale, !!visitorFamily);
   // Leave enough space beyond the viewport for a rotating foreground duck.
   const clearance = duckClearance(duck);
   const fallDistance = duckCanvasHeight + size + 2 * clearance;
   const startTop = -size - clearance;
   let startLeft = 0;
-  let progress = 0;
-
-  if (profile.mode !== "super-sign") {
-    progress = phase;
-    if (occupied && occupied.length < 48) {
-      const y = startTop + duck.displayHeight / 2 + phase * fallDistance;
-      const entry = pickDuckEntry(duck, occupied, duckPool.length < 5 ? null : y);
-      progress = (entry.y - duck.displayHeight / 2 - startTop) / fallDistance;
-      startLeft = entry.x - size / 2 - getDuckDrift(duck, progress);
-    } else {
-      const minLeft = -size * 0.35 - duck.motionScale * Math.min(duck.driftStart, duck.driftMid, duck.driftEnd);
-      const maxLeft = duckCanvasWidth - size * 0.65 - duck.motionScale * Math.max(duck.driftStart, duck.driftMid, duck.driftEnd);
-      startLeft = randomBetween(minLeft, maxLeft);
+  let progress = phase;
+  if (visitorFamily) {
+    // Enter at the upper edge even at very low speed. Keep enough horizontal
+    // space for the actual artwork, including on narrow screens with drift.
+    progress = (clearance + (size - logicalSize) / 2) / fallDistance;
+    const margin = Math.min(duckCanvasWidth / 2, logicalSize / 2 + 16);
+    const driftLimit = Math.min(duckCanvasWidth * .12, (duckCanvasWidth - 2 * margin) / 2);
+    for (const key of ["driftStart", "driftMid", "driftEnd"]) {
+      duck[key] = clamp(duck[key], -driftLimit, driftLimit);
     }
+    startLeft = randomBetween(margin + driftLimit, duckCanvasWidth - margin - driftLimit) - size / 2;
+  } else if (occupied && occupied.length < 48) {
+    const y = startTop + duck.displayHeight / 2 + phase * fallDistance;
+    const entry = pickDuckEntry(duck, occupied, duckPool.length < 5 ? null : y);
+    progress = (entry.y - duck.displayHeight / 2 - startTop) / fallDistance;
+    startLeft = entry.x - size / 2 - getDuckDrift(duck, progress);
+  } else {
+    const minLeft = -size * 0.35 - duck.motionScale * Math.min(duck.driftStart, duck.driftMid, duck.driftEnd);
+    const maxLeft = duckCanvasWidth - size * 0.65 - duck.motionScale * Math.max(duck.driftStart, duck.driftMid, duck.driftEnd);
+    startLeft = randomBetween(minLeft, maxLeft);
   }
 
   setDuckPath(duck, startLeft, startTop, fallDistance, duration, -duration * progress);
@@ -1912,13 +1816,27 @@ function staggeredStarts(count) {
   return phases;
 }
 
+function refreshDuckSize(duck) {
+  if (duck.isDragged || duck.spawnMode === "super-sign") return;
+  // Keep each duck's random size offset and its position while sliding.
+  const size = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
+  if (size === duck.logicalSize) return;
+  duck.logicalSize = size;
+  refreshDuckAssetVariant(duck);
+}
+
 function renderDucks(reset = false) {
   const count = clamp(Math.round(state.count), 1, getManualCountMax());
   const wasDense = duckPool.length >= 150;
   if (reset || count < duckPool.length) qualityLimit = 2;
   if (reset) {
     discardActiveDuckDrag();
-    superSignDuckActive = false;
+    for (const duck of visitors) foregroundDucks.delete(duck);
+    visitors.length = 0;
+    if (superSignDuck) {
+      superSignDuck = null;
+      finishEvent();
+    }
   }
 
   while (duckPool.length > count) {
@@ -1927,7 +1845,6 @@ function renderDucks(reset = false) {
     if (activeDuckDrag?.duck === duck) {
       discardActiveDuckDrag();
     }
-    releaseSuperEventLockForDuck(duck);
   }
 
   const previousCount = duckPool.length;
@@ -1941,14 +1858,8 @@ function renderDucks(reset = false) {
     if (reset || !duck.asset) {
       configureFreshDuckSpawn(duck, occupied, phases.pop());
       restartDuckAnimation(duck, now);
-    } else if (!duck.isDragged && duck.spawnMode !== "super-sign") {
-      // Keep each duck's random size offset and its position while sliding.
-      const size = clamp(state.size + duck.sizeOffset * state.sizeVariance, 24, 520);
-      if (size !== duck.logicalSize) {
-        duck.logicalSize = size;
-        refreshDuckAssetVariant(duck);
-      }
-
+    } else if (!duck.isDragged) {
+      refreshDuckSize(duck);
       if (occupied.length < 48 && previousCount < count) {
         const pose = getDuckVisualState(duck, now);
         occupied.push({ x: pose.left + pose.size / 2, y: pose.top + pose.displayHeight / 2 });
@@ -1956,6 +1867,7 @@ function renderDucks(reset = false) {
     }
   }
 
+  for (const duck of visitors) refreshDuckSize(duck);
   selectRainRenderer();
   if (wasDense !== (count >= 150)) resizeRainSurface = true;
   resizeDuckCanvas();
@@ -1963,10 +1875,11 @@ function renderDucks(reset = false) {
 }
 
 function pauseDuckAnimationClocks() {
+  encounterClock.pause();
   syncCirrus(true);
   sampleStart = 0;
   const pausedAt = performance.now();
-  for (const duck of duckPool) {
+  for (const duck of [...duckPool, ...visitors]) {
     duck.scaleTransition = null;
     if (!duck.animationPausedAt) {
       duck.animationPausedAt = pausedAt;
@@ -1981,7 +1894,7 @@ function resumeDuckAnimationClocks() {
 
   syncCirrus(false);
   const now = performance.now();
-  for (const duck of duckPool) {
+  for (const duck of [...duckPool, ...visitors]) {
     if (duck.animationPausedAt) {
       duck.animationStartedAt += now - duck.animationPausedAt;
       duck.animationPausedAt = 0;
@@ -2026,15 +1939,17 @@ function isDuckPointHit(duck, x, y, now = performance.now()) {
 function findDuckAtPoint(x, y, now = performance.now()) {
   // The full-screen sign is drawn above the rain, regardless of which
   // duck in the pool was chosen for the event.
-  if (superSignDuckActive) {
-    const sign = duckPool.find(duck => duck.spawnMode === "super-sign");
-    if (sign?.asset.image && isDuckPointHit(sign, x, y, now)) return sign;
-  }
+  if (superSignDuck?.asset.image && isDuckPointHit(superSignDuck, x, y, now)) return superSignDuck;
   // Hit-test the foreground in reverse draw order, above the cloud masks.
   const lifted = Array.from(foregroundDucks);
   for (let i = lifted.length - 1; i >= 0; i--) {
     const duck = lifted[i];
     if (duck.asset.image && isDuckPointHit(duck, x, y, now)) return duck;
+  }
+  for (let i = visitors.length - 1; i >= 0; i--) {
+    const duck = visitors[i];
+    if (duck !== superSignDuck && !foregroundDucks.has(duck) &&
+        duck.asset.image && isDuckPointHit(duck, x, y, now)) return duck;
   }
   // Combine the opacity of all wisps in front of the current duck.
   let transmission = 1;
@@ -2091,6 +2006,7 @@ function handleDuckCanvasPointerDown(event) {
 
   activeDuckDrag = {
     duck: targetDuck,
+    preview: isPreviewing() || targetDuck.preview,
     pointerId: event.pointerId,
     offsetX: pointer.x - visual.left,
     offsetY: pointer.y - visual.top,
@@ -2132,7 +2048,8 @@ function handleDuckCanvasPointerUp(event) {
   const drag = activeDuckDrag;
   const released = event.type === "pointerup";
   releaseDuck(event.pointerId, released);
-  if (released && drag?.pointerId === event.pointerId && !drag.duck.collected) {
+  if (released && drag?.pointerId === event.pointerId && !drag.duck.collected &&
+      !drag.preview && !isPreviewing()) {
     drag.duck.collected = true;
     duckAlbum.collect(drag.duck.familyKey, event.clientX, event.clientY);
   }
@@ -2275,6 +2192,7 @@ function drawDuckRainFrame(now = performance.now()) {
   const paused = isRainPaused();
   const night = nightModeToggle.checked;
   if (!paused) measureRainCadence(now);
+  advanceEncounters(now, paused);
   windField.update(now, duckCanvasWidth, duckCanvasHeight, paused, night, skySettings.windSpeed);
   if (resizeRainSurface) prepareRainSurface();
   if (rainRenderer) {
@@ -2299,7 +2217,6 @@ function drawDuckRainFrame(now = performance.now()) {
       // Start at the actual crossing time. Rounding every crossing to the
       // next frame gradually synchronizes the flock, especially on slow GPUs.
       const elapsed = overshoot / duck.fallDistance * duck.duration;
-      releaseSuperEventLockForDuck(duck);
       configureFreshDuckSpawn(duck);
       restartDuckAnimation(duck, now - (elapsed % duck.duration) * 1000);
       progress = getDuckAnimationProgress(duck, now);
@@ -2315,7 +2232,6 @@ function drawDuckRainFrame(now = performance.now()) {
   visibleClouds = cloudToggle.checked
     ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings)
     : [];
-  let sign = null;
   let cloudIndex = 0;
   for (let index = 0; index < duckPool.length; index++) {
     while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before === index) {
@@ -2323,19 +2239,35 @@ function drawDuckRainFrame(now = performance.now()) {
     }
     const duck = duckPool[index];
     if (duck.isDragged || foregroundDucks.has(duck)) continue;
-    if (duck.spawnMode === "super-sign") {
-      sign = duck;
-      continue;
-    }
     if (checkCoverage && duck.occluded) continue;
     drawDuckToCanvas(duck, now);
   }
 
   while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
+  for (let i = 0; i < visitors.length; i++) {
+    const duck = visitors[i];
+    if (duck.isDragged) continue;
+    if (!duck.asset.image && duck.asset.loadPromise) {
+      // A slow first download must not consume the visitor's time on screen.
+      restartDuckAnimation(duck, now);
+      continue;
+    }
+    const pose = getDuckVisualState(duck, now);
+    if (pose.top > duckCanvasHeight + duckClearance(duck)) {
+      visitors.splice(i--, 1);
+      foregroundDucks.delete(duck);
+      if (duck === superSignDuck) {
+        superSignDuck = null;
+        finishEvent();
+      }
+    } else if (duck !== superSignDuck && !foregroundDucks.has(duck)) {
+      drawDuckToCanvas(duck, now);
+    }
+  }
   for (const duck of foregroundDucks) {
     if (!duck.isDragged) drawDuckToCanvas(duck, now);
   }
-  if (sign) drawDuckToCanvas(sign, now);
+  if (superSignDuck && !superSignDuck.isDragged) drawDuckToCanvas(superSignDuck, now);
   if (activeDuckDrag) {
     getDuckVisualState(activeDuckDrag.duck, now, 0);
     drawDuckToCanvas(activeDuckDrag.duck, now);
@@ -2600,18 +2532,13 @@ specialDucksToggleRow.addEventListener("pointerdown", (event) => {
     specialDucksHoldTimeoutId = 0;
     suppressSpecialDucksToggleClick = true;
 
-    if (specialDucksOnlyMode) {
-      specialDucksOnlyMode = false;
-      triggerSecretSpecialDucksVibration();
+    if (!areSpecialDucksEnabled() || !visibleSpecialDucks.length || hasActiveSuperEvent()) {
+      suppressSpecialDucksToggleClick = false;
       return;
     }
-
-    void preloadActiveSpecialDuckAssets().then(() => {
-      if (areSpecialDucksEnabled()) {
-        specialDucksOnlyMode = true;
-        triggerSecretSpecialDucksVibration();
-      }
-    });
+    specialDucksOnlyMode = !specialDucksOnlyMode;
+    syncDuckOdds();
+    triggerSecretSpecialDucksVibration();
   }, SUPER_EVENTS_HOLD_TRIGGER_MS);
 });
 
@@ -2659,7 +2586,7 @@ superEventsToggleRow.addEventListener("pointerdown", (event) => {
     superEventsHoldTimeoutId = 0;
     suppressSuperEventsToggleClick = true;
 
-    if (!triggerForcedRandomSuperEvent()) {
+    if (!startSuperEvent(true)) {
       suppressSuperEventsToggleClick = false;
     }
   }, SUPER_EVENTS_HOLD_TRIGGER_MS);

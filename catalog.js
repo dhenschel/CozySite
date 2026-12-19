@@ -36,22 +36,68 @@ const DUCK_CATALOG = [
 ];
 
 const DUCK_BY_FAMILY = new Map(DUCK_CATALOG.map(entry => [entry.family, entry]));
-// First roll for a special spawn, then distribute those spawns by rarity.
-// Event ducks are only available during the vision event.
-const SPECIAL_DUCK_CHANCE = 1 / 100;
-const RARITY_WEIGHTS = { uncommon: 4, rare: 2, epic: 1 };
+// Active seconds, independent of how many ducks cross the screen.
+const SPECIAL_INTERVAL = { min: 30, max: 150 };
+const EVENT_INTERVAL = { min: 600, max: 1800 };
+const RARITY_SHARES = { uncommon: .60, rare: .30, epic: .10 };
 const SPECIAL_DUCKS = DUCK_CATALOG.filter(isSpecialEntry);
+const RARITY_GROUPS = Object.entries(RARITY_SHARES).map(([rarity, share]) => ({
+  rarity, share, entries: SPECIAL_DUCKS.filter(entry => entry.rarity === rarity),
+}));
 
 function isSpecialEntry(entry) {
-  return Object.hasOwn(RARITY_WEIGHTS, entry.rarity);
+  return Object.hasOwn(RARITY_SHARES, entry.rarity);
 }
 
-function pickSpecialFamily(entries = SPECIAL_DUCKS) {
-  const total = entries.reduce((sum, entry) => sum + RARITY_WEIGHTS[entry.rarity], 0);
-  let roll = Math.random() * total;
-  for (const entry of entries) {
-    roll -= RARITY_WEIGHTS[entry.rarity];
-    if (roll < 0) return entry.family;
+function specialProbability(entry) {
+  const group = RARITY_GROUPS.find(group => group.rarity === entry.rarity);
+  return group ? group.share / group.entries.length : 0;
+}
+
+// Draw from the complete catalogue. Hiding a motif skips its visit without
+// transferring its probability to any of the remaining motifs.
+function pickSpecialEntry(random = Math.random) {
+  let roll = random();
+  for (const { share, entries } of RARITY_GROUPS) {
+    if (roll < share) return entries[Math.floor(random() * entries.length)];
+    roll -= share;
   }
-  return "duck";
+}
+
+function meanSeconds(interval) {
+  return (interval.min + interval.max) / 2;
+}
+
+function createEncounterClock(random = Math.random) {
+  function delay({ min, max }) {
+    return 1000 * (min + random() * (max - min));
+  }
+
+  let special = delay(SPECIAL_INTERVAL);
+  let event = delay(EVENT_INTERVAL);
+  let last = null;
+
+  function pause() {
+    last = null;
+  }
+
+  // Advance once per scene, never per duck. No catch-up bursts after a
+  // delayed frame. Pausing discards the timestamp but preserves both waits.
+  function tick(now, specialsEnabled, eventsEnabled) {
+    const elapsed = last === null ? 0 : Math.max(0, now - last);
+    last = now;
+    if (eventsEnabled) event -= elapsed;
+    if (specialsEnabled) special -= elapsed;
+    if (eventsEnabled && event <= 0) {
+      event = delay(EVENT_INTERVAL);
+      if (specialsEnabled && special <= 0) special = delay(SPECIAL_INTERVAL);
+      return "event";
+    }
+    if (specialsEnabled && special <= 0) {
+      special = delay(SPECIAL_INTERVAL);
+      return "special";
+    }
+    return null;
+  }
+  return { pause, tick };
 }

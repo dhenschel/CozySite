@@ -451,6 +451,14 @@ input[type="range"]::-moz-range-thumb {
   border: 2px solid var(--text);
 }
 .switch-row { cursor: pointer; min-height: 39px; touch-action: manipulation; }
+.switch-row small:not(:empty) {
+  display: block;
+  color: var(--muted);
+  font-size: .85rem;
+  line-height: 1.3;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
 .switch-row input {
   appearance: none;
   border: 2px solid var(--text);
