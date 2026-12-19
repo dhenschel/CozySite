@@ -38,7 +38,8 @@ function exportStudio(destination) {
   if (!script.includes('sampleResponse("') || /\bfetch\s*\(|<\/script/i.test(script)) {
     throw Error("Check the sample loader and script tags in tools/studio");
   }
-  const style = read("studio.css").replace(/url\(([^)]+)\)/g, (_, file) => 'url("' + dataUrl(file) + '")');
+  const style = read("studio.css").replace(/url\(([^)]+)\)/g, (_, file) => 'url("' + dataUrl(file) + '")')
+    + "\n" + read("../glow-picker.css");
   const licenses = read("../fonts/Fredoka-OFL.txt") + "\n" + read("../fonts/Nunito-OFL.txt");
   if (/<\/style/i.test(style) || licenses.includes("-->")) throw Error("Invalid embedded stylesheet or license");
   const policy = "default-src 'none'; script-src " + hash(script) + "; style-src " + hash(style) +
@@ -48,6 +49,7 @@ function exportStudio(destination) {
       () => '<meta http-equiv="Content-Security-Policy" content="' + policy + '">')
     .replace(/<link rel="icon" href="([^"]+)">/, (_, file) => '<link rel="icon" href="' + dataUrl(file) + '">')
     .replace(/<img id="originalDuck" src="([^"]+)"/, (_, file) => '<img id="originalDuck" src="' + dataUrl(file) + '"')
+    .replace('<link rel="stylesheet" href="../glow-picker.css">', "")
     .replace('<link rel="stylesheet" href="studio.css">', () => "<style>" + style + "</style>")
     .replace("</body>", () => "<!--\n" + licenses + "\n-->\n<script>" + script + "</script>\n</body>");
   if (!html.includes(policy) || !html.includes("<style>") || !html.includes("<script>") ||

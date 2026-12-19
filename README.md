@@ -73,6 +73,10 @@ Verweise in `classic/` prüfen.
   holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
 - **Entenregen → Leuchtkraft** bietet Aus, Sanft und Kräftig. Unter
   **Leuchtfarbe** stehen sechs Farben und eine freie Farbauswahl bereit.
+  Im bunten Feld öffnet sich die Farbauswahl mit Live-Vorschau. Den Farbton
+  am Regenbogen einstellen und im Farbfeld Helligkeit und Sättigung wählen
+  oder direkt einen Hex-Code wie `#87CEFF` eingeben. **Abbrechen** oder
+  **Esc** stellt die bisherige Farbe und Leuchtkraft wieder her.
   Wer bei ausgeschaltetem Licht eine Farbe wählt, aktiviert Sanft.
   Der Wechsel zu Tag bzw. Nacht stellt die zugehörige Leuchtstufe wieder
   her und behält die gewählte Farbe bis zum Zurücksetzen oder Neuladen.
@@ -598,10 +602,11 @@ Extremsituation. Ein älteres Handy sollte separat geprüft werden.
 
 ### Bildqualität und erste Übertragung
 
-- Der reguläre Start rief im Test 20 Dateien ab. Vorher waren es 17.
-  Die Summe der lokalen Dateigrößen sank von 700 auf 597 kB. Mit lokal
+- Der reguläre Start mit der neuen Farbauswahl rief im Test 22 Dateien ab.
+  Vorher waren es 17. Die Summe der lokalen Dateigrößen sank von 700
+  auf 611 kB. Mit lokal
   geschätzter gzip-Komprimierung der HTML-, CSS- und JS-Dateien und
-  unveränderten übrigen Dateien waren es rund 510 statt jetzt 362 kB.
+  unveränderten übrigen Dateien waren es rund 510 statt jetzt 367 kB.
   Netzwerkprotokoll, Servereinstellungen und Browsercache sind dabei
   nicht berücksichtigt. Die Offline-Werkzeuge sind davon unabhängig.
 - Die Datei für beide Wolkenfarben sank von 264.716 auf 147.826 Bytes.

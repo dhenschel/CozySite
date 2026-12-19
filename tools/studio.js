@@ -191,7 +191,14 @@
     if (current("glow") === "0") select("glow", 2);
     compose();
   }
-  $("customColor").addEventListener("input", e => setColor(e.target.value, true));
+  $("customColor").addEventListener("click", () => {
+    const strength = current("glow"), old = color, custom = !current("tint");
+    openGlowPicker($("customColor"), value => setColor(value, true), () => {
+      setColor(old, custom);
+      select("glow", strength);
+      compose();
+    }, preview.classList.contains("night"));
+  });
   $("scale").addEventListener("click", () => showSmall(!preview.classList.contains("mini")));
   $("pause").addEventListener("click", () => pause(!paused));
   test.addEventListener("click", () => playBlink(true));

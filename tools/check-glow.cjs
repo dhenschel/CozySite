@@ -16,11 +16,11 @@ async function run(browser) {
   await page.locator('[name=glowColor]').nth(2).click();
   assert.equal(await page.inputValue("#glowLevel"), "1");
   await page.click(".theme-switch");
+  await page.click("#customLight");
+  await page.fill(".glow-hex", "#c65ab2");
+  await page.click(".glow-apply");
   const actual = await page.evaluate(async () => {
     const next = () => new Promise(requestAnimationFrame);
-    const color = "#c65ab2";
-    lightPicker.value = color;
-    lightPicker.dispatchEvent(new Event("input", { bubbles: true }));
     await next();
     const result = [lightHex, lightRgb, !!lightPicker.closest(".selected")];
     const duck = duckPool[0];

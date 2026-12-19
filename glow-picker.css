@@ -1,0 +1,173 @@
+/* Kept independent of the settings panel so the same control also works offline. */
+dialog.glow-picker {
+  --surface: #fffefa;
+  --field: #e4f2fb;
+  --fg: #203753;
+  --rim: #203753;
+  color: var(--fg);
+  background: var(--surface);
+  border: 2px solid var(--rim);
+  border-radius: 26px;
+  padding: 14px 20px 20px;
+  width: min(358px, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  overscroll-behavior: contain;
+  box-shadow: 0 5px #11274538, 0 14px 54px #10244430;
+}
+dialog.glow-night {
+  --surface: #203461;
+  --field: #324d80;
+  --fg: #f6f9ff;
+  --rim: #819dc9;
+  color-scheme: dark;
+}
+dialog.glow-picker::backdrop { background: #10274736 }
+.glow-picker .glow-heading, .glow-picker .glow-code, .glow-picker .glow-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.glow-picker .glow-heading { margin-bottom: 12px }
+.glow-picker h2 { font: 600 1.56rem/1.1 Fredoka, sans-serif }
+.glow-picker .glow-sample {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, var(--glow-hex) 18%, transparent 68%), #11234a;
+  border-radius: 30px;
+  flex: 0 0 82px;
+  height: 48px;
+}
+.glow-sample img { width: 40px; height: 40px; transform: rotate(12deg) }
+.glow-picker .glow-plane {
+  position: relative;
+  height: clamp(95px, 25vh, 174px);
+  background: linear-gradient(transparent, black), linear-gradient(to right, white, var(--glow-hue));
+  box-shadow: inset 0 0 0 1px #0e234550;
+  border-radius: 16px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.glow-plane .glow-marker {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #152b47a3, 0 2px 6px #03163066;
+  background: var(--glow-hex);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.glow-plane .glow-range {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.glow-picker .glow-plane:has(:focus-visible), .glow-picker .glow-code:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+.glow-picker > input.glow-range {
+  --spectrum: linear-gradient(to right, red 12px, #ff0, lime, cyan, blue, #f0f, red calc(100% - 12px));
+  --handle: 0 0 0 1px #132949b5, 0 2px 5px #10244055;
+  grid-column: auto;
+  appearance: none;
+  display: block;
+  background: transparent;
+  touch-action: none;
+  cursor: pointer;
+  width: 100%;
+  margin: 6px 0;
+  height: 44px;
+  border: 0;
+  padding: 0;
+}
+.glow-picker > input.glow-range::before { display: none }
+.glow-picker > input.glow-range::-webkit-slider-runnable-track { height: 16px; border-radius: 16px; background: var(--spectrum) }
+.glow-picker > input.glow-range::-moz-range-track { height: 16px; border-radius: 16px; background: var(--spectrum) }
+.glow-picker > input.glow-range::-moz-range-progress { background: transparent }
+.glow-picker > input.glow-range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid white;
+  background: var(--glow-hue);
+  box-shadow: var(--handle);
+}
+.glow-picker > input.glow-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid white;
+  background: var(--glow-hue);
+  box-shadow: var(--handle);
+}
+.glow-picker .glow-code {
+  background: var(--field);
+  border-radius: 15px;
+  padding: 0 14px;
+  font: 550 .92rem Fredoka, sans-serif;
+  cursor: text;
+}
+.glow-code .glow-dot {
+  background: var(--glow-hex);
+  border: 1.5px solid #57698582;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  flex: none;
+}
+.glow-picker input.glow-hex {
+  outline: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  height: 48px;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font: 800 1.04rem Nunito, sans-serif;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.glow-picker .glow-error { color: #a52a3d; font-size: .85rem; white-space: nowrap }
+.glow-picker.glow-night .glow-error { color: #ffc2c9 }
+.glow-picker .glow-apply:disabled { opacity: .6; cursor: default }
+.glow-picker .glow-buttons { margin-top: 16px }
+.glow-picker .glow-buttons button { flex: 1; min-height: 44px; padding: 0 7px; font: 560 1.02rem Fredoka, sans-serif }
+.glow-picker .glow-cancel:is(:hover, :focus-visible) { background: var(--field) }
+.glow-picker .glow-apply {
+  border: 2px solid #203753;
+  color: #203753;
+  background: #ffce53;
+  box-shadow: inset 0 3px #ffe699, inset 0 -3px #f4ac31, 0 2px #203753;
+}
+.glow-picker .glow-apply:not(:disabled):hover { background-color: #ffdc72 }
+@media (max-width: 355px), (max-height: 465px) {
+  dialog.glow-picker { padding: 10px 15px 14px }
+  .glow-picker h2 { font-size: 1.32rem }
+  .glow-picker .glow-buttons { margin-top: 10px }
+  .glow-picker .glow-buttons button { font-size: .95rem }
+  .glow-picker .glow-sample { height: 40px; flex-basis: 62px }
+  .glow-sample img { width: 34px; height: 34px }
+}
+@media (max-height: 405px) and (min-width: 520px) {
+  dialog.glow-picker { width: min(600px, 100vw - 20px) }
+  dialog.glow-picker[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px }
+  .glow-picker .glow-heading { grid-column: 1 / -1; margin: 0 0 2px }
+  .glow-picker .glow-plane { grid-row: span 3; height: auto; min-height: 128px }
+  .glow-picker > input.glow-range, .glow-picker .glow-buttons { margin: 0 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.glow-picker[open] { animation: picker-in .16s ease-out }
+  @keyframes picker-in { from { opacity: 0; transform: translateY(6px) scale(.98) } }
+}

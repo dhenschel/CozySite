@@ -36,7 +36,7 @@ main { width: min(94%, 1136px); margin: auto; padding: clamp(16px, 3.6vh, 48px) 
 h1, h2, p, fieldset, legend { margin: 0; padding: 0; border: 0 }
 fieldset { min-width: 0 }
 button, input { font: inherit; margin: 0; color: inherit }
-button, summary, input:where([type=checkbox],[type=range],[type=file],[type=color],[type=radio]), label:not(.field) {
+button, summary, input:where([type=checkbox],[type=range],[type=file],[type=button],[type=radio]), label:not(.field) {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }

@@ -134,6 +134,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const glowLevelInput = document.getElementById("glowLevel");
 const lightStrength = document.getElementById("lightStrength");
 const lightPicker = document.getElementById("customLight");
+let glowDialog = null;
 const blinkToggle = document.getElementById("blinkToggle");
 const swatches = Array.from(form.elements.glowColor);
 const specialDucksToggleRow = document.getElementById("specialDucksToggleRow");
@@ -622,7 +623,7 @@ function startSuperEvent(preview = false) {
 }
 
 function advanceEncounters(now, paused) {
-  if (paused || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
+  if (paused || glowDialog?.open || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
     encounterClock.pause();
     return;
   }
@@ -1039,7 +1040,7 @@ function clearAttentionTimeout() {
 }
 
 function isAttentionTimerEligible() {
-  return !isRainPaused() && document.hasFocus();
+  return !glowDialog?.open && !isRainPaused() && document.hasFocus();
 }
 
 function pauseAttentionTimer() {
@@ -2911,7 +2912,21 @@ for (const input of swatches) {
     if (input.checked && !getGlowLevel()) selectLight(input.value);
   });
 }
-lightPicker.addEventListener("input", () => selectLight(lightPicker.value));
+lightPicker.addEventListener("click", () => {
+  const previous = lightHex;
+  const strength = glowLevelInput.value;
+  glowDialog = openGlowPicker(lightPicker, selectLight, () => {
+    glowLevelInput.value = strength;
+    syncLightStrength();
+    selectLight(previous, false);
+    refreshExistingDucks("asset");
+  }, nightModeToggle.checked);
+  syncAttentionTimer();
+  glowDialog.addEventListener("close", event => {
+    if (glowDialog === event.target) glowDialog = null;
+    syncAttentionTimer();
+  }, { once: true });
+});
 blinkToggle.addEventListener("change", requestDuckFrame);
 
 duckDepthToggle.addEventListener("change", () => {

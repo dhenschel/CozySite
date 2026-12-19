@@ -8,9 +8,11 @@
   <title>Entenwerkstatt · CozySite</title>
   <link rel="icon" href="../images/ducks/web/icon.png">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="../glow-picker.css">
   <script defer src="../catalog.js"></script>
   <script defer src="../rain-renderer.js"></script>
   <script defer src="../duck-blink.js"></script>
+  <script defer src="../glow-picker.js"></script>
   <script defer src="duck-source.js"></script>
   <script defer src="eye-detection.js"></script>
   <script defer src="studio.js"></script>
@@ -88,7 +90,7 @@
               <label title="Flieder"><input type="radio" name="tint" value="#ba99ff" aria-label="Flieder"></label>
               <label title="Eisblau"><input type="radio" name="tint" value="#62cbff" aria-label="Eisblau"></label>
               <label title="Mint"><input type="radio" name="tint" value="#5ce4c2" aria-label="Mint"></label>
-              <label class="rainbow" title="Eigene Farbe"><input type="color" id="customColor" value="#e8c93c" aria-label="Eigene Farbe"></label>
+              <label class="rainbow" title="Eigene Farbe"><input type="button" id="customColor" value="#e8c93c" aria-label="Eigene Farbe" aria-haspopup="dialog"></label>
             </div>
           </fieldset>
           <p>Das Licht siehst du nur in der Vorschau. Im Entenregen wählt jeder seine eigene Farbe.</p>

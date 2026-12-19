@@ -60,6 +60,16 @@ async function main() {
     const sample = await save(page);
     assert(!Object.hasOwn(sample.entry, "blinkStyle"));
     assert.equal(sample.entry.blinkSeconds, 8);
+    const custom = page.locator("#customColor");
+    await custom.click();
+    await page.locator(".glow-hex").fill("#8d48be");
+    await page.locator(".glow-apply").click();
+    assert.equal(await custom.inputValue(), "#8d48be");
+    await custom.click();
+    await page.locator(".glow-hex").fill("abc");
+    await page.waitForFunction(() => document.getElementById("customColor").value === "#aabbcc");
+    await page.locator(".glow-cancel").click();
+    assert.equal(await custom.inputValue(), "#8d48be");
     await page.locator("#scale").click();
     await page.waitForFunction(() => document.querySelector("#near canvas")?.getContext("2d")
       .getImageData(128, 128, 1, 1).data[3] > 200);

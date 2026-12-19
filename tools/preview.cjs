@@ -23,7 +23,7 @@ const pages = new Set([
   "/tools/logos.html", "/tools/logos.css", "/tools/logos.js",
   "/tools/studio.html", "/tools/studio.css", "/tools/studio.js",
   "/tools/eye-detection.js", "/tools/duck-source.js",
-  "/duck-blink.js", "/duck-art.js",
+  "/duck-blink.js", "/duck-art.js", "/glow-picker.js", "/glow-picker.css",
   "/index.html", "/impressum/index.html", "/datenschutz/index.html",
   "/classic/index.html", "/classic/style.css", "/classic/script.js",
   "/script.js", "/clouds.js", "/rain-renderer.js", "/i18n.js", "/game.js", "/style.css", "/legal.css",
