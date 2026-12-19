@@ -78,7 +78,8 @@ const root = document.documentElement;
 const duckRain = document.getElementById("duckRain");
 const duckBatch = document.getElementById("duckBatch");
 const cloudField = createCloudField();
-const cirrusField = createCirrusField(document.querySelector(".cirrus"));
+const cirrusLayer = document.querySelector(".cirrus");
+const cirrusField = createCirrusField(cirrusLayer);
 const windField = createWindField(document.querySelector(".wind"));
 let drawStars;
 let visibleClouds = [];
@@ -1255,6 +1256,8 @@ function syncWind() {
 
 function syncCloudStyle() {
   skySettings.cloudStyle = form.elements.cloudStyle.value;
+  // Swap just the artwork, preserving each wisp's position and animation clock.
+  cirrusLayer.dataset.style = skySettings.cloudStyle;
   requestDuckFrame();
 }
 

@@ -21,7 +21,9 @@ Die Tag- und Nachtansichten für **Watte** sind in `images/clouds.webp`
 enthalten. Sie werden beim Start gemeinsam geladen. Um sie nach Änderungen am
 Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
 `node tools/render-clouds.cjs` ausführen. Die Textur der Wolkenschleier
-entsteht mit `node tools/render-cirrus.cjs`.
+für **Watte** entsteht mit `node tools/render-cirrus.cjs`. Für **Pur** und
+**Comic** enthalten `images/cirrus-plain.svg` und `images/cirrus-comic.svg`
+je vier gezeichnete Formen. Sie werden erst beim jeweiligen Stilwechsel geladen.
 Bei Änderungen an den Webdateien die Versionsangaben in den HTML-Dateien
 und bei geänderten Bildern auch die App-Version anpassen.
 
@@ -84,6 +86,9 @@ Verweise in `classic/` prüfen.
   Federwolken zwischen 0 und 100 %. Sie starten bei 55 %, ziehen langsamer
   als die großen Wolken und werden bei Nacht schwächer. Bei 0 % bleiben
   nur die großen Wolken. Der Wolkenschalter und das Tempo gelten für beide.
+  Der Wolkenstil bestimmt auch die Form der Schleier. **Watte** zeigt weiche
+  Fasern, **Pur** flache Bänder und **Comic** runde Bögen. Beim Wechsel
+  behalten die Schleier ihre Position.
 - **Watte** kombiniert unregelmäßige, dichte Kerne mit durchscheinenden Rändern.
   Die einzelnen Teile behalten beim Skalieren ihre Proportionen. **Pur**
   trennt die Ebenen mit abgestuften Blautönen, **Comic** hat runde Bögen

@@ -150,17 +150,28 @@ button:disabled { opacity: .6; cursor: default; }
 }
 .night-mode .sky::before { opacity: 1; }
 
-.cirrus { --light: 1; }
+.cirrus { --light: 1; --wisps: url("images/cirrus.webp"); }
+.cirrus[data-style="plain"] { --wisps: url("images/cirrus-plain.svg"); }
+.cirrus[data-style="comic"] { --wisps: url("images/cirrus-comic.svg"); }
+/* The drawn skies have four rows. Cotton alternates the original two. */
+.cirrus:is([data-style="plain"], [data-style="comic"]) {
+  --sheet-height: 400%;
+  --second-row: calc(100% / 3);
+  --third-row: calc(200% / 3);
+}
 .night-mode .cirrus { --light: .29; }
 .cirrus i {
   position: absolute;
   left: 0;
   aspect-ratio: 4;
-  background: url("images/cirrus.webp") center top / 100% 200% no-repeat;
+  background: var(--wisps) center top / 100% var(--sheet-height, 200%) no-repeat;
   opacity: calc(var(--light) * var(--density) * var(--strength));
   transition: opacity .55s;
 }
-.cirrus i:nth-child(even) { background-position: center bottom; }
+/* Keep the same silhouette from repeating in the center of the initial sky. */
+.cirrus i:nth-child(even) { background-position-y: bottom; }
+.cirrus i:nth-child(2), .cirrus i:nth-child(8) { background-position-y: var(--second-row, bottom); }
+.cirrus i:nth-child(3), .cirrus i:nth-child(5) { background-position-y: var(--third-row, top); }
 .playing .cirrus { visibility: hidden; }
 
 .wind { position: absolute; inset: 0; }
