@@ -9,7 +9,9 @@ const software = process.argv.includes("--cpu");
 const url = "http://127.0.0.1:" + port + "/?glow=browser";
 
 async function fallback(browser) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  // Keep the first request at 256 even for the largest random foreground
+  // duck (76 × 1.75). Only the explicit upgrade below should request 512.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1.75 });
   const errors = [], originals = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("request", r => {
