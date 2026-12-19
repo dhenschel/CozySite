@@ -69,8 +69,10 @@ const goldLight = "#e8c93c";
 let lightHex = goldLight, lightRgb = [232, 201, 60];
 const NON_GLOWING_ASSET_SET = createDuckAssetSet("non_glowing_version");
 const rainGlowSets = [NON_GLOWING_ASSET_SET, generatedGlowSet(1), generatedGlowSet(2)];
-// Optional A/B comparison for the original seven Photoshop drawings.
-const glowTrial = new URLSearchParams(location.search).get("glow");
+// Published pages ignore all development links, including the old fall preview.
+const previewParams = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)
+  ? new URLSearchParams(location.search) : null;
+const glowTrial = previewParams?.get("glow");
 const fileGlowSets = glowTrial === "file" ? [
   NON_GLOWING_ASSET_SET, createDuckAssetSet("halfglowing_version", "_halfglow"),
   createDuckAssetSet("glowing_vesion", "_glow")
@@ -162,7 +164,7 @@ let attentionPopupTriggered = false;
 let attentionPopupPending = false;
 let guardianEventActive = false;
 let fallEventActive = false;
-const fallPreview = new URLSearchParams(location.search).get("event") === "fall"
+const fallPreview = previewParams?.get("event") === "fall"
   ? document.createElement("button") : null;
 let guardianEventRunId = 0;
 let guardianEventRestoreUi = false;
@@ -598,13 +600,15 @@ function finishEvent() {
   flushDeferredAttentionPopup();
 }
 
-function startSuperEvent(preview = false, previewFall = false) {
+function startSuperEvent(preview = false, requestedType = null) {
+  if (requestedType !== null && (!preview || !previewParams || !SUPER_EVENT_TYPES.includes(requestedType))) return false;
+  const previewFall = requestedType === "fall";
   if (hasActiveSuperEvent() || glowDialog?.open || game.open || album.open || document.hidden ||
       attentionPopup.open || (!previewFall && isAttentionPopupBlockingSuperEvents())) return false;
   eventPreviewActive = preview;
   if (preview) syncCollectionHint();
   const choices = reducedMotion.matches ? SUPER_EVENT_TYPES.filter(type => type !== "fall") : SUPER_EVENT_TYPES;
-  const type = previewFall ? "fall" : choices[Math.floor(Math.random() * choices.length)];
+  const type = requestedType ?? choices[Math.floor(Math.random() * choices.length)];
   if (type === "fall") {
     void triggerFallEvent(previewFall).finally(finishEvent);
     return true;
@@ -3158,9 +3162,22 @@ if (fallPreview) {
   fallPreview.dataset.i18n = "previewFall";
   fallPreview.addEventListener("click", () => {
     fallPreview.textContent = t("previewFall");
-    startSuperEvent(true, true);
+    startSuperEvent(true, "fall");
   });
   document.body.append(fallPreview);
+}
+if (previewParams) {
+  const openPreview = () => import("./tools/preview-menu.js").then(menu => menu.openPreview());
+  let taps = 0, lastTap = 0;
+  document.getElementById("panelTitle").addEventListener("click", () => {
+    const now = performance.now();
+    taps = now - lastTap < 600 ? taps + 1 : 1;
+    lastTap = now;
+    if (taps === 3) openPreview();
+  });
+  document.addEventListener("keydown", event => {
+    if (!event.repeat && event.ctrlKey && event.altKey && event.code === "KeyP") openPreview();
+  });
 }
 syncLanguage(language);
 setRainPaused(reducedMotion.matches);

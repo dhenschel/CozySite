@@ -1085,38 +1085,21 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
   transform: translateY(110%) rotate(18deg);
   transition: transform .28s ease-in;
 }
-.support-link:focus-visible .support-peek {
-  --greet: hello-wave;
-  --wink: hello-wink;
-  --close: hello-lid;
-}
+.support-link:focus-visible .support-peek { --greet: hello-wave; }
 .support-link:focus-visible .support-peek svg { transform: translateY(0) rotate(-8deg); }
 @media (hover: hover) {
-  .support-link:hover .support-peek {
-    --greet: hello-wave;
-    --wink: hello-wink;
-    --close: hello-lid;
-  }
+  .support-link:hover .support-peek { --greet: hello-wave; }
   .support-link:hover .support-peek svg {
     transform: translateY(0) rotate(-8deg);
     transition: transform .5s cubic-bezier(.22,1,.32,1);
   }
 }
-.hello-lid { opacity: 0 }
 @media (prefers-reduced-motion: no-preference) {
   .hello-wing { transform-origin: 50px 25px; animation: var(--greet, none) .94s .29s ease-in-out; }
-  .hello-eye { transform-origin: 40px 21px; animation: var(--wink, none) .31s .54s ease-in-out; }
-  .hello-lid { animation: var(--close, none) .31s .54s ease-in-out; }
 }
 @keyframes hello-wave {
   24%, 64% { transform: rotate(-37deg); }
   44%, 85% { transform: rotate(12deg); }
-}
-@keyframes hello-wink {
-  28%, 60% { transform: scaleY(0); }
-}
-@keyframes hello-lid {
-  28%, 60% { opacity: 1; }
 }
 @media (max-width: 1230px) {
   /* The gap between the compact footer and the dock is 16px. */

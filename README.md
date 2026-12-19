@@ -26,6 +26,22 @@ Für die Offline-Ausgabe `node tools/export-kit.cjs` ausführen. Im Ordner
 `output/CozySite-Werkzeuge/` führt `Start.html` durch alle drei Werkzeuge.
 Die drei verlinkten HTML-Dateien können jeweils einzeln geöffnet werden.
 
+**Verstecktes Testmenü**
+
+Auf der [lokalen Startseite](http://127.0.0.1:8173/) **Strg + Alt + P**
+drücken oder in den Einstellungen dreimal zügig auf die Überschrift tippen.
+Das Menü lädt erst dann. Es listet die Sonderenten aus dem Katalog auf
+und bietet für jedes Super-Event eine eigene Taste. Escape schließt es.
+
+Mit **Ente zeigen** erscheint ein einzelnes Motiv im oberen Bilddrittel.
+Zum Prüfen von Details den Regen vorher pausieren. Die Vorschauente lässt
+sich greifen und bleibt bis zum Ende ihres Falls vom Sammeln ausgeschlossen.
+Bei pausiertem Regen kann von den Events nur der Sturzflug starten.
+Die bisherige Zehn-Sekunden-Geste bleibt erhalten. Die URL-Optionen
+`?event=fall` und `?glow=…` werden nur auf dem eigenen Rechner
+(`localhost`, `127.0.0.1`, `[::1]`) ausgewertet. Das Testmenü liegt
+unter `tools/` und gehört nicht zur Veröffentlichung.
+
 Die Tag- und Nachtansichten für **Natur** sind in `images/clouds.webp`
 enthalten. Sie werden beim Start gemeinsam geladen. Um sie nach Änderungen am
 Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
@@ -83,9 +99,9 @@ Verweise in `classic/` prüfen.
 - **Bewegung → Blinzeln** animiert geeignete Motive. Die Enten blinzeln
   unabhängig voneinander und im Schnitt etwa alle acht Sekunden.
   Bei reduzierter Bewegung startet das Blinzeln ausgeschaltet.
-  Beim Zeigen auf Unterstützen und
-  beim Tastaturfokus winkt und zwinkert eine kleine Ente. Bei reduzierter
-  Bewegung schaut sie ohne Animation über den Rand.
+  Wenn du mit der Maus auf **Unterstützen** zeigst oder den Link per
+  Tastatur fokussierst, winkt eine kleine Ente mit offenen Augen.
+  Bei reduzierter Bewegung schaut sie ohne Animation über den Rand.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
   65 % ist die Voreinstellung. Bei 100 % geht das kräftigere Blau des
@@ -539,8 +555,8 @@ Quellen dürfen darüber liegen, um wiederholtes Laden zu vermeiden.
   Ein normales Blinzeln dauert 190 ms. Bei weniger als sechs Bildpunkten
   Augendurchmesser entfällt es. Für die Zeitlupe berechnet nur die
   Werkstatt zusätzliche Zwischenbilder. Die kleine Ente bei Unterstützen
-  zeigt eine weitere Möglichkeit. Körper, Flügel, Auge und Lid sind eigene
-  SVG-Teile. Nur der Flügel dreht sich um seinen Ansatz. Für ein winkendes
+  hat einen separaten SVG-Flügel, der sich beim Winken um seinen Ansatz
+  dreht. Beide Augen bleiben offen. Für ein winkendes
   Motiv im Regen wäre ein Körper ohne den Flügel, ein freigestellter
   Flügel und sein Drehpunkt nötig. Das Paketformat enthält derzeit die
   Augenbewegungen. [web.dev zu Bewegungen ohne Layoutänderung](https://web.dev/articles/animations-guide)
@@ -844,8 +860,15 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 
 ## Für später vorgemerkt
 
-- Aus den Entwürfen Schlummer, Federzug, Wolkenpost und Tagtraum ein
-  Logo wählen und die Wortmarke auf der Hauptseite erst danach austauschen.
+- Den Glow in Helligkeit und Reichweite getrennt abstimmen. Dafür weiter
+  transparente Originale ohne Leuchtrand verwenden. Zuerst bei gleichem
+  Radius die Helligkeit testen. Danach größere Radien mit 1.000 Enten in
+  WebGL und Canvas 2D vergleichen, auch auf einem älteren Handy. Körpergröße,
+  Greifbereich und Sammel-ID sollen unverändert bleiben.
+- Eine eigene lokale Ausgabe für Wallpaper Engine prüfen. Himmel und
+  Entenregen wiederverwenden, Bedienelemente standardmäßig ausblenden,
+  die Bildrate an die Vorgabe des Hosts anpassen und bei Pause auch die
+  Uhren anhalten. Die Website bleibt unabhängig davon nutzbar.
 - Optional die jetzt frei wählbaren Leuchtfarben als Sammelbelohnung anbieten.
 - Weitere Tiere und Sondervarianten entwerfen.
 - Zusätzliche Seltenheitsstufen wie „Legendär“ und „Mystisch“ für
@@ -857,10 +880,38 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
   Enten sollen von selbst zurückfallen, auch wenn sie kurz über den oberen
   Bildrand fliegen. Nur am unteren Rand endet der Fall.
 - Beim Hosting weitere HTTP-Header für den Schutz vor Einbettung prüfen.
-- Dezente Wetterereignisse wie einen kurzen Schauer mit anschließendem
-  Regenbogen ausprobieren.
 - Kleine Sammelbelohnungen ohne tägliche Aufgaben überlegen.
 - Statistiken haben niedrige Priorität.
+
+### Eventideen und Zeichenliste
+
+Die folgenden Szenen sind Entwürfe. Für den ersten Versuch reicht pro
+Motiv ein transparentes PNG mit etwa 950 Pixeln oder mehr für die Figur.
+Himmel, Licht und bewegte Effekte bleiben separat. Die Ente soll auch als
+kleines Motiv im Sammelbuch gut zu erkennen sein.
+
+| Reihenfolge | Was passiert? | Was braucht die Zeichnung? |
+| --- | --- | --- |
+| 1. Aufwind | Ein kurzer Schauer zieht durch. Eine Ente sinkt am Schirm, hält kurz in der Luft an und steigt dann gegen den ganzen Schwarm nach oben. Am Tag bleibt kurz ein blasser Regenbogen zurück. | Frontalansicht mit offenem, korallrotem Schirm, dessen gebogener Griff in einem Flügel liegt. Augen, Schnabel und Füße bleiben frei. Keine Tropfen ins PNG malen. |
+| 2. Flugschule | Die vorhandene Rückenente fliegt mit einer Reihe Küken durch die Wolken. Das letzte verpasst die Kurve. Die anderen warten, bis es aufgeschlossen hat. | Ein gelbes Küken in Rückenansicht mit winzigen Flügeln. Dasselbe Bild kann mehrfach mit leicht versetzter Bewegung auftauchen. Für einen ersten Bewegungstest genügt die vorhandene Rückenente in zwei Größen. |
+| 3. Gute Nacht | Eine müde Ente schwebt nachts ins Bild. Über ihr leuchten einige Sterne nacheinander als Entenumriss auf. Der letzte Stern sinkt als kleines Nachtlicht zur Mütze. | Eine Ente mit geschlossenen Augen und blauer Zipfelmütze. Den Bommel freihalten, die Sterne separat zeichnen und das automatische Blinzeln für dieses Motiv ausschalten. |
+| 4. Fenstergruß | Die Scheibe beschlägt an einer Stelle. Eine Ente wischt mit dem Flügel ein kleines Herz frei, schaut hindurch und rutscht langsam nach unten. | Eine neugierige Ente von vorn. Für den bewegten Flügel den Körper und diesen Flügel zusätzlich getrennt aufheben. Das Herz entsteht in der Animation. |
+
+Als Erstes den Aufwind mit einer einzigen Schirmente erproben. Die
+komplette Figur kann am Griff schaukeln. Eine zweite Pose wäre erst für
+einen zusammenklappenden Schirm nötig. Für die spätere Umsetzung die
+Effekte erst zum Event laden, die persönlichen Grafikeinstellungen
+berücksichtigen und auf zusätzliche Sammelaufgaben verzichten.
+
+Für das Feld **Was soll sich verändern?** in der
+[Entenwerkstatt](http://127.0.0.1:8173/tools/studio.html) eignet sich
+dieser erste Entwurf mit der Originalente als Vorlage.
+
+> Die Ente hält mit dem Flügel auf der rechten Bildseite den gebogenen
+> Griff eines geöffneten korallroten Regenschirms. Der kurze Stiel läuft
+> seitlich am Gesicht vorbei. Das leicht geneigte Schirmdach schwebt
+> knapp über dem Kopf und ist nur etwas breiter als die Ente. Beide Augen,
+> Schnabel und Füße bleiben sichtbar. Lass Regen und Windspuren weg.
 
 ## Sicherheit beim Veröffentlichen
 

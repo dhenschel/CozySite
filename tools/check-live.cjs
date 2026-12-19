@@ -34,7 +34,7 @@ async function checkLive() {
     console.log(path, "– HTML und Schutzregeln geprüft");
   }
 
-  for (const path of ["/tools/preview.cjs", "/README.md"]) {
+  for (const path of ["/tools/preview.cjs", "/tools/preview-menu.js", "/README.md"]) {
     const response = await request(origin + path);
     assert.equal(response.status, 404, path + " – Pages-Ausschlüsse prüfen");
   }

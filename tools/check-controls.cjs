@@ -35,7 +35,7 @@ const { chromium } = require("playwright");
     const blink = page.locator("#motionSettings #blinkToggle");
     const moves = () => link.evaluate(e => e.getAnimations({subtree:true})
       .map(a => a.animationName).filter(Boolean).sort());
-    const greeting = ["hello-lid", "hello-wave", "hello-wink"];
+    const greeting = ["hello-wave"];
     const box = await link.boundingBox();
     assert.deepEqual(await moves(), []);
     await link.hover();

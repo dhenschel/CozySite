@@ -72,7 +72,9 @@ async function play(page, interrupt) {
     // Measure the opaque hold itself, independently of the two fades and
     // the time spent loading. Sample a single pixel in the foreground.
     await page.waitForSelector("#fallEvent .fall-world:visible");
-    await page.waitForSelector("#fallEvent .fall-world[hidden]", { state: "attached", timeout: 15000 });
+    // Selector retries can miss the first few hundred milliseconds of the hold.
+    await page.waitForFunction(() => document.querySelector("#fallEvent .fall-world")?.hidden,
+      null, { polling: "raf", timeout: 15000 });
     const hold = await page.evaluate(async () => {
       const ctx = document.querySelector(".fall-view").getContext("2d");
       const start = performance.now();
@@ -132,6 +134,41 @@ async function check(browser) {
     delete document.visibilityState;
   }));
   assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function localMenu(browser) {
+  const page = await browser.newPage({ reducedMotion: "reduce", hasTouch: true, viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(7500);
+  const menu = page.getByRole("dialog", { name: "Lokale Vorschau" });
+  await page.goto(home, { waitUntil: "networkidle" });
+  await page.tap("#panelToggle");
+  await page.locator("#panelTitle").click({ clickCount: 3 });
+  await menu.waitFor();
+  assert.deepEqual(await menu.locator("select option").evaluateAll(opts => opts.map(o => o.value)),
+    await page.evaluate(() => SPECIAL_DUCKS.map(d => d.family)));
+  await menu.locator("select").selectOption("back_duck");
+  await menu.getByText("Ente zeigen").tap();
+  await page.waitForFunction(() => visitors[0]?.visual.size && visitors[0].asset.image);
+  const { left, top, size, displayHeight } = await page.evaluate(() => visitors[0].visual);
+  await page.touchscreen.tap(left + size / 2, top + displayHeight / 2);
+  assert(await page.evaluate(() => isRainPaused() && foregroundDucks.has(visitors[0]) &&
+    visitors[0].familyKey === "back_duck" && !localStorage.getItem("cozysite.ducks.ruecken")));
+  await page.click("#pauseToggle");
+  await page.keyboard.press("Control+Alt+p");
+  await menu.getByText("Du bist toll").click();
+  await page.waitForFunction(() => eventPreviewActive && superSignDuck?.preview);
+
+  // Serve this checkout under a non-loopback origin, entirely inside the test.
+  await page.route("https://cozy.invalid/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    await route.fulfill({ response: await page.request.get(home + path.slice(1)) });
+  });
+  await page.goto("https://cozy.invalid/?event=fall&glow=file", { waitUntil: "networkidle" });
+  await page.keyboard.press("Control+Alt+p");
+  assert(await page.evaluate(() => !fallPreview && !glowTrial && !startSuperEvent(true, "fall") &&
+    !performance.getEntriesByType("resource").some(r => r.name.includes("preview-menu.js"))));
+  assert.equal(await menu.count(), 0);
   await page.close();
 }
 
@@ -202,6 +239,7 @@ async function retry(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
+    await localMenu(browser);
     await check(browser);
     await natural(browser);
     await retry(browser);
