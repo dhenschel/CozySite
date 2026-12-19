@@ -11,7 +11,7 @@ const ENTER = CLICK + .9;
 // original time coordinates so the pond, shadow and fade stay in sync.
 const HIGH_SKY = 2.4;
 const BLACK = 6.52;
-const RETURN = 6.92;
+const RETURN = BLACK + 1;
 const END = RETURN + .78;
 
 function smooth(a, b, t) {
@@ -373,10 +373,14 @@ function play({ night, map, front, back, fallSubject, freeze, label, signal, res
       if (wind) rush(ctx, w, h, t, night);
       drawFirstPerson(ctx, w, h, air, panic, night);
       blink(ctx, w, h, 1 - smooth(.03, .35, air));
-    } else if (!returned) {
-      returned = true;
-      world.hidden = true;
-      restore();
+    } else {
+      if (!world.hidden) world.hidden = true;
+      // Let the rain and the controls settle behind the final part of the
+      // blackout. Keep the extra hold time free of hidden rain frames.
+      if (!returned && t >= RETURN - .4) {
+        returned = true;
+        restore();
+      }
     }
     if (t > 5.95) {
       ctx.globalAlpha = smooth(5.95, BLACK, t) * (1 - smooth(RETURN, END, t));

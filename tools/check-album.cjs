@@ -88,6 +88,39 @@ async function motion(browser) {
   console.log("New finds, counts, filters, keyboard, reduced motion and focus passed.");
 }
 
+async function rearDuck(browser) {
+  const page = await isolatedPage(browser, { reducedMotion: "reduce" });
+  await page.goto(url, { waitUntil: "networkidle" });
+  // Place a real special visitor in the paused rain. Neither the flight
+  // itself nor a long-press preview should be needed to find this motif.
+  const { x, y, blink, probability } = await page.evaluate(async () => {
+    localStorage.setItem("cozysite.ducks.classic", "7");
+    const entry = DUCK_BY_FAMILY.get("back_duck");
+    const duck = createCanvasDuck();
+    configureFreshDuckSpawn(duck, null, 0, entry.family);
+    await artStore.ensure(duck.asset, 256);
+    const x = innerWidth / 2, y = innerHeight / 2;
+    setDuckPath(duck, x - duck.size / 2, y - duck.size / 2, innerHeight, 12);
+    duck.driftStart = 0;
+    restartDuckAnimation(duck);
+    visitors.push(duck);
+    requestDuckFrame();
+    await new Promise(requestAnimationFrame);
+    return { x, y, blink: !!(entry.eyes || DUCK_EYES[entry.family]), probability: specialProbability(entry) };
+  });
+  assert.equal(blink, false);
+  await page.mouse.click(x, y);
+  await page.click("#albumToggle");
+  await page.waitForSelector('#albumPicture.ready:not(.silhouette)[src*="/back_duck.webp"]');
+  assert.equal(await page.textContent("#albumName"), "Ente von hinten");
+  assert.equal(await page.textContent("#albumRarity"), "Ungewöhnlich");
+  const odds = (await page.textContent("#albumNote")).match(/(\d+)\s+von\s+(\d+)/);
+  assert(odds && Math.abs(odds[1] / odds[2] - probability) < 1e-12, "Wrong special draw odds");
+  assert.deepEqual(await page.evaluate(() => ["classic", "ruecken"].map(
+    id => localStorage.getItem("cozysite.ducks." + id))), ["7", "1"]);
+  await page.close();
+}
+
 async function layouts(browser) {
   const page = await isolatedPage(browser, { reducedMotion: "reduce" });
   await page.goto(url, { waitUntil: "networkidle" });
@@ -189,6 +222,7 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     await motion(browser);
+    await rearDuck(browser);
     await layouts(browser);
     await largeAlbum(browser);
     assert.deepEqual(errors, []);

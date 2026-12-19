@@ -33,6 +33,17 @@ const DUCK_CATALOG = [
     id: "speed-" + number, family: number + "_duck", rarity: "event",
     names: { de: "Tempo " + number, en: "Speed " + number, fr: "Vitesse " + number, es: "Velocidad " + number },
   })),
+  {
+    "id": "ruecken",
+    "family": "back_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Ente von hinten",
+      "en": "Duck from behind",
+      "fr": "Canard de dos",
+      "es": "Pato de espaldas"
+    }
+  },
   // New ducks from tools/ducks.cjs are inserted above this line.
 ];
 

@@ -176,16 +176,16 @@ greifen kann. Angehobene Lieblinge bleiben weiter ganz vorne.
 
 Beim normalen Besuch entscheidet zuerst die Seltenheitsstufe. Danach sind
 alle Motive derselben Stufe gleich wahrscheinlich. Der aktuelle Katalog
-enthält je zwei Sonderenten pro Stufe.
+enthält drei ungewöhnliche, zwei seltene und zwei sehr seltene Sonderenten.
 
 | Stufe | Anteil der Besuche | Chance für ein bestimmtes Motiv pro Besuch | Mittlere Wartezeit für dieses Motiv |
 | --- | ---: | ---: | ---: |
-| Ungewöhnlich | 60 % | 30 % | 5 Minuten |
+| Ungewöhnlich | 60 % | 20 % | 7,5 Minuten |
 | Selten | 30 % | 15 % | 10 Minuten |
 | Sehr selten | 10 % | 5 % | 30 Minuten |
 
 Das Sammelbuch zeigt die Chance pro Auswahl einer Sonderente. Bei den
-sechs aktuellen Motiven sind das je nach Stufe **3 von 10**, **3 von 20**
+sieben aktuellen Motiven sind das je nach Stufe **1 von 5**, **3 von 20**
 oder **1 von 20**. Die gewöhnlichen Enten und das große Schild im Event
 zählen bei dieser Angabe nicht mit. Ausgeblendete Motive lassen ihren
 Termin aus. Die übrigen werden dadurch nicht häufiger.
@@ -204,16 +204,20 @@ den Flug. Mit aktivierter Einstellung für reduzierte Bewegung bleibt der
 Sturzflug von der zufälligen Auswahl ausgeschlossen.
 
 Der Mauszeiger folgt einer fallenden Ente. Erst beim simulierten Klick
-pausiert der Regen. Der Flug dauert mit Einstieg und Rückkehr etwa 12,6
+pausiert der Regen. Der Flug dauert mit Einstieg und Rückkehr etwa 13,2
 Sekunden. Zwischen den Wolken werden Hügel und ein Fluss sichtbar.
 Mit **Windspuren** lassen sich auch die Geschwindigkeitslinien im Flug
-abschalten. Im Teich treiben vier Enten um die freie Landestelle. Bei einem
+abschalten. Im Teich treiben vier Enten um die freie Landestelle. Vor der
+Rückkehr bleibt das Bild eine Sekunde lang dunkel. Bei einem
 Tabwechsel bricht der Flug ab. Pause und Einstellungen bleiben erhalten.
 
 Die drei Flugmodule und die Rückenansicht mit angehobenen Flügeln
 (`images/ducks/web/back_version/duck_back_wings_up.webp`, 384 × 384)
 werden erst bei Bedarf geladen. Das Brillen-Event behält seine eigene
-Rückenansicht. Die Enten im Teich teilen sich eine verkleinerte Kopie
+Rückenansicht. Die Ente mit angehobenen Flügeln ist im Regen als
+**Ente von hinten** (ungewöhnlich, Sammel-ID `ruecken`) zu finden.
+Die Enten im Sturzflug selbst bringen keine Funde.
+Die Enten im Teich teilen sich eine verkleinerte Kopie
 der normalen Ente mit einer Wasserfärbung an den Füßen. Die Landschaft
 wird einmal pro Flug gezeichnet, nur die Perspektive ändert sich laufend.
 
@@ -338,7 +342,7 @@ node tools/ducks.cjs add "mond.png" --de "Mondente" --en "Moon duck" --fr "Canar
   `node tools/ducks.cjs build --sheets-only`. Der Befehl überprüft
   alle Gruppen und lässt einzelne WebPs unberührt. Nicht mehr genutzte
   Bögen werden aufgelistet und bleiben für ältere Seiten im Cache
-  verfügbar. Bei den aktuellen sechs Sondermotiven gibt es weder Bögen
+  verfügbar. Bei den aktuellen sieben Sondermotiven gibt es weder Bögen
   noch einen zusätzlichen Index.
 - Beim PNG-Import übernimmt `--still` ein Motiv ohne automatische Augen.
   `--original` erhält die ursprünglichen Ränder innerhalb des Quadrats.

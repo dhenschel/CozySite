@@ -68,6 +68,23 @@ async function play(page, interrupt) {
   // Escape can cancel the approach. Also exercise a complete flight and
   // cancellation after the simulated click, including a pre-paused scene.
   if (!interrupt || before.paused) await afterClick(page);
+  if (!interrupt) {
+    // Measure the opaque hold itself, independently of the two fades and
+    // the time spent loading. Sample a single pixel in the foreground.
+    await page.waitForSelector("#fallEvent .fall-world:visible");
+    await page.waitForSelector("#fallEvent .fall-world[hidden]", { state: "attached", timeout: 15000 });
+    const hold = await page.evaluate(async () => {
+      const ctx = document.querySelector(".fall-view").getContext("2d");
+      const start = performance.now();
+      while (performance.now() - start < 1600) {
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        if (a < 255 || Math.max(r, g, b) > 20) break;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      return performance.now() - start;
+    });
+    assert(hold > 780 && hold < 1300, "Expected a one-second blackout, measured " + hold + " ms");
+  }
   if (interrupt) await interrupt();
   await restored(page, before, interrupt ? 5000 : 20000);
   if (!interrupt) assert(Date.now() - start > 10000, "Flight ended prematurely");
