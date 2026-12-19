@@ -4,8 +4,10 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { runInNewContext } = require("node:vm");
+const { promisify } = require("node:util");
+const execFile = promisify(require("node:child_process").execFile);
 const sharp = require("sharp");
-const { addDuck, openSource, readInput } = require("./ducks.cjs");
+const { addDuck, addDucks, openSource, readInput } = require("./ducks.cjs");
 const source = require("./duck-source.js");
 const root = path.join(__dirname, "..");
 
@@ -73,7 +75,130 @@ async function test(scratch) {
   assert(place.reframe);
   assert.equal(Math.max(place.dw, place.dh), 916);
   assert(Math.abs(place.dw / place.dh - place.width / place.height) < .003);
+  await testBatch(scratch, entry, draft.files[0].data.toString("base64"));
   console.log("Vorschau, PNG, Augen, .cozyduck, Größen, Zuschnitt, bestehende IDs und Schutz vor Überschreiben geprüft.");
+}
+
+async function testBatch(project, original, png) {
+  const local = file => path.join(project, file);
+  const home = local("index.html"), catalog = local("catalog.js");
+  const html = await fs.readFile(home, "utf8"), code = await fs.readFile(catalog, "utf8");
+  const make = id => ({ ...original, id, family: id + "_duck", names: { ...original.names, de: "Ente $& " + id } });
+  const first = make("sonne"), last = { ...make("mond"), blinkStyle: "double" };
+  const a = local("Sonne.cozyduck"), b = local("Blauer Mond.COZYDUCK"), bad = local("Fehler.cozyduck");
+  const pack = (file, entry, data = png) => fs.writeFile(file, JSON.stringify({ format: source.format, entry, png: data }));
+  await pack(a, first);
+  await pack(b, last);
+  await fs.writeFile(bad, "{");
+
+  // Run the actual CLI from a copy whose project root is the scratch folder.
+  await fs.mkdir(local("tools"));
+  for (const name of ["ducks.cjs", "duck-source.js", "eye-detection.js"]) {
+    await fs.copyFile(path.join(__dirname, name), local("tools/" + name));
+  }
+  const cli = (...args) => execFile(process.execPath, [local("tools/ducks.cjs"), "add", ...args], {
+    cwd: project, windowsHide: true, env: { ...process.env, NODE_PATH: require.resolve.paths("sharp").join(path.delimiter) },
+  });
+  const list = async () => (await fs.readdir(project, { recursive: true })).sort();
+  const before = await list();
+  const unchanged = async () => {
+    assert.equal(await fs.readFile(home, "utf8"), html);
+    assert.equal(await fs.readFile(catalog, "utf8"), code);
+    assert.deepEqual(await list(), before);
+  };
+  const write = (...files) => addDucks(files, { write: true }, project);
+  await assert.rejects(cli(a, "duck.png", "--write"), /nur fertige/);
+  await assert.rejects(cli(a, b, "--de", "Test", "--write"), /nur fertige/);
+  await assert.rejects(write(a, bad), /Fehler\.cozyduck/);
+  await assert.rejects(write(a, local("test.cozyduck")), /Sammel-ID/);
+  await pack(bad, { ...last, id: first.id });
+  await assert.rejects(write(a, bad), /Sammel-ID/);
+  await pack(bad, { ...last, family: first.family });
+  await assert.rejects(write(a, bad), /Bildname/);
+  await pack(bad, { ...last, names: { de: "Fehlt" } });
+  await assert.rejects(write(a, bad), /Namen/);
+  await unchanged();
+
+  // Fail after the first image set is already on disk.
+  await pack(bad, last, "AAAA");
+  await assert.rejects(write(a, bad), /Fehler\.cozyduck/);
+  await unchanged();
+  const existing = local("images/ducks/web/512/mond_duck.webp");
+  await fs.writeFile(existing, "occupied");
+  await assert.rejects(write(a, b), /bereits vorhanden/);
+  assert.equal(await fs.readFile(existing, "utf8"), "occupied");
+  await fs.unlink(existing);
+  await unchanged();
+
+  // Introduce deterministic external edits without timing races or test
+  // hooks in the production importer. Restore fs before every assertion.
+  const readFile = fs.readFile;
+  const changeBeforeLast = async change => {
+    let reads = 0;
+    fs.readFile = async (file, ...args) => {
+      if (file === b && ++reads === 2) await change();
+      return readFile(file, ...args);
+    };
+    try { await write(a, b); }
+    finally { fs.readFile = readFile; }
+  };
+  await assert.rejects(changeBeforeLast(() => fs.appendFile(b, "\n")), /während des Imports/);
+  await pack(b, last);
+  await unchanged();
+  const edited = local("images/ducks/non_glowing_version/sonne_duck.png");
+  await assert.rejects(changeBeforeLast(() => fs.writeFile(edited, "external")), /parallel/);
+  assert.equal(await fs.readFile(edited, "utf8"), "external");
+  await fs.unlink(edited);
+  await unchanged();
+  const lock = local(".duck-import.lock");
+  await assert.rejects(changeBeforeLast(() => fs.writeFile(lock, "new owner")), /Importsperre/);
+  assert.equal(await fs.readFile(lock, "utf8"), "new owner");
+  await fs.unlink(lock);
+  await unchanged();
+
+  const changeAfterVersion = async change => {
+    const rename = fs.rename;
+    let changed = false;
+    fs.rename = async (from, to) => {
+      await rename(from, to);
+      if (to === home && !changed) {
+        changed = true;
+        await change();
+      }
+    };
+    try { await write(a, b); }
+    finally { fs.rename = rename; }
+  };
+  await assert.rejects(changeAfterVersion(() => fs.appendFile(catalog, "\n// external")), /parallel/);
+  assert.equal(await readFile(catalog, "utf8"), code + "\n// external");
+  await fs.writeFile(catalog, code);
+  await unchanged();
+  const pending = catalog + ".duck-import";
+  await assert.rejects(changeAfterVersion(() => fs.writeFile(pending, "partial")), /parallel/);
+  assert.equal(await fs.readFile(pending, "utf8"), "partial");
+  await fs.unlink(pending);
+  await unchanged();
+
+  const preview = await addDucks([a, b], {}, project);
+  assert.deepEqual(preview.map(item => item.entry), [first, last]);
+  assert(preview.every(item => item.files.every(file => !file.data && file.bytes > 0)));
+  assert.match((await cli(a, b)).stdout, /2\/2.*Blauer Mond/);
+  await unchanged();
+  const { stdout } = await cli(a, b, "--write");
+  assert.match(stdout, /1\/2.*Sonne/);
+  assert.match(stdout, /2\/2.*Blauer Mond/);
+  const entries = text => runInNewContext(text + "\nDUCK_CATALOG");
+  const updated = await fs.readFile(catalog, "utf8");
+  assert.equal(JSON.stringify(entries(updated)), JSON.stringify([...entries(code), first, last]));
+  const next = await fs.readFile(home, "utf8");
+  assert.notEqual(next, html);
+  const version = /catalog\.js\?v=duck-\d+/;
+  assert.equal(next.replace(version, ""), html.replace(version, ""));
+  assert.deepEqual(await list(), [...before, ...preview.flatMap(item => item.files.map(file => path.normalize(file.name)))].sort());
+  for (const item of preview) for (const file of item.files) {
+    assert.equal((await fs.stat(local(file.name))).size, file.bytes);
+  }
+  console.log("Stapelimport mit zwei Paketen, Konflikten, parallelen Änderungen und Rücknahme bei Fehlern geprüft.");
 }
 
 (async () => {
