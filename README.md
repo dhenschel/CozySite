@@ -47,8 +47,8 @@ Verweise in `classic/` prüfen.
 - Die Enten lassen sich mit der Maus oder einem Finger greifen und ziehen.
   Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
   auf kleinen Bildschirmen und 1.000 ab 921 Pixeln Breite.
-- Unter **Entenregen → Größe nach Tiefe (Test)** lässt sich die Perspektive
-  versuchsweise einschalten. Die hinterste Ente erscheint 60 % kleiner,
+- **Entenregen → Größe nach Tiefe** ist beim Start und nach dem
+  Zurücksetzen eingeschaltet. Die hinterste Ente erscheint 60 % kleiner,
   die vorderste 75 % größer. Bei gleichem Grundtempo benötigt die hinterste
   Ente rund dreimal so lange für einen Durchlauf wie die vorderste.
   Sie schwingt auch weniger weit zur Seite und nimmt etwas Farbe vom
@@ -56,7 +56,9 @@ Verweise in `classic/` prüfen.
   wirkt zusätzlich.
   Eine einzelne Ente und das große Schild-Event behalten ihre Größe.
   Zum direkten Vergleich den Regen pausieren und den Schalter umlegen.
-  Beim Start und nach dem Zurücksetzen ist der Versuch ausgeschaltet.
+  Beim Loslassen behalten Schwingen und Drehung auch am unteren Rand
+  dasselbe Tempo wie weiter oben. `node tools/check-motion.cjs` vergleicht
+  die Flugbahn nach mehrmaligem Greifen in verschiedenen Höhen.
 - Das Auge blendet die Bedienleisten aus. Ein weiteres Antippen oder Escape
   holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
@@ -151,11 +153,11 @@ enthält je zwei Sonderenten pro Stufe.
 | Selten | 30 % | 15 % | 10 Minuten |
 | Sehr selten | 10 % | 5 % | 30 Minuten |
 
-Ausgeblendete Motive lassen ihren Termin aus. Die übrigen werden dadurch
-nicht häufiger. Das Sammelbuch zeigt den Durchschnitt pro Motiv im normalen
-Regen. Die zusätzliche Chance auf das große Schild im Event ist darin nicht
-enthalten. Die Angaben sind Mittelwerte, einzelne Besuche können deutlich
-früher oder später eintreffen.
+Das Sammelbuch zeigt die Chance pro Auswahl einer Sonderente. Bei den
+sechs aktuellen Motiven sind das je nach Stufe **3 von 10**, **3 von 20**
+oder **1 von 20**. Die gewöhnlichen Enten und das große Schild im Event
+zählen bei dieser Angabe nicht mit. Ausgeblendete Motive lassen ihren
+Termin aus. Die übrigen werden dadurch nicht häufiger.
 
 Zehn Sekunden auf **Besondere Enten** schalten die Vorschau ein oder aus.
 Zehn Sekunden auf **Super-Events** starten eine zufällige Eventvorschau.
@@ -346,6 +348,14 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 
 - Den Schriftzug und die Ente daneben als gemeinsames Logo überarbeiten.
 - Weitere Tiere und Sondervarianten entwerfen.
+- Zusätzliche Seltenheitsstufen wie „Legendär“ und „Mystisch“ für
+  besonders seltene Motive erwägen. Anteile erst mit größerem Katalog
+  anhand simulierter Besuche festlegen.
+- Wurfphysik beim Greifen ausprobieren. Die letzte Bewegung vor dem
+  Loslassen bestimmt die Richtung und Geschwindigkeit des Wurfs nach
+  oben oder unten. Nach oben geworfene
+  Enten sollen von selbst zurückfallen, auch wenn sie kurz über den oberen
+  Bildrand fliegen. Nur am unteren Rand endet der Fall.
 - Beim Hosting weitere HTTP-Header für den Schutz vor Einbettung prüfen.
 - Dezente Wetterereignisse wie einen kurzen Schauer mit anschließendem
   Regenbogen ausprobieren.

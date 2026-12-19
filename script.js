@@ -404,26 +404,15 @@ function visibleRainFamily(family) {
   return isDuckHidden(DUCK_BY_FAMILY.get(family)) ? "duck" : family;
 }
 
-function averageWait(seconds) {
-  const minutes = Math.round(seconds / 6) / 10;
-  return t("averageWait").replace("{minutes}", minutes.toLocaleString(language));
-}
-
 function isPreviewing() {
   return specialDucksOnlyMode || eventPreviewActive;
 }
 
-function syncDuckOdds() {
+function syncCollectionHint() {
   const count = document.getElementById("specialCount");
   count.hidden = !hasHiddenDucks();
   count.textContent = "(" + visibleSpecialDucks.length + "/" + SPECIAL_DUCKS.length + ")";
-  const preview = isPreviewing();
-  const share = visibleSpecialDucks.reduce((sum, entry) => sum + specialProbability(entry), 0);
-  document.getElementById("specialWait").textContent = !preview && areSpecialDucksEnabled() && share
-    ? averageWait(meanSeconds(SPECIAL_INTERVAL) / share) : "";
-  document.getElementById("eventWait").textContent = !preview && areSuperEventsEnabled()
-    ? averageWait(meanSeconds(EVENT_INTERVAL)) : "";
-  document.getElementById("collectionHint").textContent = t(preview ? "preview" : "hint");
+  document.getElementById("collectionHint").textContent = t(isPreviewing() ? "preview" : "hint");
 }
 
 function syncDuckVisibility() {
@@ -434,7 +423,7 @@ function syncDuckVisibility() {
     if (duck.spawnMode !== "normal" || duck.normalFamilyKey === "duck" || numberedDuckRainMode) continue;
     if (duck.familyKey !== visibleRainFamily(duck.normalFamilyKey)) refreshDuckAssetVariant(duck);
   }
-  syncDuckOdds();
+  syncCollectionHint();
   requestDuckFrame();
 }
 
@@ -534,7 +523,7 @@ function triggerSecretSpecialDucksVibration() {
 function finishEvent() {
   if (eventPreviewActive) {
     eventPreviewActive = false;
-    syncDuckOdds();
+    syncCollectionHint();
   }
   flushDeferredAttentionPopup();
 }
@@ -542,7 +531,7 @@ function finishEvent() {
 function startSuperEvent(preview = false) {
   if (hasActiveSuperEvent() || isAttentionPopupBlockingSuperEvents()) return false;
   eventPreviewActive = preview;
-  if (preview) syncDuckOdds();
+  if (preview) syncCollectionHint();
   const type = SUPER_EVENT_TYPES[Math.floor(Math.random() * SUPER_EVENT_TYPES.length)];
   if (type === "super-sign") {
     triggerSuperEventVibration();
@@ -1086,7 +1075,7 @@ function setActionLabel(button, key) {
 
 function syncLanguage(code) {
   setLanguage(code);
-  syncDuckOdds();
+  syncCollectionHint();
   languagePicker.value = language;
   document.getElementById("localeCode").textContent = language.toUpperCase();
   setActionLabel(uiVisibilityToggle, root.classList.contains("ui-hidden") ? "show" : "hide");
@@ -2347,8 +2336,8 @@ function resetToDefaults() {
   syncAllControls();
   syncGlowLevelForMode(getModeKey());
   syncSpawnToggleDefaults();
-  syncDuckOdds();
-  duckDepthToggle.checked = false;
+  syncCollectionHint();
+  duckDepthToggle.checked = true;
   cloudToggle.checked = starToggle.checked = windToggle.checked = true;
   customCloudCount = false;
   for (const range of skyRanges) {
@@ -2526,8 +2515,6 @@ specialDucksToggle.addEventListener("change", () => {
   syncDuckVisibility();
 });
 
-superEventsToggle.addEventListener("change", syncDuckOdds);
-
 specialDucksToggleRow.addEventListener("pointerdown", (event) => {
   if ((event.pointerType === "mouse" && event.button !== 0) || specialDucksHoldTimeoutId) {
     return;
@@ -2543,7 +2530,7 @@ specialDucksToggleRow.addEventListener("pointerdown", (event) => {
       return;
     }
     specialDucksOnlyMode = !specialDucksOnlyMode;
-    syncDuckOdds();
+    syncCollectionHint();
     triggerSecretSpecialDucksVibration();
   }, SUPER_EVENTS_HOLD_TRIGGER_MS);
 });

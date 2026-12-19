@@ -86,6 +86,22 @@ const duckAlbum = (() => {
     noticeTimer = setTimeout(() => { notice.hidden = true; }, 3100);
   }
 
+  function specialOdds(entry) {
+    // Hidden draws are skipped, so always use the full catalogue. Prefer a
+    // simple exact fraction, even when a tier's share splits unevenly.
+    const probability = specialProbability(entry);
+    let odds;
+    for (let draws = 1; draws <= 1000; draws++) {
+      const hits = Math.round(probability * draws);
+      if (hits && Math.abs(hits / draws - probability) < Number.EPSILON) {
+        odds = t("chanceRatio").replace("{hits}", hits).replace("{draws}", draws);
+        break;
+      }
+    }
+    odds ??= probability.toLocaleString(language, { style: "percent", maximumSignificantDigits: 3 });
+    return t("specialOdds").replace("{odds}", odds);
+  }
+
   function syncVisibility() {
     const entry = DUCK_CATALOG[selected];
     visibility.hidden = !isSpecialEntry(entry);
@@ -103,11 +119,11 @@ const duckAlbum = (() => {
     if (isSpecialEntry(entry)) {
       if (isDuckHidden(entry)) notes.push(t("duckHidden"));
       else if (isPreviewing()) notes.push(t("preview"));
-      else if (enabled) notes.push(averageWait(meanSeconds(SPECIAL_INTERVAL) / specialProbability(entry)));
+      else if (enabled) notes.push(specialOdds(entry));
     } else if (!count) {
       notes.push(t(entry.rarity === "event" ? "eventHint" : "albumHint"));
     }
-    document.getElementById("albumNote").textContent = notes.join(" · ");
+    document.getElementById("albumNote").textContent = notes.join("\n");
     document.getElementById("albumPaused").hidden = enabled;
     showAll.hidden = enabled && !hasHiddenDucks();
     document.getElementById("albumStorageWarning").hidden = !duckStorageBlocked;
