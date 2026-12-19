@@ -64,6 +64,10 @@ const MOTION_UPDATE_KEYS = new Set([
 const GLOWING_ASSET_SET = createDuckAssetSet("glowing_vesion", "_glow");
 const HALF_GLOWING_ASSET_SET = createDuckAssetSet("halfglowing_version", "_halfglow");
 const NON_GLOWING_ASSET_SET = createDuckAssetSet("non_glowing_version");
+// Opt-in comparison. The guardian event still uses a real URL in a DOM image.
+const glowTrial = new URLSearchParams(location.search).get("glow");
+const makeGlow = glowTrial === "browser" ? createRainGlow() : null;
+const rainGlowSets = makeGlow ? [NON_GLOWING_ASSET_SET, generatedGlowSet(1), generatedGlowSet(2)] : null;
 const VISION_EVENT_NUMBER_DUCK_VARIANTS = DUCK_CATALOG
   .filter(entry => entry.rarity === "event")
   .map(({ family }) => ({
@@ -209,8 +213,28 @@ function createDuckAssetSet(folder, suffix = "") {
   };
 }
 
+function generatedGlowSet(level) {
+  const byKey = {};
+  for (const [family, body] of Object.entries(NON_GLOWING_ASSET_SET.byKey)) {
+    byKey[family] = { body, family, level, sourceWidth: 1229, sourceHeight: 1229, image: null };
+  }
+  return { baseKey: "duck", base: byKey.duck, byKey };
+}
+
 function loadDuckAsset(asset) {
   if (asset.loadPromise) return asset.loadPromise;
+  if (asset.body) {
+    asset.loadPromise = loadDuckAsset(asset.body).then(body => {
+      if (body.image) {
+        asset.image = makeGlow(body.image, asset.level, asset.family);
+        requestDuckFrame();
+      } else {
+        asset.loadPromise = null;
+      }
+      return asset;
+    });
+    return asset.loadPromise;
+  }
 
   asset.loadPromise = new Promise((resolve) => {
     const probe = new Image();
@@ -433,6 +457,7 @@ function areSuperEventsEnabled() {
 
 function getActiveDuckAssetSet() {
   const glowLevel = getGlowLevel();
+  if (rainGlowSets) return rainGlowSets[glowLevel];
 
   if (glowLevel >= 2) {
     return GLOWING_ASSET_SET;
@@ -1282,6 +1307,9 @@ function measureRainCadence(now) {
   // Only reduce resolution after a full slow second. Reset when the user
   // reduces the load. Physics, UI and pointer positions stay in CSS pixels.
   const floor = smallFlock ? .75 : .5;
+  if (!rainRenderer && !smallFlock && average > 30 && duckDevicePixelRatio <= .5) {
+    cacheRotations = true;
+  }
   if (average > 23 && duckDevicePixelRatio > floor) {
     qualityLimit = Math.max(floor, Math.floor(duckDevicePixelRatio * 3) / 4);
     resizeDuckCanvas();
@@ -1352,39 +1380,165 @@ function requestDuckFrame() {
   duckRenderLoopFrame = window.requestAnimationFrame(drawDuckRainFrame);
 }
 
-function getDuckSprite(asset, size, haze = 0) {
+// Limit the backing pixels of Canvas 2D copies, independently of the source
+// images. The WebGL renderer has its own texture budget.
+const duckSpriteBudget = 32 * 1024 * 1024;
+const duckSpriteGroups = new WeakMap();
+const duckSprites = new Set();
+let duckSpriteBytes = 0;
+let duckSpriteFrame = 0;
+let duckSpriteLimit = 1229;
+
+// Last resort for slow software drawing. At half resolution copying a
+// pre-rotated image to an integer pixel is much cheaper than resampling it
+// for every position. Limit the angle error to half a backing pixel at the
+// outermost corner. Never snap a held or recently lifted duck.
+const rotationBudget = 20 * 1024 * 1024;
+const rotations = new Map();
+let cacheRotations = false, rotationBytes = 0, newRotations = 0;
+
+function dropRotation(duck, item) {
+  rotationBytes -= item.side * item.side * 4;
+  item.ctx.canvas.width = 0;
+  rotations.delete(duck);
+}
+
+function drawCachedRotation(duck, image, x, y, size, angle) {
+  if (size > 150) return false;
+  // Fast spinning ducks would pay for both a repaint and a copy every frame.
+  const previous = duck.lastCacheAngle;
+  duck.lastCacheAngle = angle;
+  if (previous !== undefined && Math.abs(angle - previous) * size > .7) return false;
+  let item = rotations.get(duck);
+  if (!item || item.image !== image || item.size !== size || Math.abs(angle - item.angle) * size > .7) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const extent = Math.ceil(size * (Math.abs(c) + Math.abs(s))) + 2;
+    if (item && (item.side < extent || item.side > extent + 12)) {
+      dropRotation(duck, item);
+      item = null;
+    }
+    if (!item) {
+      const side = extent + 4;
+      const bytes = side * side * 4;
+      if (newRotations >= 48 || rotationBytes + bytes > rotationBudget) return false;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = side;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return false;
+      item = { ctx, side };
+      rotations.set(duck, item);
+      rotationBytes += bytes;
+      newRotations++;
+    }
+    const { ctx, side } = item;
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, side, side);
+    ctx.setTransform(c, s, -s, c, side / 2, side / 2);
+    ctx.drawImage(image, -size / 2, -size / 2, size, size);
+    item.angle = angle;
+    item.image = image;
+    item.size = size;
+  }
+  item.frame = duckSpriteFrame;
+  duckContext.resetTransform();
+  duckContext.drawImage(item.ctx.canvas, Math.round(x - item.side / 2), Math.round(y - item.side / 2));
+  return true;
+}
+
+function spriteGroup(image) {
+  let group = duckSpriteGroups.get(image);
+  if (!group) {
+    group = { copies: new Map(), frame: -1, hazeMask: 0 };
+    duckSpriteGroups.set(image, group);
+  }
+  return group;
+}
+
+function advanceDuckSpriteFrame() {
+  if (rainRenderer || duckDevicePixelRatio > .5 || duckPool.length < 150) cacheRotations = false;
+  newRotations = 0;
+  if (rotations.size) {
+    for (const [duck, item] of rotations) {
+      if (!cacheRotations || item.frame !== duckSpriteFrame) dropRotation(duck, item);
+    }
+  }
+  // Never evict a copy used in the last frame. Otherwise a working set just
+  // above the budget could cause every duck to be repainted on every frame.
+  if (duckSpriteBytes > duckSpriteBudget || duckSpriteFrame % 120 === 0) {
+    for (const entry of duckSprites) {
+      if (entry.frame === duckSpriteFrame) continue;
+      if (duckSpriteBytes <= duckSpriteBudget && duckSpriteFrame - entry.frame < 120) continue;
+      entry.copies.delete(entry.key);
+      duckSprites.delete(entry);
+      duckSpriteBytes -= entry.sprite.width * entry.sprite.height * 4;
+      entry.sprite.width = 0;
+    }
+  }
+  duckSpriteFrame++;
+  if (rainRenderer) return;
+
+  // Count image/tint pairs, not ducks. All size tiers up to 512px for one
+  // square pair use 1.33 MiB. Halving the cap fits four times as many pairs.
+  let motifs = 0;
+  let pairs = 0;
+  for (const duck of duckPool) {
+    if (!duck.asset.image) continue;
+    const group = spriteGroup(duck.asset.image);
+    if (group.frame !== duckSpriteFrame) {
+      motifs++;
+      group.frame = duckSpriteFrame;
+      group.hazeMask = 0;
+    }
+    const bit = 1 << Math.round(duck.haze / .11);
+    if (group.hazeMask & bit) continue;
+    group.hazeMask |= bit;
+    pairs++;
+  }
+  // Keep the normal single-motif rain sharp even with all five depth tints.
+  duckSpriteLimit = motifs <= 1 || pairs <= 3 ? 1229 :
+    pairs <= 24 ? 512 : pairs <= 96 ? 256 : pairs <= 384 ? 128 : 64;
+}
+
+function getDuckSprite(asset, size, haze = 0, limit = 1229) {
   const pixels = size * duckDevicePixelRatio;
   // Small, distant ducks lose their outlines if a rotating draw samples
   // only a few pixels of a much larger sprite.
-  const width = pixels <= 32 ? 32 : pixels <= 64 ? 64 : pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512;
-  if (!haze && (pixels > width || asset.sourceWidth <= width)) return asset.image;
+  const tier = pixels <= 32 ? 32 : pixels <= 64 ? 64 : pixels <= 128 ? 128 :
+    pixels <= 256 ? 256 : pixels <= 512 ? 512 : pixels <= 1024 ? 1024 : 1229;
+  const width = Math.min(tier, limit);
+  const image = asset.image;
+  if (!image.paintSprite && !haze && (asset.sourceWidth <= width || pixels > 512)) return image;
 
-  asset.thumbnails ??= {};
   // Cache a few distances on the 2D path. Tint only the painted pixels,
   // keeping silhouettes opaque even where two distant ducks overlap.
   const night = haze && nightModeToggle.checked;
-  const key = haze ? width + ":" + haze + ":" + night : width;
-  if (!asset.thumbnails[key]) {
+  const key = width * 1000 + (night ? 100 : 0) + Math.round(haze * 100);
+  const copies = spriteGroup(image).copies;
+  let entry = copies.get(key);
+  if (!entry) {
     const sprite = document.createElement("canvas");
     sprite.width = width;
     sprite.height = Math.round(getDuckDisplayHeight(width, asset));
     const context = sprite.getContext("2d");
-    if (!context) {
-      return asset.image;
-    }
+    if (!context) return image.body || image;
 
     context.imageSmoothingQuality = "high";
-    context.drawImage(asset.image, 0, 0, width, sprite.height);
+    if (image.paintSprite) image.paintSprite(context, width);
+    else context.drawImage(image, 0, 0, width, sprite.height);
     if (haze) {
       context.globalCompositeOperation = "source-atop";
       context.fillStyle = "rgb(" + (night ? NIGHT_HAZE : DAY_HAZE).join(",") + ")";
       context.globalAlpha = haze;
       context.fillRect(0, 0, sprite.width, sprite.height);
     }
-    asset.thumbnails[key] = sprite;
+    entry = { sprite, copies, key, frame: duckSpriteFrame };
+    copies.set(key, entry);
+    duckSprites.add(entry);
+    duckSpriteBytes += sprite.width * sprite.height * 4;
   }
 
-  return asset.thumbnails[key];
+  entry.frame = duckSpriteFrame;
+  return entry.sprite;
 }
 
 function createCanvasDuck() {
@@ -1620,9 +1774,11 @@ function getDuckVisualState(duck, now, progress = getDuckAnimationProgress(duck,
 
 function refreshDuckAssetVariant(duck, assetSet = getActiveDuckAssetSet()) {
   if (duck.isDragged) {
+    duck.refreshOnRelease = true;
     return;
   }
 
+  duck.refreshOnRelease = false;
   const { size, displayHeight } = duck;
   applyDuckAssetVariant(
     duck,
@@ -1798,6 +1954,7 @@ function releaseDuck(pointerId, keepInFront = false) {
   setDuckDragState(duck, false, now);
   activeDuckDrag = null;
   continueDuckMotion(duck, lastX, lastY, currentRotation, now);
+  if (duck.refreshOnRelease) refreshDuckAssetVariant(duck);
   requestDuckFrame();
 }
 
@@ -1914,11 +2071,16 @@ function isDuckPointHit(duck, x, y, now = performance.now()) {
   const rotatedY = localX * sin + localY * cos;
   const scale = getDuckScale(duck, now);
 
-  const u = rotatedX / (visual.size * scale) + .5;
-  const v = rotatedY / (visual.displayHeight * scale) + .5;
+  let u = rotatedX / (visual.size * scale) + .5;
+  let v = rotatedY / (visual.displayHeight * scale) + .5;
+  if (duck.asset.body) {
+    const glow = duck.asset.image;
+    u = (u - glow.x) / glow.span;
+    v = (v - glow.y) / glow.span;
+  }
   if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
   // Don't collect a transparent corner or a halo over a different duck.
-  const asset = duck.asset;
+  const asset = duck.asset.body || duck.asset;
   if (asset.hitMask === undefined) {
     const sprite = getDuckSprite(asset, 128 / duckDevicePixelRatio);
     try {
@@ -2150,12 +2312,16 @@ function drawDuckToCanvas(duck, now) {
 
   const angle = pose.rotation * Math.PI / 180;
   const haze = duck.isDragged ? 0 : duck.haze;
+  const priority = duck.isDragged || duck.spawnMode === "super-sign";
   if (rainRenderer) {
-    rainRenderer.draw(duck.asset, x, y, pose.size * scale, pose.displayHeight * scale, angle, 1, haze);
+    rainRenderer.draw(duck.asset, x, y, pose.size * scale, pose.displayHeight * scale, angle, 1, haze, priority);
     return;
   }
-  const image = getDuckSprite(duck.asset, pose.size * scale, haze);
+  const front = priority || foregroundDucks.has(duck);
+  const image = getDuckSprite(duck.asset, pose.size * scale, haze, front ? 1229 : duckSpriteLimit);
   const ratio = duckDevicePixelRatio;
+  if (cacheRotations && !front && pose.size === pose.displayHeight &&
+      drawCachedRotation(duck, image, x * ratio, y * ratio, pose.size * scale * ratio, angle)) return;
   const cos = Math.cos(angle) * ratio * scale;
   const sin = Math.sin(angle) * ratio * scale;
   duckContext.setTransform(cos, sin, -sin, cos, x * ratio, y * ratio);
@@ -2186,6 +2352,7 @@ function drawCloud({ asset, x, y, width, height }) {
 
 function drawDuckRainFrame(now = performance.now()) {
   duckRenderLoopFrame = 0;
+  advanceDuckSpriteFrame();
   const paused = isRainPaused();
   const night = nightModeToggle.checked;
   if (!paused) measureRainCadence(now);
@@ -2637,7 +2804,7 @@ syncResponsiveControlLimits();
 setVisionEventVisible(false);
 setGuardianEventVisible(false);
 setUiHidden(false);
-setNightMode(false);
+setNightMode(glowTrial === "browser" || glowTrial === "file");
 setPanelExpanded(false);
 resetToDefaults();
 syncAttentionTimer();

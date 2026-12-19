@@ -3,12 +3,12 @@
 const element = id => document.getElementById(id);
 const sourceSize = 950;
 const glowSize = 1229;
-// Pixel centers and radial falloff measured on the existing Photoshop exports.
+const makeGlow = createRainGlow();
 // The misspelling in "glowing_vesion" is part of the site's asset paths.
 const variants = [
   { folder: "non_glowing_version", suffix: "" },
-  { folder: "halfglowing_version", suffix: "_halfglow", x: 623, y: 606, inner: 0, outer: 547 },
-  { folder: "glowing_vesion", suffix: "_glow", x: 632, y: 618, inner: 193.5, outer: 610 },
+  { folder: "halfglowing_version", suffix: "_halfglow", level: 1 },
+  { folder: "glowing_vesion", suffix: "_glow", level: 2 },
 ];
 
 function surface(size) {
@@ -19,27 +19,9 @@ function surface(size) {
   return ctx;
 }
 
-function addGlow(duck, { x, y, inner, outer }) {
+function addGlow(duck, { level }) {
   const ctx = surface(glowSize);
-  const layer = ctx.createImageData(glowSize, glowSize);
-  const data = layer.data;
-  for (let row = 0, i = 0; row < glowSize; row++) {
-    const dy = row - y;
-    for (let col = 0; col < glowSize; col++, i += 4) {
-      const dx = col - x;
-      const r = Math.sqrt(dx * dx + dy * dy);
-      if (r >= outer) continue;
-      // Half linear, half smoothstep. The center is hidden by the original art.
-      const t = Math.max(0, (r - inner) / (outer - inner));
-      data[i] = 232;
-      data[i + 1] = 201;
-      data[i + 2] = 60;
-      data[i + 3] = 255 * (1 - t * (.5 + t * (1.5 - t)));
-    }
-  }
-  ctx.putImageData(layer, 0, 0);
-  const inset = Math.floor((glowSize - sourceSize) / 2);
-  ctx.drawImage(duck, inset, inset);
+  makeGlow(duck, level).paintSprite(ctx, glowSize);
   return ctx.canvas;
 }
 
