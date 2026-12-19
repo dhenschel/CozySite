@@ -1476,6 +1476,10 @@ function drawCachedRotation(duck, image, x, y, size, angle) {
   let item = rotations.get(duck);
   if (!item || item.image !== image || item.tint !== image.haloFill ||
       item.size !== size || Math.abs(angle - item.angle) * size > tolerance) {
+    // Put the next copy just ahead in the direction of rotation. Its
+    // useful interval now spans both sides of the actual angle, still
+    // within the same half-pixel bound even on a sudden reversal.
+    if (previous !== undefined) angle += Math.sign(angle - previous) * tolerance * .85 / size;
     const c = Math.cos(angle), s = Math.sin(angle);
     const square = Math.abs(c) + Math.abs(s);
     // Bound the light by its circle and the body by its rotated box.

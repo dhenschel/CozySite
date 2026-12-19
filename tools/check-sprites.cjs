@@ -33,6 +33,7 @@ const scene = {
 runInNewContext(source.match(/^function getDuckDisplayHeight.*?\n}/ms)[0] + "\n" +
   source.slice(source.indexOf("const duckSpriteBudget"), source.indexOf("function createCanvasDuck")) +
   "\nthis.bytes = () => duckSpriteBytes; this.limit = () => duckSpriteLimit;" +
+  "\nthis.angle = duck => rotations.get(duck).angle;" +
   "\nthis.angles = () => rotationBytes; this.enable = () => {cacheRotations = true};", scene);
 
 const asset = glow();
@@ -108,6 +109,20 @@ assert.equal(turns, 3);
 assert(!rotate(first, .35));
 assert(!rotate(first, 0));
 assert.equal(turns, 3);
+// The prepared angle can lead by a fraction of a pixel. Every sample
+// must be within the same bound, including the instant rotation reverses.
+for (const light of [0, 1, 2]) {
+  const duck = { asset:glow() };
+  duck.asset.image.light = light;
+  const start = turns;
+  for (let i = 0; i <= 400; i++) {
+    const angle = .001 * (i < 200 ? i : 400 - i);
+    assert(rotate(duck, angle));
+    const radius = light ? 56 : 100 * Math.SQRT1_2;
+    assert(Math.abs(angle - scene.angle(duck)) * radius < .5);
+  }
+  assert(turns - start < 38, "Slow rotations should reuse both sides of the cached angle");
+}
 for (let i = 0; i < 16; i++) {
   scene.advanceDuckSpriteFrame();
   const successful = scene.duckPool.filter(duck => rotate(duck));
