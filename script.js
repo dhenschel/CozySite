@@ -1131,16 +1131,18 @@ function syncCirrus(paused = isRainPaused()) {
 }
 
 function syncWind() {
+  const choice = form.elements.windStyle.value;
+  const style = choice === "auto" ? skySettings.skyStyle : choice;
   windField.configure(windToggle.checked ? form.elements.wind.value : "off",
-    skySettings.windCount, form.elements.windStyle.value);
+    skySettings.windCount, style);
   requestDuckFrame();
 }
 
-function syncCloudStyle() {
-  skySettings.cloudStyle = form.elements.cloudStyle.value;
+function syncSkyStyle() {
+  skySettings.skyStyle = form.elements.skyStyle.value;
   // Swap just the artwork, preserving each wisp's position and animation clock.
-  cirrusLayer.dataset.style = skySettings.cloudStyle;
-  requestDuckFrame();
+  cirrusLayer.dataset.style = skySettings.skyStyle;
+  syncWind();
 }
 
 function getActiveThemeColor() {
@@ -2345,11 +2347,10 @@ function resetToDefaults() {
     if (range === cloudCount) range.value = defaultCloudCount();
     updateSkyValue(range);
   }
-  form.elements.cloudStyle.value = "cotton";
-  syncCloudStyle();
+  form.elements.skyStyle.value = "cotton";
   form.elements.wind.value = "soft";
-  form.elements.windStyle.value = "fibers";
-  syncWind();
+  form.elements.windStyle.value = "auto";
+  syncSkyStyle();
   requestRender(true);
 }
 
@@ -2476,7 +2477,7 @@ cloudToggle.addEventListener("change", () => {
   if (!cloudToggle.checked) restoreSkyQuality();
   requestDuckFrame();
 });
-for (const radio of form.elements.cloudStyle) radio.addEventListener("change", syncCloudStyle);
+for (const radio of form.elements.skyStyle) radio.addEventListener("change", syncSkyStyle);
 starToggle.addEventListener("change", requestDuckFrame);
 windToggle.addEventListener("change", syncWind);
 for (const radio of form.elements.wind) radio.addEventListener("change", syncWind);

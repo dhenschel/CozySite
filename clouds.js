@@ -28,11 +28,25 @@ function createCloudSprites(night, style, atlas) {
     return sprites;
   }
 
-  function puff(height, color, shape) {
+  function puff(height, color, shape, highlight) {
     return sprite(height * 2, ctx => {
       ctx.scale(2, 2);
+      const path = new Path2D(shape);
+      ctx.fillStyle = style === "plain" ? color : night ? "#5265a4" : "#b5dafa";
+      ctx.fill(path);
+      if (style === "plain") return;
+      // Cel shading stays inside its own lobe, including when a duck
+      // passes between the lobes. Keep the top edges free of outlines.
+      ctx.clip(path);
+      ctx.save();
+      ctx.translate(-4, -height * .11);
       ctx.fillStyle = color;
-      ctx.fill(new Path2D(shape));
+      ctx.fill(path);
+      ctx.restore();
+      if (highlight) {
+        ctx.fillStyle = night ? "#dae7ff" : "#ffffff";
+        ctx.fill(new Path2D(highlight));
+      }
     });
   }
 
@@ -41,37 +55,39 @@ function createCloudSprites(night, style, atlas) {
       ? ["#5d7cae", "#738fc0", "#85a1cf", "#9eb6df"]
       : ["#d3ebff", "#e2f3ff", "#edf8ff", "#ffffff"];
     return {
-      crown: puff(198, back, "M4 123 C4 53 60 4 131 4 C205 4 252 54 252 121 Q252 194 123 194 Q4 194 4 123Z"),
-      left: puff(150, left, "M4 94 Q4 52 52 47 C91 -22 243 -7 252 94 Q252 146 117 146 Q4 146 4 94Z"),
-      right: puff(146, right, "M4 97 C4 38 63 4 132 4 C198 4 252 45 252 91 Q252 142 137 142 Q4 142 4 97Z"),
-      base: puff(82, front, "M4 49 C4 25 36 14 67 19 C112 -9 167 4 184 24 C221 15 252 30 252 49 Q252 78 181 78 H80 Q4 78 4 49Z"),
-      mound: puff(190, back, "M4 120 C4 91 25 65 64 58 C96 -26 252 -17 252 111 Q252 186 143 186 Q4 186 4 120Z"),
-      billow: puff(190, back, "M4 112 C4 2 117 -28 174 45 C222 47 252 80 252 121 Q252 186 125 186 Q4 186 4 112Z"),
-      bank: puff(82, front, "M4 54 C4 27 42 13 83 23 C126 -8 181 3 202 30 Q252 24 252 55 Q252 77 218 77 H38 Q4 77 4 54Z"),
+      crown: puff(152, back, "M47 148Q4 148 4 105Q4 4 105 4H151Q252 4 252 105Q252 148 209 148Z"),
+      left: puff(112, left, "M56 108A52 52 0 0 1 56 4H193Q252 4 252 63Q252 108 207 108Z"),
+      right: puff(122, right, "M32 118Q4 118 4 90Q4 4 90 4H195A57 57 0 0 1 195 118Z"),
+      base: puff(60, front, "M30 56A26 26 0 0 1 30 4H226A26 26 0 0 1 226 56Z"),
+      mound: puff(152, back, "M32 148Q4 148 4 120Q4 4 131 4H182Q252 4 252 74Q252 148 178 148Z"),
+      billow: puff(152, back, "M74 148Q4 148 4 78Q4 4 78 4H102Q252 4 252 120Q252 148 224 148Z"),
+      bank: puff(60, front, "M18 56A14 14 0 0 1 18 28H76Q83 4 114 4H226A26 26 0 0 1 226 56Z"),
     };
   }
 
   // Rounded shoulders and a warm, scalloped front echo the duck's feathers.
   const [back, left, right, front] = night
-    ? ["#96acdc", "#6e88bc", "#8099cb", "#b3c7ed"]
-    : ["#fffaf0", "#e0eff9", "#f1f5f9", "#fffef8"];
+    ? ["#95a7df", "#8195ce", "#9cadde", "#b5c5ee"]
+    : ["#fff6df", "#ebf5ff", "#fffaec", "#fffdf7"];
   return {
     crown: puff(206, back, `M4 128 C4 89 26 58 61 51 C76 17 108 3 143 3
-      C202 3 252 54 252 123 C252 185 193 202 124 202 C41 202 4 185 4 128Z`),
+      C202 3 252 54 252 123 C252 185 193 202 124 202 C41 202 4 185 4 128Z`,
+      "M86 46Q99 17 130 17Q145 18 136 25Q111 31 96 50Q82 60 86 46Z"),
     left: puff(156, left, `M5 101 C5 73 23 54 52 54 C61 22 89 5 124 5
       C189 5 251 43 251 98 Q251 145 146 146 C113 146 93 141 89 137
-      C58 163 5 143 5 101Z`),
+      C58 163 5 143 5 101Z`, "M73 40Q85 17 113 17Q129 20 113 27Q95 32 83 45Q69 53 73 40Z"),
     right: puff(160, right, `M4 87 C4 33 49 4 104 4 C150 4 177 27 185 49
       C224 44 252 68 252 103 C252 143 210 157 177 144 C158 162 122 156 112 149
-      C50 156 4 147 4 87Z`),
+      C50 156 4 147 4 87Z`, "M38 44Q52 19 83 17Q98 18 84 26Q62 31 48 47Q33 57 38 44Z"),
     base: puff(92, front, `M4 53 C4 31 30 18 57 23 C78 -1 124 0 147 17
       C176 7 202 14 212 30 C235 25 252 40 252 56 C252 75 225 83 196 77
       C177 90 151 90 126 83 C98 94 70 88 60 81 C27 86 4 73 4 53Z`),
     mound: puff(190, back, `M5 129 C5 80 46 61 71 65 C78 34 104 28 123 31
       C155 -16 228 3 233 71 C269 103 254 166 198 174 Q152 194 82 182
-      Q5 182 5 129Z`),
+      Q5 182 5 129Z`, "M139 34Q155 11 179 16Q188 20 179 24Q160 26 149 38Q135 45 139 34Z"),
     billow: puff(190, back, `M3 121 C3 61 37 4 91 4 C127 4 151 18 168 48
-      C205 35 250 64 252 113 C255 169 221 188 130 186 Q3 188 3 121Z`),
+      C205 35 250 64 252 113 C255 169 221 188 130 186 Q3 188 3 121Z`,
+      "M34 57Q45 24 77 18Q93 16 81 26Q57 37 44 61Q31 72 34 57Z"),
     bank: puff(84, front, `M16 63 Q16 37 52 39 C68 10 97 12 111 19 C146 -6 190 6 207 37
       Q242 33 248 62 C249 75 223 76 201 76 H45 Q16 77 16 63Z`),
   };
@@ -112,10 +128,12 @@ const cottonProfiles = [
   ["right", "base", "left", "bank"],
 ];
 
-function layoutCloud(cloud, variation, cotton) {
+function layoutCloud(cloud, variation, style) {
   const shape = cloudProfiles[cloud.profile];
-  const [height, x, span, left, leftRise, right, rightRise, base, baseRise] =
+  const [aspect, x, span, left, leftRise, right, rightRise, base, baseRise] =
     cloudProfiles[0].map((v, i) => v + (shape[i] - v) * variation);
+  const cotton = style === "cotton";
+  const height = style === "plain" ? aspect * .64 : aspect;
   const profile = variation === 0 ? 0 : cloud.profile;
   const names = cotton ? cottonProfiles[profile] : [
     ["crown", "mound", "billow"][profile % 3], "left", "right", profile % 2 ? "bank" : "base",
@@ -136,7 +154,7 @@ function layoutCloud(cloud, variation, cotton) {
   place(2, 1 - right / 2, right, .93, rightRise);
   place(3, .50 + (x - .5) * .22, base, 1, baseRise);
   cloud.variation = variation;
-  cloud.cotton = cotton;
+  cloud.style = style;
 }
 
 // Give each cloud the space between the midpoints to its neighbors. Ducks
@@ -202,7 +220,7 @@ function createCloudField() {
   cottonAtlas.decoding = "async";
   cottonAtlas.onload = cottonAtlas.onerror = requestDuckFrame;
   cottonAtlas.src = versionedUrl("images/clouds.webp");
-  let cotton = false;
+  let style;
   const desktopClouds = [
     // Phase of the journey, vertical position, depth, profile, size offset.
     // Each of the two speeds has four evenly spaced phases in the first
@@ -245,13 +263,13 @@ function createCloudField() {
   function update(now, width, height, count, night, paused, settings) {
     const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 : 0;
     lastFrame = paused ? 0 : now;
-    const key = settings.cloudStyle + (night ? "-night" : "-day");
+    const key = settings.skyStyle + (night ? "-night" : "-day");
     if (palette !== key) {
       // Avoid flashing cartoon shapes while the default sky is loading.
       // A failed download falls back to Comic, even on a paused frame.
-      if (settings.cloudStyle === "cotton" && !cottonAtlas.complete) return [];
-      cotton = settings.cloudStyle === "cotton" && cottonAtlas.naturalWidth > 0;
-      sprites = createCloudSprites(night, settings.cloudStyle, cottonAtlas);
+      if (settings.skyStyle === "cotton" && !cottonAtlas.complete) return [];
+      style = settings.skyStyle === "cotton" && !cottonAtlas.naturalWidth ? "comic" : settings.skyStyle;
+      sprites = createCloudSprites(night, style, cottonAtlas);
       palette = key;
     }
     const mobile = width < DESKTOP_LAYOUT_BREAKPOINT;
@@ -293,12 +311,15 @@ function createCloudField() {
         cloud.variation = undefined;
       }
       if (i >= active) continue;
-      const span = unit * (.66 + .63 * cloud.depth) * (1 + cloud.offset * sizeVariation);
-      if (cloud.variation !== variation || cloud.cotton !== cotton) layoutCloud(cloud, variation, cotton);
+      const envelope = unit * (.66 + .63 * cloud.depth) * (1 + cloud.offset * sizeVariation);
+      // The soft atlas includes a translucent fringe. Leave that space
+      // around the opaque vector silhouettes without moving their centers.
+      const span = style === "cotton" ? envelope : envelope * .85;
+      if (cloud.variation !== variation || cloud.style !== style) layoutCloud(cloud, variation, style);
       cloud.wave += dt * (.15 + cloud.depth * .16);
       // Include both off-screen margins in the journey. A new size changes
       // the distance travelled per second without changing the wrap time.
-      const x = cloud.phase * width + (2 * cloud.phase - 1) * extent * span;
+      const x = cloud.phase * width + (2 * cloud.phase - 1) * extent * envelope;
       const y = height * cloud.level + Math.cos(cloud.wave) * unit * .05;
       for (let j = 0; j < cloud.parts.length; j++) {
         const slice = cloud.parts[j];
@@ -323,37 +344,53 @@ function createCloudField() {
   return { update };
 }
 
-// Bake the luminous core and diffuse halo together. Two color temperatures
-// fit alongside the cloud and duck textures in the rain renderer.
+// Only two star sprites are active at a time. Changing the artwork keeps
+// the same stars, their positions and their twinkle phases.
 function createStarField() {
-  function sprite(tint) {
+  function sprite(style, warm) {
     const image = document.createElement("canvas");
     image.width = image.height = 64;
     const ctx = image.getContext("2d", { willReadFrequently: true });
-    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    glow.addColorStop(0, "#ffffff");
-    glow.addColorStop(.18, "#ffffff");
-    glow.addColorStop(.28, tint + "eb");
-    glow.addColorStop(.4, tint + "54");
-    glow.addColorStop(.64, tint + "19");
-    glow.addColorStop(1, tint + "00");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, 64, 64);
+    if (style === "plain") {
+      ctx.fillStyle = warm ? "#fff" : "#cfe5ff";
+      ctx.arc(32, 32, 17, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (style === "comic") {
+      ctx.fillStyle = warm ? "#ffcf57" : "#fff3c9";
+      ctx.fill(new Path2D("M29 4Q32 -2 35 4Q40 24 59 29Q66 32 59 35Q40 40 35 60Q32 66 29 60Q24 40 5 35Q-2 32 5 29Q24 24 29 4Z"));
+      ctx.fillStyle = "#fff";
+      ctx.fill(new Path2D("M32 17L36 28L46 32L36 36L32 47L28 36L18 32L28 28Z"));
+    } else {
+      const tint = warm ? "#ffe2b6" : "#c5dfff";
+      const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      glow.addColorStop(0, "#ffffff");
+      glow.addColorStop(.18, "#ffffff");
+      glow.addColorStop(.28, tint + "eb");
+      glow.addColorStop(.4, tint + "54");
+      glow.addColorStop(.64, tint + "19");
+      glow.addColorStop(1, tint + "00");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 64, 64);
+    }
     return { image, sourceWidth: 64, sourceHeight: 64 };
   }
 
-  const warm = sprite("#ffe2b6");
-  const cool = sprite("#c5dfff");
+  let style, warm, cool;
   const stars = [];
   let lastFrame = 0;
   return function draw(now, width, height, paused, drawSprite, settings) {
     const dt = lastFrame && !paused ? Math.min(now - lastFrame, 100) : 0;
     lastFrame = paused ? 0 : now;
+    if (style !== settings.skyStyle) {
+      style = settings.skyStyle;
+      warm = sprite(style, true);
+      cool = sprite(style, false);
+    }
     // Keep existing stars in place when the user changes count or size.
     while (stars.length < settings.starCount) {
       const bright = stars.length % 4 === 0;
       stars.push({
-        asset: Math.random() < .35 ? warm : cool,
+        warm: Math.random() < .35,
         brightness: bright ? 1 : randomBetween(.67, .97),
         offset: bright ? randomBetween(.35, 1) : randomBetween(-.7, -.1),
         x: randomBetween(.02, .98),
@@ -368,7 +405,7 @@ function createStarField() {
       star.phase += star.speed * dt;
       const light = .83 + .11 * Math.sin(star.phase) + .06 * Math.sin(star.phase * 2.71);
       const size = Math.max(1, settings.starSize * (1 + spread * star.offset));
-      drawSprite(star.asset, star.x * width, star.y * height, size, size, star.brightness * light);
+      drawSprite(star.warm ? warm : cool, star.x * width, star.y * height, size, size, star.brightness * light);
     }
   };
 }
@@ -603,7 +640,30 @@ function createWindField(container) {
     }
   }
 
-  const painters = { fibers: paintFibers, fog: paintFog, curl: paintCurl, breeze: paintBreeze };
+  // Two slim, independently stretching strokes for the minimalist sky.
+  function paintLines({ ctx, distance, phase }, strong, night) {
+    const t = (distance + phase) / 77;
+    const bend = 12 * Math.sin(t);
+    const length = 105 + 21 * Math.cos(t * .81);
+    ctx.translate(canvasWidth / 2, canvasHeight / 2);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = night ? "#cee6ff85" : "#ffffffbc";
+    ctx.lineWidth = strong ? 3.2 : 2;
+    ctx.beginPath();
+    ctx.moveTo(-length, -bend);
+    ctx.bezierCurveTo(-52, bend * 1.8, 41, -bend * 1.8, length, bend);
+    ctx.stroke();
+    ctx.lineWidth *= .7;
+    ctx.beginPath();
+    ctx.moveTo(-52 + 28 * Math.sin(t), 14);
+    ctx.quadraticCurveTo(8, 14 - bend * .5, 65 + 33 * Math.cos(t), 14);
+    ctx.stroke();
+  }
+
+  const painters = {
+    cotton: paintFibers, plain: paintLines, comic: paintCurl,
+    fibers: paintFibers, fog: paintFog, curl: paintCurl, breeze: paintBreeze,
+  };
   let paint = paintFibers;
 
   function configure(value, count, style) {

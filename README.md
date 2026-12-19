@@ -17,11 +17,11 @@ node tools/preview.cjs
 Der Server lauscht nur auf der lokalen IPv4-Adresse. Strg+C beendet ihn.
 Die Website selbst benötigt weder Node.js noch einen Build. Für die
 WebP-Konvertierung aus den unveränderten PNGs siehe [Konvertierungsskript](tools/convert-ducks.cjs).
-Die Tag- und Nachtansichten für **Watte** sind in `images/clouds.webp`
+Die Tag- und Nachtansichten für **Natur** sind in `images/clouds.webp`
 enthalten. Sie werden beim Start gemeinsam geladen. Um sie nach Änderungen am
 Wolkenmodell neu zu berechnen, mit installiertem `sharp` einmal
 `node tools/render-clouds.cjs` ausführen. Die Textur der Wolkenschleier
-für **Watte** entsteht mit `node tools/render-cirrus.cjs`. Für **Pur** und
+für **Natur** entsteht mit `node tools/render-cirrus.cjs`. Für **Pur** und
 **Comic** enthalten `images/cirrus-plain.svg` und `images/cirrus-comic.svg`
 je vier gezeichnete Formen. Sie werden erst beim jeweiligen Stilwechsel geladen.
 Bei Änderungen an den Webdateien die Versionsangaben in den HTML-Dateien
@@ -68,6 +68,16 @@ Verweise in `classic/` prüfen.
   macht tagsüber das Blau am oberen Rand dunkler. Nachts bleibt die
   Farbe am oberen Rand gleich.
   Der Wert gilt für Tag, Nacht und das Suchspiel.
+- **Grafik → Himmelsstil** bestimmt Wolken, Schleier, Wind und Sterne
+  gemeinsam. Beim Wechsel bleiben die Positionen und der Bewegungsablauf
+  erhalten. Das funktioniert auch bei pausiertem Regen.
+
+  | Stil | Wolken und Schleier | Wind auf Auto | Sterne |
+  | --- | --- | --- | --- |
+  | Natur | Weiche Wolken und feine Fasern | Luftige Fäden | Warmer oder kühler Schimmer |
+  | Pur | Flache, abgerundete Ebenen und Bänder | Zwei schmale Linien | Klare Lichtpunkte |
+  | Comic | Runde Bögen mit Glanzlichtern und farbigen Unterseiten | Wirbel | Vierstrahlige Funken in Creme und Gold |
+
 - Im Grafikmenü öffnet ein Klick auf **Wolken**, **Windspuren** oder
   **Sterne bei Nacht** die jeweiligen Regler. Der Schalter rechts blendet
   den Effekt aus und wieder ein. Die Einstellungen bleiben dabei erhalten.
@@ -75,7 +85,7 @@ Verweise in `classic/` prüfen.
 - Unter **Wolken** und **Windspuren** lässt sich das **Tempo** jeweils
   von 0 bis 300 % einstellen. Der Wind startet bei 100 %, die Wolken bei 20 %.
   Bei 0 % bleibt der jeweilige Effekt an Ort und Stelle sichtbar.
-- Die Seite startet mit 16 **Wolken** im Stil **Watte** bei 300 % Größe,
+- Die Seite startet mit 16 **Wolken** im Stil **Natur** bei 300 % Größe,
   85 % Größenvariation und 100 % Formvariation. Unter 921 Pixeln Breite
   sind es fünf größere Wolken. Eine manuell gewählte Anzahl bleibt beim
   Drehen des Geräts erhalten. Einstellbar sind 1 bis 20
@@ -88,27 +98,23 @@ Verweise in `classic/` prüfen.
   Federwolken zwischen 0 und 100 %. Sie starten bei 55 %, ziehen langsamer
   als die großen Wolken und werden bei Nacht schwächer. Bei 0 % bleiben
   nur die großen Wolken. Der Wolkenschalter und das Tempo gelten für beide.
-  Der Wolkenstil bestimmt auch die Form der Schleier. **Watte** zeigt weiche
-  Fasern, **Pur** flache Bänder und **Comic** runde Bögen. Beim Wechsel
-  behalten die Schleier ihre Position.
-- **Watte** kombiniert unregelmäßige, dichte Kerne mit durchscheinenden Rändern.
-  Die einzelnen Teile behalten beim Skalieren ihre Proportionen. **Pur**
-  trennt die Ebenen mit abgestuften Blautönen, **Comic** hat runde Bögen
-  und warme Weißtöne ohne Kontur. Der Stil lässt sich auch in der Pause wechseln.
+- **Natur** kombiniert unregelmäßige, dichte Kerne mit durchscheinenden Rändern.
+  Die einzelnen Teile behalten beim Skalieren ihre Proportionen. Bei **Pur**
+  und **Comic** bleibt der Platz für die weichen Ränder frei.
   Jede Wolke liegt als Ganzes vor oder hinter einer anderen. Enten können
   zwischen den vier Teilen einer Wolke hindurchfallen. Die große „Du bist toll“-
   Ente erscheint vor allen Wolken.
 - Nahe Wolken wirken größer. Die Größenvariation erlaubt es auch einer
   fernen Wolke, größer als eine nahe zu sein. Von den 16 Wolken der
   Startansicht ziehen zwei ganz vorn am oberen oder unteren Rand entlang.
-- Bei den **Windspuren** stehen vier Stile zur Wahl. **Fäden** ist die
-  Voreinstellung mit feinen Fasern. **Dunst** und **Wirbel** bringen die
-  weichen Nebelspuren und die gezeichneten Bögen zurück. **Brise** zeigt
-  feine Partikel, die der Luftströmung folgen. Alle vier Stile unterstützen
+- Die **Windspuren** folgen bei **Auto** dem Himmelsstil. Wer sie
+  unabhängig davon wählen möchte, kann **Fäden**, **Dunst**, **Wirbel**
+  oder **Brise** einstellen. **Brise** zeigt feine Partikel, die der
+  Luftströmung folgen. Alle Varianten unterstützen
   1 bis 8 Spuren, Tempo und Windstärke. Bei gleicher Tempoeinstellung ist
   kräftiger Wind schneller und breiter als sanfter Wind.
-- Unter **Sterne bei Nacht** lassen sich 1 bis 200 Lichtpunkte mit warmem
-  oder kühlem Schimmer und einer Grundgröße von 2 bis 18 Pixeln einstellen.
+- Unter **Sterne bei Nacht** lassen sich 1 bis 200 Sterne mit einer
+  Grundgröße von 2 bis 18 Pixeln einstellen.
   Bei 0 % Größenvariation funkeln alle in gleicher Größe.
   Voreingestellt sind 60 Sterne, bis 600 Pixel Bildschirmbreite sind es 27.
 
@@ -294,7 +300,7 @@ Chrome 159 unter Windows bei Tag, 1366 × 768 Pixel, Pixeldichte 1,
 reguläre Enten mit 82 Pixeln Grundgröße, ohne Zufallsereignisse. Für
 jede Kombination wurden nach 2,4 Sekunden Aufwärmzeit 2,7 Sekunden lang
 die Aufrufe von `requestAnimationFrame` gezählt. Beide Fassungen mit Wolken
-nutzen Watte, 16 Wolken, 300 % Größe, 85 % Größenvariation, 100 %
+nutzen Natur (damals Watte), 16 Wolken, 300 % Größe, 85 % Größenvariation, 100 %
 Formvariation und 20 % Tempo.
 
 | Animationsaufrufe pro Sekunde | Enten | Ohne Wolken¹ | Vorher | Mit Tiefenverteilung und optimiertem Filter |

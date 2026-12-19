@@ -350,6 +350,8 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
 .sky-heading .switch-row { padding-left: 6px; min-height: 44px; }
 .sky-options { padding: 2px 0 8px; }
 .sky-options .choice { margin-top: 4px; }
+#graphicsSettings > .choice { margin-top: 4px; }
+#windOptions .choice:first-child span { font-size: clamp(.8rem, 3.8vw, .93rem); }
 #graphicsSettings .setting { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
 #graphicsSettings output {
   color: var(--muted);
@@ -369,8 +371,8 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
 @media (max-height: 650px) {
   .tabs { margin-block: 2px; }
   #graphicsSettings .setting { min-height: 44px; font-size: .925rem; line-height: 1.05; }
-  #cloudOptions .choice { margin-block: 0 4px; }
-  #cloudOptions .choice span { min-height: 32px; }
+  #graphicsSettings > .choice { margin-block: 0 4px; }
+  #graphicsSettings > .choice span { min-height: 32px; }
 }
 form {
   overflow-y: auto;
