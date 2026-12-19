@@ -6,7 +6,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { runInNewContext } = require("node:vm");
 const { createHash } = require("node:crypto");
-const sharp = require("sharp");
+const { readFileSync } = require("node:fs");
 const { size } = require("./duck-source.js");
 
 const cell = 96, columns = 4, side = columns * cell, count = columns ** 2;
@@ -33,9 +33,13 @@ function updateIndex(catalog, previous, groups) {
   return catalog.replace(block(previous), () => block(groups));
 }
 
-async function planSheets(catalog, directory, webpOptions) {
+async function planSheets(catalog, directory, webpOptions, { append = [], output = catalog } = {}) {
+  const sharp = require("sharp");
   const { names, previous } = runInNewContext(catalog + "\n({ names: SPECIAL_DUCKS.map(d => d.family), " +
     "previous: typeof DUCK_SHEETS === 'undefined' ? undefined : DUCK_SHEETS })");
+  // Only the project's existing code runs above. The validated family
+  // names arriving in the new packages are plain data.
+  names.push(...append);
   if (new Set(names).size !== names.length || names.some(name =>
     typeof name !== "string" || !/^[a-z0-9_-]+$/.test(name))) {
     throw Error("Doppelte oder ungültige Bildnamen in SPECIAL_DUCKS. Bitte den Katalog prüfen.");
@@ -43,6 +47,14 @@ async function planSheets(catalog, directory, webpOptions) {
   const groups = [], files = new Map(), masters = new Map();
   for (let first = 0; first + count <= names.length; first += count) {
     const families = Array.from(names.slice(first, first + count));
+    // Adding the 320th duck should process 16 PNGs, not 320. Explicit
+    // rebuilds still check all masters for artwork changes.
+    const old = previous?.[first / count];
+    if (append.length && /^[a-f0-9]{16}$/.test(old?.key) && old.families?.length === count &&
+        families.every((name, i) => name === old.families[i])) {
+      groups.push({ key: old.key, families });
+      continue;
+    }
     const sheet = Buffer.alloc(side * side * 4);
     for (const [index, family] of families.entries()) {
       const file = path.join(directory, family + ".png");
@@ -66,7 +78,24 @@ async function planSheets(catalog, directory, webpOptions) {
     files.set(key, data);
     groups.push({ key, families });
   }
-  return { files, masters, groups, remaining: names.length % count, updated: updateIndex(catalog, previous, groups) };
+  return { files, masters, groups, remaining: names.length % count, updated: updateIndex(output, previous, groups) };
 }
 
-module.exports = { planSheets };
+// The quick catalogue check is dependency-free. Check the content names
+// and order without ever decoding hundreds of master images.
+function checkSheets(names, groups, directory) {
+  if (!Array.isArray(groups) || groups.length !== Math.floor(names.length / count)) {
+    throw Error("Die Anzahl der Bildbögen passt nicht zum Katalog.");
+  }
+  for (const [i, group] of groups.entries()) {
+    if (!/^[a-f0-9]{16}$/.test(group?.key) || !Array.isArray(group.families) ||
+        group.families.length !== count || group.families.some((name, j) => name !== names[i * count + j])) {
+      throw Error("Bildbogen " + (i + 1) + " passt nicht zur Reihenfolge im Katalog.");
+    }
+    const file = path.join(directory, group.key + ".webp");
+    const data = readFileSync(file);
+    if (digest(data).slice(0, 16) !== group.key) throw Error("Veränderter Bildbogen – " + file);
+  }
+}
+
+module.exports = { planSheets, checkSheets, count };

@@ -8,6 +8,7 @@ const { parseArgs } = require("node:util");
 const sharp = require("sharp");
 const source = require("./duck-source.js");
 const { detectDuckEyes } = require("./eye-detection.js");
+const { planSheets, count: sheetSize } = require("./pack-ducks.cjs");
 const root = path.join(__dirname, "..");
 const marker = "  // New ducks from tools/ducks.cjs are inserted above this line.";
 const masterDir = "images/ducks/non_glowing_version";
@@ -165,18 +166,32 @@ async function addDucks(inputs, opts = {}, project = root) {
       }
     }
   }
-  if (!opts.write) await prepare();
-  else {
-    await publish(project, { catalog, html, updated, next }, prepare);
-    if (specialCount >= 16) console.log("Mindestens 16 Sondermotive im Katalog. Aktualisiere die Bildbögen mit node tools/ducks.cjs build --sheets-only");
+  const filled = Math.floor(specialCount / sheetSize) - Math.floor((specialCount - plans.length) / sheetSize);
+  async function completeSheets(stage) {
+    // The new masters exist under their final names at this point, but
+    // the catalogue still points to the old collection until all checks pass.
+    const dir = path.join(project, masterDir), web = path.join(project, webDir);
+    const sheetDir = path.join(web, "sheets");
+    const plan = await planSheets(catalog, dir, webpOptions(96), {
+      append: plans.map(({ entry }) => entry.family), output: updated,
+    });
+    await outputFolder(web);
+    await outputFolder(sheetDir);
+    await stageSheets(plan, sheetDir, stage);
+    await verifySheets(plan, sheetDir);
+    return plan.updated;
   }
+  if (!opts.write) await prepare();
+  else await publish(project, { catalog, html, updated, next }, prepare, filled ? completeSheets : null);
+  if (filled) console.log(filled, filled === 1 ? "vollständiger Bildbogen" : "vollständige Bildbögen",
+    opts.write ? "automatisch integriert." : "beim Import vorgesehen.");
   return results;
 }
 
 // Imports and sheet builds share the same lock, exclusive creates and
 // final catalogue switch. A rebuild with the same index leaves both
 // catalogue and HTML untouched, even if a missing image was restored.
-async function publish(project, { catalog, html, updated, next }, prepare) {
+async function publish(project, { catalog, html, updated, next }, prepare, completeSheets) {
   const catalogPath = path.join(project, "catalog.js");
   const home = path.join(project, "index.html");
   const lockPath = path.join(project, ".duck-import.lock");
@@ -230,9 +245,10 @@ async function publish(project, { catalog, html, updated, next }, prepare) {
     const stagedCatalog = catalogPath + ".duck-import";
     if (updated !== catalog) {
       await staged(stagedIndex, Buffer.from(next));
-      await staged(stagedCatalog, Buffer.from(updated));
+      if (!completeSheets) await staged(stagedCatalog, Buffer.from(updated));
     }
     await prepare(staged, replaceTier);
+    if (completeSheets) await staged(stagedCatalog, Buffer.from(await completeSheets(staged)));
     for (const file of created.keys()) {
       if (file !== stagedIndex && file !== stagedCatalog) await verify(file);
     }
@@ -304,8 +320,33 @@ async function outputFolder(directory, create = true) {
   return !!stat || create;
 }
 
+async function stageSheets(plan, sheetDir, stage) {
+  let added = 0, sheetBytes = 0;
+  for (const [key, data] of plan.files) {
+    const file = path.join(sheetDir, key + ".webp");
+    const existing = await regularFile(file);
+    if (existing && !existing.equals(data)) throw Error("Abweichender Bildbogen bereits vorhanden – " + file);
+    if (!existing) {
+      await stage(file, data);
+      added++;
+    }
+    sheetBytes += data.length;
+  }
+  return { added, sheetBytes };
+}
+
+async function verifySheets(plan, sheetDir) {
+  // A long build must not publish stale cells after a parallel art edit.
+  for (const [file, hash] of plan.masters) {
+    if (digest(await fs.readFile(file)) !== hash) throw Error("Vorlage wurde parallel geändert – " + file);
+  }
+  for (const [key, data] of plan.files) {
+    const file = path.join(sheetDir, key + ".webp");
+    if (!(await regularFile(file))?.equals(data)) throw Error("Bildbogen wurde parallel geändert – " + file);
+  }
+}
+
 async function rebuild(project = root, { sheetsOnly = false } = {}) {
-  const { planSheets } = require("./pack-ducks.cjs");
   project = await fs.realpath(project);
   const dir = path.join(project, masterDir), web = path.join(project, webDir);
   const sheetDir = path.join(web, "sheets");
@@ -324,16 +365,7 @@ async function rebuild(project = root, { sheetsOnly = false } = {}) {
         if (/^[0-9a-f]{16}\.webp$/.test(name) && !plan.files.has(name.slice(0, 16))) obsolete.push(name);
       }
     }
-    for (const [key, data] of plan.files) {
-      const file = path.join(sheetDir, key + ".webp");
-      const existing = await regularFile(file);
-      if (existing && !existing.equals(data)) throw Error("Abweichender Bildbogen bereits vorhanden – " + file);
-      if (!existing) {
-        await stage(file, data);
-        added++;
-      }
-      sheetBytes += data.length;
-    }
+    ({ added, sheetBytes } = await stageSheets(plan, sheetDir, stage));
     // A successful import already produced all individual WebPs. Updating
     // just the sheets must not scan or re-encode those files again.
     if (!sheetsOnly) {
@@ -359,14 +391,7 @@ async function rebuild(project = root, { sheetsOnly = false } = {}) {
         }
       }
     }
-    // A long build must not publish stale cells after a parallel art edit.
-    for (const [file, hash] of plan.masters) {
-      if (digest(await fs.readFile(file)) !== hash) throw Error("Vorlage wurde parallel geändert – " + file);
-    }
-    for (const [key, data] of plan.files) {
-      const file = path.join(sheetDir, key + ".webp");
-      if (!(await regularFile(file))?.equals(data)) throw Error("Bildbogen wurde parallel geändert – " + file);
-    }
+    await verifySheets(plan, sheetDir);
   });
   return { total, changed, added, groups, sheetBytes, remaining, obsolete, indexChanged: updated !== catalog };
 }

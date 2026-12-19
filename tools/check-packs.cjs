@@ -9,7 +9,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { runInNewContext } = require("node:vm");
 const sharp = require("sharp");
-const { rebuild, planAddition } = require("./ducks.cjs");
+const { rebuild, planAddition, addDucks } = require("./ducks.cjs");
+const { format } = require("./duck-source.js");
+const { checkSheets } = require("./pack-ducks.cjs");
 
 // Different colours, transparent and translucent edges, including an opaque
 // right edge on the first tile to expose any leakage into its neighbour.
@@ -112,6 +114,10 @@ async function test(project) {
   assert.match(first[1], /catalog\.js\?v=duck-\d+/);
   const name = list[0].key + ".webp", file = path.join(sheets, name);
   const data = await fs.readFile(file);
+  const names = entries.map(e => e.family);
+  checkSheets(names, list, sheets);
+  assert.throws(() => checkSheets(names, [], sheets), /Anzahl/);
+  assert.throws(() => checkSheets(names.slice().reverse(), list, sheets), /Reihenfolge/);
   assert.equal(list[0].key, createHash("sha256").update(data).digest("hex").slice(0, 16));
   await checkPixels(data, list[0].families.map(master));
   const times = () => Promise.all([stamp(catalog), stamp(home), stamp(file)]);
@@ -121,6 +127,7 @@ async function test(project) {
   assert.deepEqual(await times(), before);
   assert.deepEqual(await metadata(), first);
   await fs.writeFile(file, "occupied");
+  assert.throws(() => checkSheets(names, list, sheets), /Veränderter Bildbogen/);
   await assert.rejects(rebuild(project), /bereits vorhanden/);
   assert.equal(await read(file), "occupied");
   await fs.unlink(file);
@@ -192,9 +199,74 @@ async function test(project) {
   assert.deepEqual(two[1].families, [entries[16], ...more.slice(0, 15)].map(entry => entry.family));
   await checkPixels(await fs.readFile(path.join(sheets, two[1].key + ".webp")), two[1].families.map(master));
   const added = await cli("add", master("duck"), "--id", "extra", "--family", "extra_duck", "--de", "Extra", "--write");
-  assert.match(added.stdout, /node tools\/ducks\.cjs build --sheets-only/);
+  assert.doesNotMatch(added.stdout, /Bildbogen|sheets-only/);
   assert.deepEqual(await index(), two);
-  console.log("Bildbögen mit 6, 17 und 33 Sondermotiven, Reihenfolge, Farben, Alpha, Katalogwechsel und Konflikte geprüft.");
+  await testAutomatic(local("automatic"), code, html, entries, more, master);
+  console.log("Bildbögen mit 6 bis 33 Sondermotiven, automatischer Import, Reihenfolge, Farben, Alpha und Konflikte geprüft.");
+}
+
+async function testAutomatic(project, code, html, entries, more, original) {
+  const dir = path.join(project, "images/ducks/non_glowing_version");
+  const master = name => path.join(dir, name + ".png");
+  const sheets = path.join(project, "images/ducks/web/sheets");
+  const catalog = path.join(project, "catalog.js"), home = path.join(project, "index.html");
+  const index = async () => JSON.parse(runInNewContext(await fs.readFile(catalog, "utf8") + "\nJSON.stringify(DUCK_SHEETS)"));
+  const write = files => addDucks(files, {write:true}, project);
+  await fs.mkdir(dir, {recursive:true});
+  await fs.writeFile(catalog, code);
+  await fs.writeFile(home, html);
+  for (const {family} of entries.slice(0, 6)) await fs.copyFile(original(family), master(family));
+  const packages = [];
+  for (const entry of [...entries.slice(6), ...more]) {
+    const file = path.join(project, entry.id + ".cozyduck");
+    const png = await fs.readFile(original(entry.family), "base64");
+    await fs.writeFile(file, JSON.stringify({format, entry, png}));
+    packages.push(file);
+  }
+  // Fill up to 15. The next preview must not modify the index or artwork.
+  await write(packages.slice(0, 9));
+  const before = await fs.readFile(catalog, "utf8"), version = await fs.readFile(home, "utf8");
+  const sixteenth = packages.slice(9, 10);
+  await addDucks(sixteenth, {}, project);
+  assert(!before.includes("DUCK_SHEETS"));
+  assert.equal(await fs.readFile(catalog, "utf8"), before);
+  await assert.rejects(fs.stat(sheets), {code:"ENOENT"});
+  // An occupied staging path must roll back both the new duck and its
+  // sheet. Existing artwork, metadata and the foreign file survive.
+  const blocked = catalog + ".duck-import";
+  await fs.writeFile(blocked, "occupied");
+  await assert.rejects(write(sixteenth), {code:"EEXIST"});
+  assert.equal(await fs.readFile(blocked, "utf8"), "occupied");
+  await fs.unlink(blocked);
+  assert.equal(await fs.readFile(catalog, "utf8"), before);
+  assert.equal(await fs.readFile(home, "utf8"), version);
+  assert.deepEqual(await fs.readdir(sheets), []);
+  await assert.rejects(fs.stat(master(entries[15].family)), {code:"ENOENT"});
+  await write(sixteenth);
+  const [first] = await index();
+  assert.deepEqual(first.families, entries.slice(0, 16).map(entry => entry.family));
+  const sheet = path.join(sheets, first.key + ".webp");
+  const stamp = (await fs.stat(sheet)).mtimeMs;
+  await checkPixels(await fs.readFile(sheet), first.families.map(master));
+  const read = fs.readFile;
+  const seen = new Set();
+  fs.readFile = async (file, ...args) => {
+    if (path.dirname(file) === dir) seen.add(file);
+    return read(file, ...args);
+  };
+  try { await write(packages.slice(10)); }
+  finally { fs.readFile = read; }
+  assert(first.families.every(family => !seen.has(master(family))), "Do not reread completed groups");
+  const result = await index();
+  assert.equal(result.length, 2);
+  checkSheets([...entries, ...more].map(e => e.family), result, sheets);
+  assert.deepEqual(result[0], first);
+  assert.equal((await fs.stat(sheet)).mtimeMs, stamp);
+  assert.deepEqual(result[1].families, [entries[16], ...more.slice(0, 15)].map(e => e.family));
+  // A separate full computation must agree byte-for-byte, including
+  // sheet names and the position of the final ungrouped duck.
+  const check = await rebuild(project, {sheetsOnly:true});
+  assert.deepEqual([check.indexChanged, check.added, check.remaining], [false, 0, 1]);
 }
 
 (async () => {

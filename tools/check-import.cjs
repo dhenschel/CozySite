@@ -15,7 +15,15 @@ async function test(scratch) {
   const local = file => path.join(scratch, file);
   const template = path.join(root, "images/ducks/non_glowing_version/duck.png");
   const original = await fs.readFile(template);
-  for (const name of ["catalog.js", "index.html"]) await fs.copyFile(path.join(root, name), local(name));
+  // Keep the single-file and conflict tests independent of the number
+  // of ducks in the real collection. check-packs covers sheet boundaries.
+  await fs.copyFile(path.join(root, "index.html"), local("index.html"));
+  await fs.writeFile(local("catalog.js"), [
+    'const DUCK_CATALOG = [{ id: "classic", family: "duck", rarity: "common" },',
+    "  // New ducks from tools/ducks.cjs are inserted above this line.",
+    "];",
+    'const SPECIAL_DUCKS = DUCK_CATALOG.filter(d => d.rarity !== "common");', "",
+  ].join("\n"));
   const read = async () => runInNewContext(await fs.readFile(local("catalog.js"), "utf8") + "\nDUCK_CATALOG");
   const before = await read();
   const options = { de: "Tänzerin $& <3", en: "Dancer", es: "Bailarina", fr: "Danseuse",
@@ -93,7 +101,7 @@ async function testBatch(project, original, png) {
 
   // Run the actual CLI from a copy whose project root is the scratch folder.
   await fs.mkdir(local("tools"));
-  for (const name of ["ducks.cjs", "duck-source.js", "eye-detection.js"]) {
+  for (const name of ["ducks.cjs", "duck-source.js", "eye-detection.js", "pack-ducks.cjs"]) {
     await fs.copyFile(path.join(__dirname, name), local("tools/" + name));
   }
   const cli = (...args) => execFile(process.execPath, [local("tools/ducks.cjs"), "add", ...args], {

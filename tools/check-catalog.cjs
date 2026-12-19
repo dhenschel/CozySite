@@ -5,12 +5,14 @@ const { readFileSync, statSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 const { validate, tiers } = require("./duck-source.js");
+const { checkSheets } = require("./pack-ducks.cjs");
 
 const root = join(__dirname, "..");
 const source = readFileSync(join(root, "catalog.js"), "utf8");
-const { catalog, shares, special, event, pick, specialProbability, meanSeconds, createEncounterClock } =
+const { catalog, sheets, specialNames, shares, special, event, pick, specialProbability, meanSeconds, createEncounterClock } =
   runInNewContext(source + `
     ({ catalog: DUCK_CATALOG, shares: RARITY_SHARES, special: SPECIAL_INTERVAL, event: EVENT_INTERVAL,
+       sheets: typeof DUCK_SHEETS === "undefined" ? [] : DUCK_SHEETS, specialNames: SPECIAL_DUCKS.map(d => d.family),
        pick: pickSpecialEntry, specialProbability, meanSeconds, createEncounterClock })
   `, {}, { filename: "catalog.js" });
 
@@ -55,6 +57,11 @@ for (const [index, { id, family, rarity, names }] of catalog.entries()) {
   }
 }
 checkArt("squint_duck");
+try {
+  checkSheets(specialNames, sheets, join(root, "images", "ducks", "web", "sheets"));
+} catch (error) {
+  errors.push(error.message + " Bitte node tools/ducks.cjs build --sheets-only prüfen.");
+}
 
 if (!families.has("duck")) errors.push("Die normale Ente fehlt.");
 if (!catalog.some(entry => entry.rarity === "event")) errors.push("Keine Zahlenente für das Event.");
