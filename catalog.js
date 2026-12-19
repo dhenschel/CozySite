@@ -68,36 +68,101 @@ function meanSeconds(interval) {
   return (interval.min + interval.max) / 2;
 }
 
-function createEncounterClock(random = Math.random) {
+function encounterStorage() {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function createEncounterClock(random = Math.random, storage = encounterStorage()) {
+  const key = "cozysite.encounters.v1";
+  const checkpointMs = 10000;
+
   function delay({ min, max }) {
     return 1000 * (min + random() * (max - min));
   }
 
-  let special = delay(SPECIAL_INTERVAL);
-  let event = delay(EVENT_INTERVAL);
+  function validWait(ms, interval) {
+    return Number.isFinite(ms) && ms > 0 && ms <= interval.max * 1000;
+  }
+
+  function read() {
+    if (!storage) return {};
+    try {
+      const data = JSON.parse(storage.getItem(key));
+      return {
+        special: validWait(data?.special, SPECIAL_INTERVAL) ? data.special : undefined,
+        event: validWait(data?.event, EVENT_INTERVAL) ? data.event : undefined,
+      };
+    } catch {
+      return {};
+    }
+  }
+
+  // Only persist remaining active milliseconds. Never compare wall clocks
+  // between visits or count time spent in a suspended page.
+  let saved = read();
+  let special = saved.special ?? delay(SPECIAL_INTERVAL);
+  let event = saved.event ?? delay(EVENT_INTERVAL);
   let last = null;
+  let pending = 0;
+
+  // A second tab may have advanced either clock or already claimed a visit.
+  // Adopt its changes before drawing or writing, even on a late pagehide.
+  function refresh() {
+    const latest = read();
+    if (latest.special !== undefined && latest.special !== saved.special) special = latest.special;
+    if (latest.event !== undefined && latest.event !== saved.event) event = latest.event;
+    saved = latest;
+  }
+
+  function save() {
+    pending = 0;
+    if (!storage || (special === saved.special && event === saved.event)) return;
+    saved = { special, event };
+    try {
+      storage.setItem(key, JSON.stringify(saved));
+    } catch {
+      storage = null;
+    }
+  }
+
+  save();
 
   function pause() {
+    if (pending > 0) {
+      refresh();
+      save();
+    }
     last = null;
   }
 
   // Advance once per scene, never per duck. No catch-up bursts after a
   // delayed frame. Pausing discards the timestamp but preserves both waits.
   function tick(now, specialsEnabled, eventsEnabled) {
+    if (last === null) refresh();
     const elapsed = last === null ? 0 : Math.max(0, now - last);
     last = now;
+    if (!elapsed || (!specialsEnabled && !eventsEnabled)) return null;
+    pending += elapsed;
     if (eventsEnabled) event -= elapsed;
     if (specialsEnabled) special -= elapsed;
+    if (pending < checkpointMs && special > 0 && event > 0) return null;
+
+    refresh();
+    let due = null;
     if (eventsEnabled && event <= 0) {
       event = delay(EVENT_INTERVAL);
       if (specialsEnabled && special <= 0) special = delay(SPECIAL_INTERVAL);
-      return "event";
-    }
-    if (specialsEnabled && special <= 0) {
+      due = "event";
+    } else if (specialsEnabled && special <= 0) {
       special = delay(SPECIAL_INTERVAL);
-      return "special";
+      due = "special";
     }
-    return null;
+    save();
+    return due;
   }
   return { pause, tick };
 }

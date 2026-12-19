@@ -120,6 +120,74 @@ function checkClock() {
   assert.equal(tick(eventDue, false, true), "event");
 }
 
+function checkSavedClock() {
+  const key = "cozysite.encounters.v1";
+  const firstSpecial = special.min * 1000;
+  const firstEvent = event.min * 1000;
+  let value = null;
+  let reads = 0;
+  let writes = 0;
+  const storage = {
+    getItem(name) { assert.equal(name, key); reads++; return value; },
+    setItem(name, text) { assert.equal(name, key); writes++; value = text; },
+  };
+  const saved = () => JSON.parse(value);
+  const initial = createEncounterClock(() => 0, storage);
+  assert.deepEqual(saved(), { special: firstSpecial, event: firstEvent });
+  initial.tick(0, true, true);
+  const before = reads;
+  for (let ms = 16; ms < 10000; ms += 16) initial.tick(ms, true, true);
+  assert.equal(reads, before, "Keine Speicherzugriffe pro Bild.");
+  assert.equal(writes, 1);
+  initial.tick(10000, true, true);
+  assert.equal(writes, 2, "Regelmäßige Sicherung bei langem Besuch.");
+  initial.tick(12345, false, true);
+  initial.pause();
+  assert.deepEqual(saved(), { special: firstSpecial - 10000, event: firstEvent - 12345 });
+  initial.pause();
+  assert.equal(writes, 3, "Mehrmaliges Pausieren schreibt nur einmal.");
+
+  // Ein anderer Zeitursprung beim nächsten Besuch darf keine Rolle spielen.
+  const next = createEncounterClock(() => .5, storage);
+  const start = 86400000;
+  const due = start + firstSpecial - 10000;
+  assert.equal(next.tick(start, true, false), null);
+  assert.equal(next.tick(due - 1, true, false), null);
+  assert.equal(next.tick(due, true, false), "special");
+  assert.deepEqual(saved(), { special: meanSeconds(special) * 1000, event: firstEvent - 12345 });
+  const third = createEncounterClock(() => .5, storage);
+  assert.equal(third.tick(0, false, true), null);
+  assert.equal(third.tick(firstEvent - 12346, false, true), null);
+  assert.equal(third.tick(firstEvent - 12345, false, true), "event");
+  assert.deepEqual(saved(), { special: meanSeconds(special) * 1000, event: meanSeconds(event) * 1000 });
+
+  // Ein alter Tab darf einen frischen Termin nicht nochmals auslösen oder überschreiben.
+  value = JSON.stringify({ special: 1000, event: 2000 });
+  const stale = createEncounterClock(() => 0, storage);
+  const active = createEncounterClock(() => .5, storage);
+  stale.tick(0, true, true);
+  active.tick(0, true, true);
+  assert.equal(active.tick(1000, true, true), "special");
+  assert.equal(stale.tick(1000, true, true), null);
+  stale.tick(1100, true, true);
+  assert.equal(active.tick(2000, true, true), "event");
+  stale.pause();
+  assert.deepEqual(saved(), { special: meanSeconds(special) * 1000 - 1000, event: meanSeconds(event) * 1000 });
+
+  value = "{";
+  createEncounterClock(() => 0, storage);
+  assert.deepEqual(saved(), { special: firstSpecial, event: firstEvent });
+  for (const invalid of [-1, 0, "1000", null, special.max * 1000 + 1]) {
+    value = JSON.stringify({ special: invalid, event: 500 });
+    createEncounterClock(() => 0, storage);
+    assert.deepEqual(saved(), { special: firstSpecial, event: 500 });
+  }
+  const blocked = () => { throw Error("Speicherung blockiert"); };
+  const fallback = createEncounterClock(() => 0, { getItem: blocked, setItem: blocked });
+  fallback.tick(0, true, true);
+  assert.equal(fallback.tick(firstSpecial, true, true), "special");
+}
+
 function showTimes() {
   // Fester Startwert für reproduzierbare Vergleiche bei Änderungen am Katalog.
   let seed = 20261219;
@@ -162,6 +230,7 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   checkClock();
+  checkSavedClock();
   console.log(`Katalog und Zeitsteuerung geprüft – ${ids.size} Enten mit Namen, Seltenheiten und Bildern.`);
   if (process.argv.includes("--times")) showTimes();
 }

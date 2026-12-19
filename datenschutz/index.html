@@ -103,11 +103,20 @@
         <section class="legal-card legal-card--wide">
           <h2>Lokale Bedienung der Anwendung</h2>
           <p>
-            Reglerwerte und Schalter im Einstellungsmenü, Animationstimer und die Auswahl des Tag- oder
+            Reglerwerte und Schalter im Einstellungsmenü sowie die Auswahl des Tag- oder
             Nachtmodus werden ausschließlich flüchtig im Browser verarbeitet.
             CozySite speichert diese Einstellungen nicht dauerhaft in Cookies,
             <code>localStorage</code>, <code>sessionStorage</code> oder einer
             Datenbank und übermittelt sie nicht an den Betreiber.
+          </p>
+          <p>
+            Damit du den Entenregen beim nächsten Besuch fortsetzen kannst,
+            speichert CozySite im <code>localStorage</code> die verbleibende
+            aktive Zeit bis zur nächsten Sonderenten-Auswahl und zum nächsten
+            Super-Event. Dafür werden keine Besuchszeiten aufgezeichnet.
+            Die Restzeiten bleiben in diesem Browser, bis du die Website-Daten
+            löschst. Sie werden nicht an den Betreiber übermittelt. Bei
+            blockiertem Speicher beginnen die Wartezeiten beim Neuladen neu.
           </p>
           <p>
             Wenn du eine fallende Ente nach dem Antippen oder Ziehen loslässt,
@@ -194,7 +203,7 @@
     </main>
 
     <footer class="legal-footer">
-      <span>Stand: 18.12.2026</span>
+      <span>Stand: 19.12.2026</span>
       <nav aria-label="Rechtliches">
         <a href="/">Startseite</a>
         <a href="/impressum/">Impressum</a>

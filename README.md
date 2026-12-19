@@ -114,7 +114,7 @@ Verweise in `classic/` prüfen.
 
 Für den ganzen Himmel laufen zwei unabhängige Uhren. Neue Enten am oberen
 Rand, mehr Enten, höhere Geschwindigkeit und das Zurücksetzen der Einstellungen
-lösen keine Ziehung aus. Die Seite wählt beim Start und nach jedem Termin
+lösen keine Ziehung aus. Die Seite wählt beim ersten Besuch und nach jedem Termin
 zufällig einen Abstand aus dem jeweiligen Bereich.
 
 | Was erscheint? | Aktive Zeit zwischen zwei Terminen | Durchschnitt |
@@ -125,9 +125,16 @@ zufällig einen Abstand aus dem jeweiligen Bereich.
 Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der
 Hinweis nach zehn Minuten offen ist. Jeder Schalter pausiert seinen eigenen
-Bereich. Nach dem Fortsetzen läuft nur die Restzeit weiter. Beim Neuladen
-beginnt eine neue Sitzung. Fallen beide Termine zusammen, hat das Event
+Bereich. Nach dem Fortsetzen läuft nur die Restzeit weiter, auch beim
+nächsten Besuch im selben Browser. Fallen beide Termine zusammen, hat das Event
 Vorrang. Es werden keine verpassten Besuche nachgeholt.
+
+Unter `cozysite.encounters.v1` im `localStorage` stehen die beiden Restzeiten
+in Millisekunden. Die Seite speichert sie beim Pausieren, beim Verlassen,
+nach einer Ziehung und während des Regens etwa alle zehn Sekunden.
+Zeit bei geschlossener Seite zählt nicht mit. Bei blockiertem Speicher
+gilt der Fortschritt nur für den laufenden Besuch. Wer die Website-Daten
+löscht, startet mit neu ausgelosten Abständen.
 
 Eine Sonderente kommt zusätzlich zum normalen Schwarm von oben ins Bild.
 Sie wartet auf keinen freien Platz und fliegt vor den Wolken. Ihre Flugdauer
