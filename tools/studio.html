@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Entenwerkstatt · CozySite</title>
+  <link rel="icon" href="../images/ducks/web/icon.png">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="../catalog.js"></script>
+  <script defer src="../rain-renderer.js"></script>
+  <script defer src="../duck-blink.js"></script>
+  <script defer src="duck-source.js"></script>
+  <script defer src="eye-detection.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <span class="brand">CozySite</span>
+        <h1>Entenwerkstatt</h1>
+      </div>
+      <span class="local">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="4"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+        <span>Nur auf diesem Gerät</span>
+      </span>
+    </header>
+    <noscript>Bitte JavaScript aktivieren, um ein Motiv vorzubereiten.</noscript>
+    <form id="studio" autocomplete="off" novalidate>
+      <section id="preview" class="card night" aria-label="Vorschau">
+        <div class="sky">
+          <div class="stars" aria-hidden="true"></div>
+          <div class="cloud left" aria-hidden="true"></div>
+          <div class="cloud right" aria-hidden="true"></div>
+          <div class="top-tools">
+            <button type="button" class="glass" id="scale" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l5 5M3 9h6V3m11 1-5 5m6 0h-6V3M4 20l5-5m-6 0h6v6m11-1-5-5m6 0h-6v6"/><path d="M9 9 3 3m6 0H3v6m12 0 6-6m-6 0h6v6M9 15l-6 6m6 0H3v-6m12 0 6 6m-6 0h6v-6"/></svg>
+              <span>Verkleinern</span>
+            </button>
+            <fieldset class="switch glass">
+              <legend class="sr-only">Tageszeit in der Vorschau</legend>
+              <label title="Tag"><input type="radio" name="sky" value="day" aria-label="Tag">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/></svg>
+              </label>
+              <label title="Nacht"><input type="radio" name="sky" value="night" aria-label="Nacht" checked>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 14.3A9.2 9.2 0 0 1 9.7 3.1a9.1 9.1 0 1 0 11.2 11.2Z"/></svg>
+              </label>
+            </fieldset>
+          </div>
+          <div class="picture">
+            <div id="float">
+              <canvas id="art" width="950" height="950" role="img" aria-label="Vorschau des Motivs"></canvas>
+              <div id="markers" hidden>
+                <button type="button" class="eye" aria-label="Linkes Auge" aria-describedby="eyeHelp"></button>
+                <button type="button" class="eye" aria-label="Rechtes Auge" aria-describedby="eyeHelp"></button>
+              </div>
+            </div>
+          </div>
+          <div class="bottom-tools">
+            <button type="button" class="glass" id="pause" aria-label="Vorschau pausieren" title="Vorschau pausieren">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stop" stroke-width="4" d="M8 5v14m8-14v14"/><path class="go" fill="currentColor" d="M7 4v16l12-8Z"/></svg>
+            </button>
+            <button type="button" class="glass" id="test">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9q10 10 20 0M5 12l-2 3m6-1-1 3m7-3 1 3m3-5 2 3"/></svg>
+              In Zeitlupe blinzeln
+            </button>
+          </div>
+        </div>
+        <div id="lights" class="tray">
+          <fieldset class="levels">
+            <legend>Leuchtkraft</legend>
+            <div class="choice">
+              <label><input type="radio" name="glow" value="0">Aus</label>
+              <label><input type="radio" name="glow" value="1">Sanft</label>
+              <label><input type="radio" name="glow" value="2" checked>Stark</label>
+            </div>
+          </fieldset>
+          <fieldset class="palette">
+            <legend>Leuchtfarbe</legend>
+            <div class="swatches">
+              <label title="Gold"><input type="radio" name="tint" value="#e8c93c" aria-label="Gold" checked></label>
+              <label title="Pfirsich"><input type="radio" name="tint" value="#ff9068" aria-label="Pfirsich"></label>
+              <label title="Rosa"><input type="radio" name="tint" value="#ff91c0" aria-label="Rosa"></label>
+              <label title="Flieder"><input type="radio" name="tint" value="#ba99ff" aria-label="Flieder"></label>
+              <label title="Eisblau"><input type="radio" name="tint" value="#62cbff" aria-label="Eisblau"></label>
+              <label title="Mint"><input type="radio" name="tint" value="#5ce4c2" aria-label="Mint"></label>
+              <label class="rainbow" title="Eigene Farbe"><input type="color" id="customColor" value="#e8c93c" aria-label="Eigene Farbe"></label>
+            </div>
+          </fieldset>
+          <p>Das Licht siehst du nur in der Vorschau. Im Entenregen wählt jeder seine eigene Farbe.</p>
+        </div>
+        <div id="positioner" class="tray" hidden>
+          <p id="eyeHelp">Die Lider passen zu weißen Gesichtern. Zieh die Ringe auf die Augen. Pfeiltasten verschieben sie, + und − ändern die Größe.</p>
+          <div class="row">
+            <fieldset>
+              <legend class="sr-only">Auge auswählen</legend>
+              <div class="choice">
+                <label><input type="radio" name="side" value="0" checked>Links</label>
+                <label><input type="radio" name="side" value="1">Rechts</label>
+              </div>
+            </fieldset>
+            <button type="button" class="link" id="restore">Zurücksetzen</button>
+          </div>
+          <div class="slider">
+            <label for="diameter">Durchmesser</label>
+            <input id="diameter" type="range" min="2" max="20" step=".1">
+            <output id="diameterValue" for="diameter"></output>
+          </div>
+          <div class="row buttons">
+            <button type="button" id="cancel">Abbrechen</button>
+            <button type="button" id="apply" class="primary">Übernehmen</button>
+          </div>
+        </div>
+      </section>
+      <fieldset id="controls" class="card">
+        <legend class="sr-only">Entenpaket vorbereiten</legend>
+        <div class="row">
+          <h2>Dein Motiv</h2>
+          <button type="button" class="link" id="sample">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8Zm8 12v6m-3-3h6"/></svg>
+            Beispiel laden
+          </button>
+        </div>
+        <label id="drop">
+          <input type="file" id="file" accept=".png,image/png,.cozyduck" aria-label="PNG oder Entenpaket auswählen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>
+          <span>
+            <strong>Bild wählen oder hier ablegen</strong>
+            <small>Transparentes PNG ohne Glow oder .cozyduck</small>
+          </span>
+        </label>
+        <p id="fileInfo" role="status">Die Beispielente wird vorbereitet …</p>
+        <div id="fileError" class="warning" hidden>
+          <p role="alert"></p>
+          <button type="button" id="keep" class="link">Vorheriges Motiv behalten</button>
+        </div>
+        <label class="field">Name im Sammelbuch
+          <input type="text" id="name" maxlength="64" required placeholder="z. B. Wolkenente">
+        </label>
+        <fieldset id="rarity">
+          <legend>Seltenheit</legend>
+          <div class="choice">
+            <label><input type="radio" name="rarity" value="uncommon" checked>Ungewöhnlich</label>
+            <label><input type="radio" name="rarity" value="rare">Selten</label>
+            <label><input type="radio" name="rarity" value="epic">Sehr selten</label>
+          </div>
+        </fieldset>
+        <section class="motion">
+          <div class="row">
+            <label class="toggle">Blinzeln<input id="blink" type="checkbox" role="switch"></label>
+          </div>
+          <div class="row">
+            <p id="eyeStatus"></p>
+            <button id="edit" type="button" class="link">Augen anpassen</button>
+          </div>
+          <div class="slider" id="timing">
+            <label for="interval">Abstand</label>
+            <input id="interval" type="range" min="2" max="15" step=".5" value="5">
+            <output id="intervalValue" for="interval"></output>
+          </div>
+        </section>
+        <details id="more">
+          <summary>Sprachen &amp; Kennungen</summary>
+          <p>Ohne Übersetzung wird der englische oder deutsche Name übernommen.</p>
+          <label class="field">Englisch<input type="text" lang="en" id="en" maxlength="64"></label>
+          <label class="field">Französisch<input type="text" lang="fr" id="fr" maxlength="64"></label>
+          <label class="field">Spanisch<input type="text" lang="es" id="es" maxlength="64"></label>
+          <div class="row">
+            <strong>Kennungen</strong>
+            <button type="button" class="link" id="suggest">Neu vorschlagen</button>
+          </div>
+          <p>Jede Ente braucht eigene Kennungen. Behalte die Sammel-ID nach dem Einbau bei, damit alle Funde erhalten bleiben.</p>
+          <label class="field">Sammel-ID<input type="text" id="duckId" spellcheck="false" maxlength="63"></label>
+          <label class="field">Bildname<input type="text" id="family" spellcheck="false" maxlength="63"></label>
+        </details>
+        <p id="problem" role="alert" class="warning" hidden></p>
+        <button id="save" class="primary" type="submit" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v3q0 3 3 3h12q3 0 3-3v-3"/></svg>
+          Entenpaket speichern
+        </button>
+        <p id="result" role="status">Gib die .cozyduck-Datei an Codex weiter, um das Motiv in CozySite einzubauen.</p>
+      </fieldset>
+    </form>
+  </main>
+</body>
+</html>
