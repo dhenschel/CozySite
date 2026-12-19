@@ -261,7 +261,7 @@ const duckAlbum = (() => {
       old.after(image);
       outgoing = old;
       old.animate([{ opacity: 0, transform: "translateY(4px) scale(.96)" }],
-        { duration: 115, easing: "ease-out" }).onfinish = () => {
+        { duration: 100, easing: "ease-out", fill: "forwards" }).onfinish = () => {
         old.remove();
         if (outgoing === old) outgoing = null;
       };
@@ -275,8 +275,9 @@ const duckAlbum = (() => {
     document.getElementById("albumName").textContent = count ? t(entry.family) : t("unseen");
     detailChange?.cancel();
     if (dialog.open && !reducedMotion.matches) {
-      detailChange = info.animate([{ opacity: .2, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
-        { duration: 195, easing: "ease-out" });
+      // Don't label the outgoing portrait with the new name or rarity.
+      detailChange = info.animate([{ opacity: 0, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
+        { delay: outgoing ? 95 : 0, duration: 150, easing: "ease-out", fill: "backwards" });
     }
   }
 

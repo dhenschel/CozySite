@@ -42,6 +42,9 @@ const day = scene.getDuckSprite(asset, 100, .22);
 scene.nightModeToggle.checked = true;
 assert.notEqual(scene.getDuckSprite(asset, 100, .22).tint, day.tint);
 assert.equal(scene.getDuckSprite({ image: body, sourceWidth: 950 }, 128).width, 128);
+const small = { naturalWidth: 128 };
+assert.equal(scene.getDuckSprite({ image: small, sourceWidth: 950 }, 100), small);
+assert.equal(scene.getDuckSprite({ image: small, sourceWidth: 950 }, 220), small);
 
 function frame() {
   scene.advanceDuckSpriteFrame();

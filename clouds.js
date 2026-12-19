@@ -506,10 +506,10 @@ function createWindField(container) {
 
   // Let small packets travel through a gust at different speeds. A pair
   // of traveling waves drives the local height and direction of the flow.
-  function paintFibers({ ctx, distance, phase }, strong, night) {
+  function paintFibers({ ctx, distance, phase, shared }, strong, night) {
     if (!mist) return;
     // The soft brush has already been filtered at build time.
-    ctx.imageSmoothingEnabled = mist === fog;
+    ctx.imageSmoothingEnabled = shared || mist === fog;
     const flow = distance + phase;
     const density = (night ? .46 : 1.28) * (strong ? 1.3 : 1);
     const spread = strong ? 1.36 : 1;
@@ -774,7 +774,11 @@ function createWindField(container) {
     if (container.hidden) lastFrame = 0;
   }
 
-  function update(now, width, height, paused, night, speed) {
+  // Weak software renderers can spend more time compositing a pair of
+  // high-density wind surfaces than painting the entire rain. Draw soft
+  // gusts just behind the stars on the reduced-resolution surface instead.
+  const gustLayer = { ctx: null, shared: true, distance: 0, phase: 0 };
+  function update(now, width, height, paused, night, speed, target = null, density = 1) {
     if (container.hidden) return;
     const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * speed / 100 : 0;
     lastFrame = paused ? 0 : now;
@@ -785,8 +789,10 @@ function createWindField(container) {
     // full screen density for tiny glints, ribbons and fine vector lines.
     const limit = paint === paintFibers || paint === paintFog ? 1.25 / scale : 2;
     const ratio = Math.min(window.devicePixelRatio || 1, 2, limit);
-    if (!dt && !dirty && previous.width === width && previous.height === height &&
+    const shared = !!target && (paint === paintFibers || paint === paintFog);
+    if (!shared && !previous.shared && !dt && !dirty && previous.width === width && previous.height === height &&
         previous.ratio === ratio && previous.night === night) return;
+    previous.shared = shared;
     previous.width = width;
     previous.height = height;
     previous.ratio = ratio;
@@ -796,7 +802,14 @@ function createWindField(container) {
       const trail = trails[i];
       const { ctx } = trail;
       const canvas = ctx.canvas;
-      if (trail.scale !== scale || trail.ratio !== ratio || trail.painter !== paint) {
+      if (shared) {
+        if (!canvas.hidden) {
+          canvas.hidden = true;
+          canvas.width = canvas.height = 1;
+          trail.scale = undefined;
+        }
+      } else if (trail.scale !== scale || trail.ratio !== ratio || trail.painter !== paint) {
+        canvas.hidden = false;
         resizeTrail(trail, scale, ratio);
       }
       const gust = 1 + .21 * Math.sin((trail.distance + trail.phase) / 58);
@@ -805,6 +818,19 @@ function createWindField(container) {
       trail.progress = (trail.progress + step * scale / (width + span)) % 1;
       const x = (width + span) * trail.progress - span;
       const y = trail.level * height + scale * (18 * Math.sin((trail.distance + trail.phase) / 165) - canvasHeight / 2);
+      if (shared) {
+        if (x + span <= -1 || x >= width + 1) continue;
+        target.save();
+        const factor = scale * density;
+        target.setTransform(factor, 0, 0, factor, x * density, y * density);
+        target.imageSmoothingQuality = "low";
+        gustLayer.ctx = target;
+        gustLayer.distance = trail.distance;
+        gustLayer.phase = trail.phase;
+        paint(gustLayer, strong, night);
+        target.restore();
+        continue;
+      }
       canvas.style.transform = "translate3d(" + x + "px," + y + "px,0)";
       if (x + span - trail.left <= -1 || x + trail.left >= width + 1) continue;
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);

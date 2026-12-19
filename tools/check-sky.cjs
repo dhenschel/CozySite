@@ -101,6 +101,24 @@ tick();
 assert(layer.children.every(c => !c.hidden && c.width > 1));
 assert.equal(images.length, 0);
 
+// Under pressure the software path paints soft gusts in the rain buffer.
+// A paused buffer still needs them after a clear. Restoring detail or
+// selecting fine vector lines must restore their independent surfaces.
+const canvasWind = element().getContext("2d");
+const merge = () => wind.update(t += 16, 390, 844, true, true, 100, canvasWind, .75);
+const originalDraws = draws;
+merge();
+assert(layer.children.every(c => c.hidden && c.width * c.height === 1));
+const afterMerge = draws;
+assert(afterMerge > originalDraws);
+merge();
+assert.equal(draws - afterMerge, afterMerge - originalDraws);
+tick();
+assert(layer.children.every(c => !c.hidden && c.width > 1));
+wind.configure("fresh", 2, "plain");
+merge();
+assert(layer.children.slice(0, 2).every(c => !c.hidden && c.width > 1));
+
 // An unavailable atlas must still animate and must wake a paused display.
 const offline = scene.createWindField(element());
 offline.configure("soft", 1, "fibers");
