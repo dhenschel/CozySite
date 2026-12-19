@@ -32,12 +32,14 @@
       <section id="preview" class="card night" aria-label="Vorschau">
         <div class="sky">
           <div class="stars" aria-hidden="true"></div>
+          <div class="neighbours" id="distant" aria-hidden="true"></div>
           <div class="cloud left" aria-hidden="true"></div>
           <div class="cloud right" aria-hidden="true"></div>
+          <div class="neighbours" id="near" aria-hidden="true"></div>
           <div class="top-tools">
-            <button type="button" class="glass" id="scale" aria-pressed="false">
+            <button type="button" class="glass" id="scale" aria-pressed="false" title="Mit der Originalente im Regen vergleichen">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l5 5M3 9h6V3m11 1-5 5m6 0h-6V3M4 20l5-5m-6 0h6v6m11-1-5-5m6 0h-6v6"/><path d="M9 9 3 3m6 0H3v6m12 0 6-6m-6 0h6v6M9 15l-6 6m6 0H3v-6m12 0 6 6m-6 0h6v-6"/></svg>
-              <span>Verkleinern</span>
+              <span>Im Regen</span>
             </button>
             <fieldset class="switch glass">
               <legend class="sr-only">Tageszeit in der Vorschau</legend>

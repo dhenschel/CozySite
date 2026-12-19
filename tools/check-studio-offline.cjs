@@ -59,6 +59,13 @@ async function main() {
     const page = await open();
     const sample = await save(page);
     assert(!Object.hasOwn(sample.entry, "blinkStyle"));
+    await page.locator("#scale").click();
+    await page.waitForFunction(() => document.querySelector("#near canvas")?.getContext("2d")
+      .getImageData(128, 128, 1, 1).data[3] > 200);
+    assert.equal(await page.locator("#art").evaluate(c => c.width), 212);
+    assert((await save(page)).buffer.equals(sample.buffer), "The rain comparison must preserve the master and all metadata");
+    await page.locator("#scale").click();
+    assert.equal(await page.locator(".neighbours canvas").count(), 0);
     await page.locator("#idea summary").click();
     const [original] = await Promise.all([page.waitForEvent("download"), page.locator("#downloadDuck").click()]);
     assert.deepEqual(await readFile(await original.path()),

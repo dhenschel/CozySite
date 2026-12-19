@@ -152,7 +152,25 @@ legend { margin-bottom: 6px }
 .cloud.right { width: 71%; right: -24%; bottom: 4%; aspect-ratio: 512 / 224; background-position-y: 93.12%; animation-delay: -21s }
 .picture { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; pointer-events: none }
 #float { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; animation: float 6.4s ease-in-out infinite alternate }
-.mini #float { width: 106px }
+.mini #float { width: 106px; animation-name: compare }
+.neighbours { position: absolute; inset: 0; pointer-events: none; container-type: size }
+.neighbours canvas {
+  position: absolute;
+  top: 0;
+  width: min(var(--side), 38cqw);
+  height: auto;
+  animation: fall var(--time) linear var(--offset) infinite;
+}
+@keyframes fall {
+  from { transform: translate(-50%, -110%) rotate(var(--angle)) }
+  50% { transform: translate(calc(-50% + var(--sway)), calc(50cqh - 50%)) rotate(0) }
+  to { transform: translate(-50%, calc(100cqh + 10%)) rotate(calc(-1 * var(--angle))) }
+}
+@keyframes compare {
+  from { transform: translate(-5%, -28%) rotate(-12deg) }
+  55% { transform: translate(3%, 2%) rotate(2deg) }
+  to { transform: translate(-2%, 29%) rotate(18deg) }
+}
 #art { width: 100%; height: auto; display: block }
 @keyframes float {
   from { transform: translateY(-2.2%) rotate(-5deg) }
@@ -161,7 +179,7 @@ legend { margin-bottom: 6px }
 }
 @keyframes twinkle { from { opacity: .45 } to { opacity: .95 } }
 @keyframes drift { from { transform: translateX(-6%) } to { transform: translateX(13%) } }
-#preview:is(.paused,.editing) :is(.cloud,.stars,#float) { animation-play-state: paused }
+#preview:is(.paused,.editing) :is(.cloud,.stars,#float,.neighbours canvas) { animation-play-state: paused }
 #preview.editing #float { animation: none }
 #preview.editing :is(#scale,#pause) { visibility: hidden }
 .top-tools, .bottom-tools { position: absolute; z-index: 1; left: 17px; right: 17px; pointer-events: none }
@@ -362,7 +380,8 @@ details .row { margin-top: 16px }
   .card { border-radius: 24px }
   .sky { height: clamp(316px, 90vw, 360px) }
   #float { width: min(94cqw, 100cqh - 48px) }
-  .mini #float { width: 80px }
+  .mini #float { width: min(106px, 34cqw) }
+  #distant canvas:nth-child(n+5) { display: none }
   .top-tools, .bottom-tools { left: 12px; right: 12px }
   .top-tools { top: 12px }
   .bottom-tools { bottom: 12px }

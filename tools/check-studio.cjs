@@ -141,6 +141,20 @@ async function main() {
     assert.notDeepEqual(await signature(), initial);
     await field("scale").click();
     assert((await field("art").boundingBox()).width < 120);
+    await page.waitForFunction(() => {
+      const tiles = document.querySelectorAll(".neighbours canvas");
+      return tiles.length === 9 && Array.from(tiles, image => {
+        const mid = image.width / 2;
+        return image.getContext("2d").getImageData(mid, mid, 1, 1).data[3] > 200;
+      }).every(Boolean);
+    });
+    assert.equal(await field("art").evaluate(c => c.width), 212);
+    assert(await page.evaluate(() => Array.from(document.querySelectorAll(".neighbours canvas"))
+      .every(tile => tile.getAnimations().every(animation => animation.playState === "paused"))));
+    await field("scale").click();
+    assert.equal(await page.locator(".neighbours canvas").count(), 0);
+    assert.equal(await field("art").evaluate(c => c.width), source.size);
+    await field("scale").click();
     await field("name").fill("Neues Motiv");
     assert.equal(await field("en").inputValue(), "");
 

@@ -27,7 +27,7 @@
   const light = document.createElement("canvas");
   light.width = light.height = art.width;
   const paint = light.getContext("2d");
-  const width = size / 1229 * art.width, margin = 139 / 1229 * art.width;
+  let width, margin;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let color = current("tint"), paused = reduced.matches;
   let timer = 0, frame = 0, winkRight = false;
@@ -52,6 +52,8 @@
 
   function compose() {
     if (!master) return;
+    width = size / 1229 * art.width;
+    margin = 139 / 1229 * art.width;
     paint.clearRect(0, 0, light.width, light.height);
     paint.imageSmoothingQuality = "high";
     const level = Number(current("glow"));
@@ -60,6 +62,49 @@
     marks.length = 0;
     ctx.clearRect(0, 0, art.width, art.height);
     ctx.drawImage(light, 0, 0);
+    paintNeighbours();
+  }
+
+  // Compare a single new design at the normal 82 px body size with the
+  // original at several depths. Reuse the PNG from the idea panel. Only
+  // light changes repaint these small canvases. CSS handles their motion.
+  const original = $("originalDuck");
+  original.addEventListener("load", paintNeighbours);
+  function paintNeighbours() {
+    if (!preview.classList.contains("mini") || !original.naturalWidth) return;
+    const level = Number(current("glow"));
+    const lit = level && glow(original, level, "duck", color);
+    for (const canvas of preview.querySelectorAll(".neighbours canvas")) {
+      const brush = canvas.getContext("2d");
+      if (!brush) continue;
+      const size = canvas.width;
+      brush.clearRect(0, 0, size, size);
+      brush.imageSmoothingQuality = "high";
+      if (lit) lit.paintSprite(brush, size);
+      else brush.drawImage(original, 139 / 1229 * size, 139 / 1229 * size, 950 / 1229 * size, 950 / 1229 * size);
+      if (canvas.parentElement === $("distant")) {
+        brush.save();
+        brush.globalCompositeOperation = "source-atop";
+        brush.fillStyle = current("sky") === "night" ? "rgba(54,80,135,.33)" : "rgba(143,206,243,.33)";
+        brush.fillRect(0, 0, size, size);
+        brush.restore();
+      }
+    }
+  }
+
+  function neighbours(layer, poses) {
+    $(layer).replaceChildren();
+    for (const [left, side, seconds, phase, angle, sway] of poses) {
+      const tile = document.createElement("canvas");
+      tile.width = tile.height = layer === "near" ? 256 : 128;
+      tile.style.left = left + "%";
+      tile.style.setProperty("--side", side + "px");
+      tile.style.setProperty("--time", seconds + "s");
+      tile.style.setProperty("--offset", -seconds * phase + "s");
+      tile.style.setProperty("--angle", angle + "deg");
+      tile.style.setProperty("--sway", sway + "px");
+      $(layer).append(tile);
+    }
   }
 
   function schedule(first = false) {
@@ -108,9 +153,27 @@
   }
 
   function showSmall(small) {
+    // Let Canvas filter the body once, before the compositor rotates the
+    // mini preview. Keep the 950 px master untouched for the package.
+    const side = small ? (devicePixelRatio >= 1.75 ? 424 : 212) : size;
+    if (art.width !== side) {
+      schedule();
+      light.width = light.height = art.width = art.height = side;
+    }
     preview.classList.toggle("mini", small);
     $("scale").setAttribute("aria-pressed", String(small));
-    $("scale").querySelector("span").textContent = small ? "Vergrößern" : "Verkleinern";
+    $("scale").querySelector("span").textContent = small ? "Großansicht" : "Im Regen";
+    $("scale").title = small ? "Zur einzelnen Ente zurück" : "Mit der Originalente im Regen vergleichen";
+    neighbours("distant", small ? [
+      [29, 65, 14, .335, -58, -16], [63, 61, 16, .59, 43, 24],
+      [89, 49, 18, .53, -31, -8], [22, 61, 15, .74, 47, 7],
+      [38, 53, 17, .81, 73, -30], [63, 54, 18, .21, -47, 30],
+    ] : []);
+    neighbours("near", small ? [
+      [13, 127, 8, .525, -75, 4], [83, 106, 10, .35, 73, -6], [84, 150, 7, .696, -53, 3],
+    ] : []);
+    if (small) original.loading = "eager";
+    compose();
   }
 
   for (const radio of tints) {
@@ -196,7 +259,7 @@
 
   function editEyes(open, apply = false) {
     if (open) {
-      showSmall(false);
+      if (preview.classList.contains("mini")) showSmall(false);
       draft = (eyes || detected || DUCK_EYES.duck).map(eye => eye.slice());
       focusEye(0);
     } else {
@@ -405,7 +468,6 @@
     $("fileInfo").textContent = notes.join(" · ");
     $("more").open = false;
     showSmall(false);
-    compose();
     syncMotion();
   }
 
