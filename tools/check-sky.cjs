@@ -1,0 +1,178 @@
+// Check the production sky logic without a browser, image decoder or GPU.
+// A recording canvas distinguishes real draw calls from an unchanged frame.
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { runInNewContext } = require("node:vm");
+
+const source = readFileSync(join(__dirname, "..", "clouds.js"), "utf8");
+const brushes = readFileSync(join(__dirname, "..", "images", "wind.webp"));
+assert.equal(brushes.toString("ascii", 12, 16), "VP8X");
+const naturalWidth = brushes.readUIntLE(24, 3) + 1;
+const naturalHeight = brushes.readUIntLE(27, 3) + 1;
+assert.equal(naturalWidth, 224);
+assert.equal(naturalHeight, 480);
+
+let draws = 0, transforms = 0, frames = 0, plays = 0, pauses = 0, rates = 0;
+const noop = () => {};
+const images = [];
+function element() {
+  const node = {
+    children: [],
+    append(child) { this.children.push(child); },
+    style: { setProperty: noop, set transform(value) { transforms++; } },
+    animate: () => ({
+      play() { plays++; }, pause() { pauses++; }, updatePlaybackRate() { rates++; },
+    }),
+  };
+  const ctx = new Proxy({
+    canvas: node,
+    drawImage(image, ...args) {
+      assert(image);
+      assert(args.every(Number.isFinite));
+      draws++;
+    },
+    stroke() { draws++; },
+    fill() { draws++; },
+    createRadialGradient: () => ({ addColorStop: noop }),
+  }, { get: (target, key) => target[key] ?? noop });
+  node.getContext = () => ctx;
+  return node;
+}
+
+const scene = {
+  document: { createElement: element },
+  window: { devicePixelRatio: 2 },
+  Image: class { constructor() { images.push(this); } },
+  Path2D: class {},
+  requestDuckFrame() { frames++; },
+  versionedUrl: path => path,
+  DESKTOP_LAYOUT_BREAKPOINT: 800,
+  randomBetween: (a, b) => (a + b) / 2,
+};
+runInNewContext(source, scene);
+
+const layer = element();
+const wind = scene.createWindField(layer);
+wind.configure("off", 8, "cotton");
+assert.equal(images.length, 0);
+assert.equal(draws, 0);
+let t = 0;
+const tick = (paused = true, night = false, speed = 100) =>
+  wind.update(t += 16, 1920, 1080, paused, night, speed);
+for (const style of ["plain", "comic", "curl", "fog"]) {
+  const before = draws;
+  wind.configure("fresh", 8, style);
+  tick();
+  assert(draws > before);
+  assert(layer.children.every(c => c.width < 760 && c.height < 275));
+  const still = [draws, transforms];
+  tick();
+  tick(false, false, 0);
+  assert.deepEqual([draws, transforms], still);
+  tick(false);
+  assert(draws > still[0]);
+}
+assert.equal(images.length, 0);
+
+wind.configure("soft", 8, "cotton");
+tick();
+const atlas = images.pop();
+assert.equal(atlas.src, "images/wind.webp");
+Object.assign(atlas, { naturalWidth, naturalHeight });
+atlas.onload();
+assert.equal(frames, 1);
+const before = draws;
+tick();
+assert.equal(draws - before, 24 * 8);
+assert(layer.children.every(c => c.width <= 520 && c.height <= 240));
+tick();
+assert.equal(draws - before, 24 * 8);
+tick(true, true);
+assert.equal(draws - before, 48 * 8);
+wind.configure("fresh", 2, "breeze");
+tick();
+assert(layer.children.slice(2).every(c => c.hidden && c.width * c.height === 1));
+assert(layer.children[0].width > 520);
+wind.configure("off", 8, "fibers");
+assert(layer.children.every(c => c.hidden && c.width * c.height === 1));
+wind.configure("soft", 8, "fibers");
+tick();
+assert(layer.children.every(c => !c.hidden && c.width > 1));
+assert.equal(images.length, 0);
+
+// An unavailable atlas must still animate and must wake a paused display.
+const offline = scene.createWindField(element());
+offline.configure("soft", 1, "fibers");
+images.pop().onerror();
+const checkpoint = draws;
+offline.update(1, 390, 844, true, true, 0);
+assert.equal(draws - checkpoint, 24);
+assert.equal(frames, 2);
+
+const cirrus = scene.createCirrusField(element());
+cirrus(55, 20, false);
+cirrus(80, 20, false);
+assert.deepEqual([plays, pauses, rates], [8, 8, 8]);
+cirrus(80, 50, false);
+assert.deepEqual([plays, pauses, rates], [8, 8, 16]);
+cirrus(80, 50, true);
+cirrus(0, 50, true);
+assert.equal(pauses, 16);
+
+const released = new Set();
+const clouds = scene.createCloudField(image => released.add(image));
+const cotton = images.pop();
+assert.equal(cotton.onload, scene.requestDuckFrame);
+assert.equal(cotton.onerror, scene.requestDuckFrame);
+const settings = {
+  skyStyle: "plain", cloudSpeed: 0, cloudCount: 6, cloudSize: 300,
+  cloudSizeVariance: 85, cloudShapeVariance: 100,
+};
+const sky = (count, night = false) => clouds.update(t += 16, 1366, 768, count, night, false, settings);
+const still = sky(1000);
+const first = { ...still[0] };
+assert.equal(still.length, 24);
+assert.deepEqual({ ...sky(1000)[0] }, first);
+assert(sky(3).every(slice => slice.before === 1 || slice.before === 2));
+settings.cloudSize /= 2;
+assert.equal(sky(3)[0].width, first.width / 2);
+assert.equal(released.size, 0);
+assert.notEqual(sky(3, true)[0].asset, first.asset);
+assert.equal(released.size, 7);
+assert(released.has(first.asset.image));
+settings.skyStyle = "comic";
+settings.cloudCount = 3;
+const fewer = sky(3);
+assert.equal(fewer.length, 12);
+assert(still.filter(slice => !fewer.includes(slice)).every(slice => !slice.asset));
+assert.equal(released.size, 14);
+settings.cloudSpeed = 100;
+const x = sky(3)[0].x;
+assert.notEqual(sky(3)[0].x, x);
+settings.skyStyle = "cotton";
+settings.cloudSpeed = 0;
+assert.equal(sky(3).length, 0);
+cotton.complete = true;
+cotton.onerror();
+assert.equal(sky(3).length, 12);
+
+released.clear();
+const stars = scene.createStarField(image => released.add(image));
+Object.assign(settings, { starCount: 20, starSize: 5, starSizeVariance: 35 });
+function sample(paused) {
+  const result = [];
+  stars(t += 16, 390, 844, paused, (_, ...args) => result.push(args), settings);
+  return result;
+}
+const night = sample(true);
+assert.equal(night.length, 20);
+assert.deepEqual(sample(true), night);
+assert.deepEqual(sample(false), night);
+assert.notDeepEqual(sample(false), night);
+assert.equal(released.size, 0);
+settings.skyStyle = "plain";
+sample(true);
+assert.equal(released.size, 2);
+
+console.log("Sky checks passed (motion, pauses, style changes, fallback and wind buffers).");
