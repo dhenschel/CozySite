@@ -53,6 +53,14 @@ const duckAlbum = (() => {
     }
   }
 
+  // The search game asks about a handful of motifs. Avoid a full album scan.
+  function hasCollected(id) {
+    if (readAlbum && !counts.has(id)) {
+      try { readCount(id); } catch { duckStorageBlocked = true; }
+    }
+    return counts.has(id);
+  }
+
   // Each image carries its own silhouette from the start. Reusing the same
   // element during a slow download can briefly expose the previous duck.
   function picture(entry, pixels, locked = false) {
@@ -125,8 +133,11 @@ const duckAlbum = (() => {
     notice.dataset.rarity = entry.rarity;
     medal.querySelector("img").replaceWith(picture(entry, devicePixelRatio > 1.5 ? 512 : 256));
     notice.hidden = false;
-    notice.querySelector(".discovery-name").textContent = t(entry.family);
-    notice.querySelector(".rarity-label").textContent = t(entry.rarity);
+    for (const [selector, key] of [[".discovery-name", entry.family], [".rarity-label", entry.rarity]]) {
+      const label = notice.querySelector(selector);
+      label.dataset.i18n = key;
+      label.textContent = t(key);
+    }
     if (!reducedMotion.matches) {
       const box = medal.getBoundingClientRect();
       const dx = clamp(x - box.left - box.width / 2, -140, 140);
@@ -508,5 +519,5 @@ const duckAlbum = (() => {
   document.getElementById("gameToggle").addEventListener("click", clearDiscoveries);
   document.getElementById("uiVisibilityToggle").addEventListener("click", clearDiscoveries);
 
-  return { collect };
+  return { collect, hasCollected };
 })();

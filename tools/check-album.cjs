@@ -30,6 +30,10 @@ async function motion(browser) {
   await page.waitForSelector("#discovery img.ready");
   assert.equal(await page.textContent(".discovery-name"), "Ente");
   await page.waitForFunction(() => document.querySelector(".discovery-name").textContent === t("bread_duck"));
+  await page.selectOption("#languagePicker", "es");
+  assert.equal(await page.textContent(".discovery-name"), "Pato con pan");
+  assert.equal(await page.textContent("#discovery .rarity-label"), "Poco común");
+  await page.selectOption("#languagePicker", "de");
   await page.click("#albumToggle");
   assert(await page.isHidden("#discovery"));
   const total = await page.evaluate(() => DUCK_CATALOG.length);

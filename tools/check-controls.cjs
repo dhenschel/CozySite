@@ -12,6 +12,23 @@ const { chromium } = require("playwright");
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.goto("http://127.0.0.1:" + Number(process.argv[2] || 8177) + "/", {waitUntil:"networkidle"});
+    const missingLabels = await page.evaluate(() => {
+      const keys = new Set(Object.values(translations).flatMap(dictionary => Object.keys(dictionary)));
+      for (const el of document.querySelectorAll("[data-i18n], [data-label]")) {
+        keys.add(el.dataset.i18n || el.dataset.label);
+      }
+      const errors = [];
+      const slots = text => (text.match(/\{\w+\}/g) || []).sort().join();
+      for (const [language, dictionary] of Object.entries(translations)) {
+        for (const key of keys) {
+          if (!dictionary[key]?.trim() || slots(dictionary[key]) !== slots(translations.de[key] || "")) {
+            errors.push(language + "." + key);
+          }
+        }
+      }
+      return errors;
+    });
+    assert.deepEqual(missingLabels, []);
     const link = page.locator(".support-link"), pal = page.locator("#sceneSettings .light-palette");
     const level = page.locator("#sceneSettings #glowLevel");
     const chosen = page.locator("#customLight");

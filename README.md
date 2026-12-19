@@ -228,7 +228,7 @@ wieder ein. Das funktioniert auch bei noch unbekannten Motiven. Während
 sie ausgeblendet sind, erscheinen bereits fallende Exemplare als normale
 Enten. Die übrigen behalten ihre Flugbahn. Der Schalter **Besondere Enten**
 pausiert alle Sonderenten gemeinsam und merkt sich die Ausnahmen.
-**Alle wieder anzeigen** im Buch löscht die Ausnahmen und aktiviert den
+**Alle wieder einblenden** im Buch löscht die Ausnahmen und aktiviert den
 Schalter. Die normale Ente, Super-Events und das Suchspiel bleiben unabhängig.
 Die ausgeblendeten IDs stehen getrennt von den Funden unter
 `cozysite.hiddenDucks` und bleiben beim Zurücksetzen der Regler erhalten.
@@ -372,24 +372,38 @@ der vorhandenen Photoshop-Exporte.
 
 ## Suchspiel
 
-- Vor dem Start zwischen Leicht, Normal und Schwer sowie 30, 45 und
-  60 Sekunden wählen. Voreingestellt sind Leicht und 45 Sekunden.
+- Vor dem Start zwischen Leicht, Normal und Schwer wählen. Voreingestellt
+  sind Leicht und 45 Sekunden. Jeder Treffer bringt 100 Punkte.
+- Bei 30, 45 oder 60 Sekunden Startzeit bringt ein Treffer 3 Sekunden
+  bis zu einem Maximum von 60 Sekunden. Eine falsche Ente kostet 5 Sekunden.
+- Mit 10 Sekunden Startzeit gelten die [kurzen Zeitregeln des DS-Vorbilds](https://www.mariowiki.com/Wanted%21).
+  Ein Treffer bringt 5 Sekunden bis zu einem Maximum von 50 Sekunden.
+  Eine falsche Ente kostet 10 Sekunden. Auf Leicht stehen die Enten
+  in den ersten beiden Runden still. In den längeren Spielen startet
+  der Schwarm sofort in Bewegung.
 - Die abgebildete Ente antippen oder mit den Pfeiltasten auswählen und
-  mit Eingabe bestätigen. Ein Treffer bringt 100 Punkte und 3 Sekunden
-  bis zu einem Maximum von 60 Sekunden. Ein Fehlgriff kostet 5 Sekunden.
+  mit der Eingabetaste bestätigen. Auf den durchlaufenden Bahnen erscheinen
+  Enten am gegenüberliegenden Rand wieder. Bei geteilten Enten lassen
+  sich beide Teile antippen.
   Die Zielente hat beim Antippen Vorrang, auch wenn andere Enten sie
   vollständig verdecken. Eine Bewegungstoleranz von 100 ms berücksichtigt
   Stellen, an denen die Zielente gerade noch war. Ein Tipp auf eine freie
   Stelle bleibt ohne Zeitabzug.
   Der Stern zeigt den Punktestand und das nächste Ziel in 500er-Schritten.
   Die Rekorde gelten jeweils für eine Kombination aus Schwierigkeit und Zeit.
-- Auf Leicht startet die Suche mit zwei Motiven. Der Schwarm wächst bis
-  zur Gerätegrenze und wird schneller. Alle drei Runden kommt ein neues
-  Motiv hinzu, bis alle sechs im Spiel sind. Normal und Schwer steigen in
-  diese Entwicklung zwei bzw. fünf Stufen später ein.
-- Das Spielfeld übernimmt Tageszeit und Farbverlauf des Himmels. Die
-  Abprallpunkte richten sich nach den sichtbaren Rändern des jeweiligen
-  Motivs. Beim Verlassen des Tabs pausiert die Runde. Escape beendet das Spiel.
+- Auf Leicht startet die Suche mit zwei Motiven. Mehr Enten, Überlappungen
+  und später auch senkrechte und sich kreuzende Bahnen erhöhen die
+  Schwierigkeit. Der Schwarm wächst bis zu einer Grenze, die zur Größe des
+  Spielfelds passt. Das Tempo bleibt bei gleicher Spielfeldgröße konstant.
+  Normal und Schwer starten zwei bzw. fünf Stufen später.
+- Die Liste `groups` in `game.js` legt fest, welche Motive überhaupt im
+  Spiel auftauchen dürfen. Pro Runde kommt höchstens ein Motiv aus jeder
+  Gruppe vor. So treten z. B. die beiden Getränke nie gegeneinander an.
+  Seltene Enten wie die mit dem Shaker oder der Limo müssen schon im
+  Sammelbuch entdeckt sein. Neue Varianten bleiben standardmäßig draußen.
+  Das Spiel selbst schreibt keine Funde ins Buch.
+- Das Spielfeld übernimmt Tageszeit und Farbverlauf des Himmels.
+  Beim Verlassen des Tabs pausiert die Runde. Escape beendet das Spiel.
 
 ## Darstellung bei großen Schwärmen
 
@@ -487,8 +501,8 @@ Quellen dürfen darüber liegen, um wiederholtes Laden zu vermeiden.
 - **Verdeckte Enten** bewegen sich weiter. Bei großer Überdeckung prüft
   die Seite, welche Flächen vordere Körper vollständig verdecken. Nur
   sicher undurchsichtige Kerne zählen. Eine 128 × 128 Bit große
-  Trefferfläche braucht 2 KiB. Das Suchspiel benutzt sechs genauere
-  Trefferflächen mit zusammen 48 KiB anstelle von 1,5 MiB Farbdaten.
+  Trefferfläche braucht 2 KiB. Das Suchspiel benutzt vier bis sechs
+  genauere Trefferflächen mit zusammen 32 bis 48 KiB.
 - **Blinzeln** verwendet fünf kleine Bilder für alle Augen gemeinsam.
   Ein normales Blinzeln dauert 190 ms. Bei weniger als sechs Bildpunkten
   Augendurchmesser entfällt es. Für die Zeitlupe berechnet nur die

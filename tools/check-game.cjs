@@ -8,7 +8,9 @@ const { chromium } = require("playwright");
 const source = readFileSync(join(__dirname, "..", "game.js"), "utf8");
 const gameScript = source.replace(/\}\)\(\);\s*$/, `
   window.inspectGame = () => ({ sprites, board, covers, makeSprite, width, height, size,
-    flock, target, phase, remaining, move, paint, topDuckAt, pointerHit, recentFrames });
+    flock, target, phase, remaining, move, paint, topDuckAt, pointerHit, recentFrames, speed,
+    separateNeighbours, choose, setTime: ms => { remaining = ms; lastTick = performance.now(); },
+    round: hits => { score = hits * POINTS; populateBoard(); resizeBoard(); paint(); } });
 })();`);
 assert.notEqual(gameScript, source);
 
@@ -20,8 +22,10 @@ function verifyGeometry() {
   }
   for (const duck of flock) {
     const { minX, minY, travelX, travelY, sprite } = duck;
-    const gaps = [minX + size * (sprite.left - .5), minY + size * (sprite.top - .5),
-      travelX + size * sprite.width - width, travelY + size * sprite.height - height];
+    const gaps = [duck.vx ? minX : minX + size * (sprite.left - .5),
+      duck.vy ? minY : minY + size * (sprite.top - .5),
+      travelX + (duck.vx ? 0 : size * sprite.width) - width,
+      travelY + (duck.vy ? 0 : size * sprite.height) - height];
     if (gaps.some(gap => !(Math.abs(gap) < 1e-6))) throw Error("Visible boundary mismatch");
   }
   // Exercise both sides of word boundaries and the exact alpha threshold.
@@ -53,12 +57,69 @@ function verifyGeometry() {
   }
 }
 
+function verifyLanes(unlocked) {
+  const { round, speed, width, height } = inspectGame();
+  const expectedSpeed = speed * (matchMedia("(prefers-reduced-motion: reduce)").matches ? .28 : 1);
+  let count = 0;
+  for (const n of [0, 1, 2, 4, 6, 9, 15, 20, 100]) {
+    round(n);
+    const { flock, target, move } = inspectGame();
+    const keys = new Set(flock.map(d => d.key));
+    if (flock.length < count || (n < 10 && flock.length === count)) throw Error("Flock growth");
+    if (flock.filter(d => d.key === target.key).length !== 1) throw Error("Ambiguous target");
+    if (keys.has("duck") && keys.has("squint_duck")) throw Error("Similar expressions");
+    if (keys.has("shaker_duck") && keys.has("spezi_duck")) throw Error("Similar drinks");
+    if (n >= 6 && keys.size !== (unlocked ? 4 : 3)) throw Error("Unexpected group size");
+    if (!unlocked && (keys.has("spezi_duck") || keys.has("shaker_duck"))) throw Error("Spoiler");
+    count = flock.length;
+    const before = flock.map(d => [d, d.cx, d.cy, d.vx, d.vy]);
+    move(80);
+    for (const [duck, x, y, vx, vy] of before) {
+      const dx = Math.abs(x - duck.cx), dy = Math.abs(y - duck.cy);
+      const distance = Math.min(dx, width - dx) + Math.min(dy, height - dy);
+      if (Math.abs(distance - expectedSpeed * .08) > 1e-6 || !!vx === !!vy ||
+          duck.vx !== vx || duck.vy !== vy || (vx ? dy : dx) > 1e-6) throw Error("Lane or speed changed");
+    }
+  }
+  round(0);
+}
+
+function verifySeams() {
+  const { round, width, height, speed, board, move, paint, topDuckAt, pointerHit, recentFrames } = inspectGame();
+  const ctx = board.getContext("2d");
+  for (const vertical of [false, true]) {
+    round(vertical ? 4 : 0);
+    const { target, flock } = inspectGame();
+    for (const duck of flock) duck.x = duck.y = .5;
+    for (const sign of [-1, 1]) {
+      const axis = vertical ? "y" : "x";
+      const span = vertical ? height : width;
+      target["v" + axis] = sign;
+      target[axis] = sign < 0 ? .001 : .999;
+      move(50);
+      const expected = sign < 0 ? 1.001 - speed * .05 / span : speed * .05 / span - .001;
+      if (Math.abs(target[axis] - expected) > 1e-8 || target["v" + axis] !== sign) throw Error("Lost overshoot");
+      target[axis] = 0;
+      move(0);
+      recentFrames.length = 0;
+      paint();
+      for (const edge of [4, span - 4]) {
+        const x = vertical ? target.cx : edge, y = vertical ? edge : target.cy;
+        const alpha = ctx.getImageData(x * board.width / width, y * board.height / height, 1, 1).data[3];
+        if (!alpha || topDuckAt(x, y) !== target || pointerHit(x, y, true) !== target) throw Error("Missing seam");
+      }
+      target[axis] = .5;
+      move(0);
+      if (pointerHit(vertical ? target.cx : span - 4, vertical ? span - 4 : target.cy, false) !== target) {
+        throw Error("No grace period at opposite edge");
+      }
+    }
+  }
+  round(0);
+}
+
 function overlap() {
   const { board, flock, target, width, height, size, recentFrames, move, paint, topDuckAt, pointerHit, covers } = inspectGame();
-  target.x = 1; target.vx = 1;
-  target.y = 0; target.vy = -1;
-  move(12);
-  if (target.x >= 1 || target.vx >= 0 || target.y <= 0 || target.vy <= 0) throw Error("Reflection");
   flock.splice(flock.indexOf(target), 1);
   flock.unshift(target);
   for (const duck of flock) {
@@ -71,6 +132,10 @@ function overlap() {
   paint();
   const { cx, cy } = target;
   if (topDuckAt(cx, cy) === target || pointerHit(cx, cy, true) !== target) throw Error("Covered target");
+  inspectGame().separateNeighbours();
+  if (topDuckAt(cx, cy) !== target) throw Error("Permanent cover");
+  flock.unshift(flock.pop());
+  if (topDuckAt(cx, cy) === target) throw Error("Expected an overlap");
   // Only a finger may hit this far beyond the last opaque column.
   const edge = (target.sprite.left + target.sprite.width - .5 - .5 / 256) * size;
   const offset = n => ((n + .5) / 256 - .5) * size;
@@ -126,7 +191,7 @@ async function check(page) {
   await page.click("#gameClose");
   await page.waitForFunction(() => inspectGame().phase === "closed");
   await page.click("#gameToggle");
-  await page.evaluate(() => delayed.splice(0, 6).forEach(resolve => resolve()));
+  await page.evaluate(() => delayed.splice(0, 4).forEach(resolve => resolve()));
   assert.equal(await page.isDisabled("#gameStart"), true);
   await page.click("#gameClose");
   await page.waitForFunction(() => inspectGame().phase === "closed");
@@ -134,13 +199,19 @@ async function check(page) {
   await page.click("#gameToggle");
   await page.waitForFunction(() => inspectGame().phase === "error");
   assert.equal(failed.length, 2);
-  assert.equal(await page.evaluate(() => inspectGame().sprites.size), 5);
-  assert.equal(await page.textContent("#gameStart"), "Nochmal");
+  assert.equal(await page.evaluate(() => inspectGame().sprites.size), 3);
+  assert.equal(await page.textContent("#gameStart"), "Erneut versuchen");
   await page.click("#gameStart");
-  await page.waitForFunction(() => inspectGame().sprites.size === 6);
-  assert.deepEqual(await page.evaluate(() => loads.slice(6)), ["squint_duck"]);
+  await page.waitForFunction(() => inspectGame().sprites.size === 4);
+  assert.deepEqual(await page.evaluate(() => loads.slice(4)), ["squint_duck"]);
+  assert.deepEqual(await page.evaluate(() => loads.slice(0, 4).sort()),
+    ["bread_duck", "duck", "glasses_duck", "squint_duck"]);
+  assert.equal(await page.locator("#gameIntro img").evaluateAll(images =>
+    images.some(img => /shaker|spezi|sign_duck|real_duck/.test(img.src))), false);
   await page.click("#gameStart");
   await page.evaluate(verifyGeometry);
+  await page.evaluate(verifyLanes, false);
+  await page.evaluate(verifySeams);
   const initial = await page.evaluate(() => resizes.length);
   const { x, y } = await page.evaluate(overlap);
   await page.touchscreen.tap(x, y);
@@ -156,6 +227,8 @@ async function check(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => inspectGame().width < 400);
   await page.evaluate(verifyGeometry);
+  await page.evaluate(verifyLanes, false);
+  await page.evaluate(verifySeams);
   await page.click("#gameExit");
   await page.waitForFunction(() => inspectGame().phase === "closed");
   assert.equal(await page.evaluate(() => {
@@ -174,19 +247,103 @@ async function check(page) {
   await page.click("#gameExit");
   await page.waitForFunction(() => inspectGame().phase === "closed");
   assert.deepEqual(await page.evaluate(() => resizes.filter(([, old, next]) => old === next)), []);
+
+  await page.evaluate(() => {
+    duckAlbum.collect("shaker_duck", 100, 100);
+    duckAlbum.collect("spezi_duck", 100, 100);
+  });
+  await page.click("#gameToggle");
+  await page.waitForFunction(() => inspectGame().sprites.size === 6);
+  await page.click("#gameStart");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(verifyLanes, true);
+  await page.evaluate(() => {
+    const { flock, target, paint, move, board, width } = inspectGame();
+    target.x = 0;
+    target.y = .5;
+    move(0);
+    paint();
+    const before = flock.map(d => [d.cx, d.cy]);
+    const rect = board.getBoundingClientRect();
+    board.dispatchEvent(new PointerEvent("pointerdown", {
+      clientX: rect.left + width - 6, clientY: rect.top + target.cy, isPrimary: true, pointerType: "touch",
+    }));
+    if (inspectGame().phase !== "found" ||
+        flock.some((d, i) => d.cx !== before[i][0] || d.cy !== before[i][1])) throw Error("Wrapped tap must freeze");
+    const feedback = document.getElementById("gameFeedback").getBoundingClientRect();
+    if (feedback.x < rect.left + width / 2) throw Error("Feedback on wrong side");
+  });
+  await page.click("#gameExit");
+  await page.waitForFunction(() => inspectGame().phase === "closed");
+  await page.click("#gameToggle");
+  await page.click('[name=duration][value="10"]');
+  assert.match(await page.textContent("#gameMessage"), /50/);
+  await page.click("#gameStart");
+  await page.evaluate(() => {
+    const { round, choose, setTime, remaining } = inspectGame();
+    if (!(remaining > 8000 && remaining <= 10000)) throw Error("Sprint start");
+    for (const hits of [0, 1, 2]) {
+      round(hits);
+      if (inspectGame().flock.some(d => !!(d.vx || d.vy) !== (hits >= 2))) throw Error("Warm-up");
+    }
+    setTime(11000);
+    choose(inspectGame().target);
+    if (Math.abs(inspectGame().remaining - 16000) > 100) throw Error("Sprint time bonus");
+  });
+  await page.waitForFunction(() => inspectGame().phase === "playing");
+  await page.evaluate(() => {
+    const { choose, setTime, target } = inspectGame();
+    setTime(49000);
+    choose(target);
+    if (inspectGame().remaining !== 50000) throw Error("Sprint time cap");
+  });
+  await page.waitForFunction(() => inspectGame().phase === "playing");
+  await page.evaluate(() => {
+    const { choose, setTime, target, flock } = inspectGame();
+    const wrong = flock.find(duck => duck !== target);
+    setTime(15000);
+    choose(wrong);
+    if (Math.abs(inspectGame().remaining - 5000) > 100) throw Error("Sprint penalty");
+    choose(wrong);
+    if (inspectGame().phase !== "expired") throw Error("Sprint expired");
+  });
+  await page.waitForFunction(() => inspectGame().phase === "finished");
+  assert.equal(await page.textContent("#gameResult"), "Punkte · 400");
+  await page.click('[name=duration][value="45"]');
+  assert.doesNotMatch(await page.textContent("#gameMessage"), /50/);
+  await page.click("#gameClose");
+  await page.waitForFunction(() => inspectGame().phase === "closed");
+  for (const [width, height] of [[320,568], [568,320]]) {
+    await page.setViewportSize({ width, height });
+    for (const lang of ["de", "fr", "es", "en"]) {
+      await page.selectOption("#languagePicker", lang);
+      await page.click("#gameToggle");
+      for (const value of ["10","45"]) {
+        await page.click('[name=duration][value="' + value + '"]');
+        const info = await page.evaluate(() => ({
+          text: document.getElementById("gameMessage").textContent,
+          width: game.scrollWidth - game.clientWidth, height: game.scrollHeight - game.clientHeight,
+        }));
+        assert(info.width <= 1 && info.height <= 1, JSON.stringify({ width, height, lang, value, info }));
+        assert.equal(info.text.includes("50"), value === "10");
+      }
+      await page.click("#gameClose");
+      await page.waitForFunction(() => inspectGame().phase === "closed");
+    }
+  }
 }
 
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 },
-      deviceScaleFactor: 2, locale: "de-DE", hasTouch: true });
+      deviceScaleFactor: 2, locale: "de-DE", hasTouch: true, reducedMotion: "no-preference" });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.setDefaultTimeout(7500);
     await check(page);
     assert.deepEqual(errors, []);
-    console.log("6 masks (48 KiB), geometry, touch, mouse, keyboard, resize, retry and reuse passed.");
+    console.log("Lanes, speed, seams, timers, spoilers, touch, mouse, keyboard, resize, masks and retry passed.");
   } finally { await browser.close(); }
 }
 

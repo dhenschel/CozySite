@@ -6,11 +6,17 @@
   const start = document.getElementById("gameStart");
   const title = document.getElementById("gameTitle");
   const message = document.getElementById("gameMessage");
+  const result = document.getElementById("gameResult");
   const record = document.getElementById("gameBest");
   const timer = document.getElementById("gameTime");
   const feedback = document.getElementById("gameFeedback");
   const assets = { ...NON_GLOWING_ASSET_SET.byKey, squint_duck: VISION_EVENT_SQUINT_ASSET };
-  const names = ["duck", "glasses_duck", "shaker_duck", "bread_duck", "squint_duck", "spezi_duck"];
+  // Use one drawing per group. New catalogue entries never automatically
+  // appear in the game and similar faces or drinks don't compete.
+  const groups = [
+    ["duck", "squint_duck"], ["glasses_duck"], ["bread_duck"], ["shaker_duck", "spezi_duck"],
+  ];
+  let roster = [];
   const context = board.getContext("2d");
   const focusLabel = document.getElementById("gameFocus");
   const timeLeft = document.getElementById("timeLeft");
@@ -18,7 +24,9 @@
   const options = document.getElementById("gameOptions");
   const scoreLabel = document.getElementById("gameScore");
   const goalLabel = document.getElementById("gameGoal");
-  const MAX_MS = 60000;
+  const standard = { max: 60000, bonus: 3000, penalty: 5000, hint: "rules", miss: "miss" };
+  const sprint = { max: 50000, bonus: 5000, penalty: 10000, hint: "sprintRules", miss: "sprintMiss" };
+  let rules = standard;
   const POINTS = 100;
   const MILESTONE = 500;
   const records = new Map();
@@ -35,11 +43,10 @@
   let flock = [];
   let target;
   let selected = -1;
-  let width, height, size;
+  let width, height, size, speed;
   let obscured = 0;
 
-  // Use the same alpha threshold for picking and for the four collision
-  // boundaries. Each drawing has different, slightly asymmetric margins.
+  // Ignore the transparent margins when picking and placing a lane.
   const SIDE = 256;
   const SOLID = 64;
   const TAP_GRACE_MS = 100;
@@ -78,7 +85,9 @@
     return setting("difficulty") + "-" + setting("duration");
   }
 
-  function updateBest() {
+  function updateOptions() {
+    rules = setting("duration") === "10" ? sprint : standard;
+    if (phase === "ready" || phase === "finished") message.textContent = t(rules.hint);
     const best = records.get(recordKey()) || 0;
     record.hidden = best === 0;
     record.textContent = t("best") + " · " + best;
@@ -92,16 +101,24 @@
     title.textContent = t(mode === "paused" ? "paused" : mode === "finished" ? "win" : "find");
     start.textContent = t(mode === "paused" ? "resume" : mode === "finished" ? "again" : "start");
     start.disabled = false;
-    updateBest();
-    message.textContent = mode === "ready" ? t("rules") : t("score") + " · " + score;
+    result.hidden = mode === "ready";
+    result.textContent = t("score") + " · " + score;
+    message.hidden = mode === "paused";
+    updateOptions();
     start.focus({ preventScroll: true });
   }
 
   async function prepareGame() {
     const attempt = ++preparation;
     showCard("ready");
+    roster = groups.map(group => group.filter(name => {
+      if (name === "squint_duck") return true; // expression, not a collectible
+      const entry = DUCK_BY_FAMILY.get(name);
+      return entry && (entry.rarity === "common" || entry.rarity === "uncommon" || duckAlbum.hasCollected(entry.id));
+    })).filter(group => group.length);
     // The game owns its 256 px sprites even after the rain has evicted its
     // copies. On a retry, load only the drawings that failed last time.
+    const names = roster.flat();
     const missing = names.filter(key => !sprites.has(key));
     if (!missing.length) return;
     start.disabled = true;
@@ -111,12 +128,12 @@
     for (const key of missing) {
       if (assets[key].image) sprites.set(key, makeSprite(assets[key].image));
     }
-    if (sprites.size < names.length) {
+    if (missing.some(key => !sprites.has(key))) {
       phase = "error";
       message.textContent = t("loadError");
-      start.textContent = t("again");
+      start.textContent = t("retry");
     } else {
-      const lineup = ["bread_duck", "glasses_duck", "shaker_duck"];
+      const lineup = ["bread_duck", "duck", "glasses_duck"].map(name => names.includes(name) ? name : "duck");
       intro.querySelectorAll("img").forEach((img, i) => { img.src = assets[lineup[i]].url; });
       start.textContent = t("start");
     }
@@ -130,7 +147,7 @@
       timer.textContent = seconds;
       timer.parentElement.classList.toggle("urgent", remaining <= 5000);
     }
-    timeLeft.style.transform = "scaleX(" + remaining / MAX_MS + ")";
+    timeLeft.style.transform = "scaleX(" + remaining / rules.max + ")";
   }
 
   function setBoardSize(w, h) {
@@ -146,19 +163,66 @@
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(4000000 / (width * height)));
     setBoardSize(Math.round(width * ratio), Math.round(height * ratio));
     context.setTransform(board.width / width, 0, 0, board.height / height, 0, 0);
-    const density = Math.min(1.72, 0.33 + stage * 0.075);
-    size = Math.min(176, width / 3.6, height / 3, Math.sqrt(width * height * density / flock.length));
+    // The short side of the viewport sets a single speed for the whole
+    // board. Neither the score nor the number of ducks changes it.
+    speed = clamp(Math.min(width, height) * .14, 46, 118);
+    const density = Math.min(1.95, .48 + stage * .09);
+    size = Math.min(184, width / 3.2, height / 2.8, Math.sqrt(width * height * density / flock.length));
     for (const duck of flock) {
+      // The moving axis is periodic. Keep the entire silhouette in bounds
+      // along the perpendicular axis, even after an orientation change.
       const sprite = duck.sprite;
-      duck.minX = size * (0.5 - sprite.left);
-      duck.minY = size * (0.5 - sprite.top);
-      duck.travelX = width - size * sprite.width;
-      duck.travelY = height - size * sprite.height;
+      duck.minX = duck.vx ? 0 : size * (0.5 - sprite.left);
+      duck.minY = duck.vy ? 0 : size * (0.5 - sprite.top);
+      duck.travelX = duck.vx ? width : width - size * sprite.width;
+      duck.travelY = duck.vy ? height : height - size * sprite.height;
     }
+    move(0);
+    if (phase === "playing") separateNeighbours();
   }
 
   function pick(list) {
     return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function roundMotifs() {
+    // At first the player only has to spot an accessory. Later on the
+    // ordinary duck can be the target too, among several other motifs.
+    const pool = roster.map(group => stage < 4 ? group[0] : pick(group));
+    const first = stage < 2;
+    const candidates = first ? pool.filter(name => name !== "duck") : pool;
+    const key = pick(candidates.filter(name => name !== target?.key)) || candidates[0];
+    const others = pool.filter(name => name !== key);
+    const decoys = [];
+    const kinds = Math.min(others.length, 1 + Math.floor(stage / 3));
+    while (decoys.length < kinds) {
+      const index = first ? 0 : Math.floor(Math.random() * others.length);
+      decoys.push(others.splice(index, 1)[0]);
+    }
+    return { key, decoys };
+  }
+
+  // Stagger the lanes and the slots within them. Each duck holds its own
+  // straight course. Later rounds allow neighbouring lanes to overlap.
+  function lanes(count, vertical, still) {
+    const aspect = board.clientHeight / board.clientWidth;
+    const rows = clamp(Math.round(Math.sqrt(count * (vertical ? 1 / aspect : aspect))), 1, count);
+    const spread = Math.min(.82, .18 + stage * .06);
+    const direction = Math.random() < .5 ? 1 : -1;
+    const slots = [];
+    for (let row = 0; row < rows; row++) {
+      const length = Math.round((row + 1) * count / rows) - Math.round(row * count / rows);
+      const sign = still ? 0 : row % 2 ? direction : -direction;
+      const shift = randomBetween(-.18, .18);
+      for (let i = 0; i < length; i++) {
+        const along = (i + .5 + shift + randomBetween(-spread, spread) * .32) / length;
+        const across = (row + .5 + randomBetween(-spread, spread) * .64) / rows;
+        const x = along - Math.floor(along);
+        const y = clamp(across, .01, .99);
+        slots.push(vertical ? { x: y, y: x, vx: 0, vy: sign } : { x, y, vx: sign, vy: 0 });
+      }
+    }
+    return slots;
   }
 
   function populateBoard() {
@@ -167,38 +231,29 @@
     const area = board.clientWidth * board.clientHeight;
     const base = clamp(Math.round(Math.sqrt(area) / 85), 7, 12);
     const extra = Math.min(stage, 16) * Math.ceil(base / 4) + Math.max(0, stage - 16);
-    const count = Math.min(getManualCountMax(), base + extra);
-    // Begin with one distinctive accessory among plain ducks. Introduce a
-    // new distractor every three rounds, up to all six drawings.
-    const pool = stage < 3 ? ["glasses_duck", "shaker_duck", "bread_duck", "spezi_duck"] : names;
-    const key = pick(pool.filter((name) => name !== target?.key));
-    const others = names.filter((name) => name !== key);
-    const kinds = Math.min(others.length, 1 + Math.floor(stage / 3));
-    const decoys = [];
-    while (decoys.length < kinds) {
-      const index = stage < 3 ? 0 : Math.floor(Math.random() * others.length);
-      decoys.push(others.splice(index, 1)[0]);
-    }
+    const limit = Math.max(base, Math.floor(area * 1.95 / (66 * 66)));
+    const count = Math.min(getManualCountMax(), limit, base + extra);
+    const { key, decoys } = roundMotifs();
+    // Two calm introductory rounds only in the short challenge. The usual
+    // game starts in motion. Mix horizontal and vertical streams later.
+    const still = rules === sprint && stage < 2;
+    const crossing = stage >= 6 && stage % 3 === 0;
+    const vertical = stage >= 4 && stage % 3 === 1;
+    const sideCount = crossing ? Math.floor(count / 3) : 0;
+    flock = lanes(count - sideCount, vertical, still);
+    if (sideCount) flock.push(...lanes(sideCount, true, false));
 
-    const index = Math.floor(randomBetween(count * 0.25, count * 0.91));
-    flock = [];
+    // Randomise depth independently of lane and costume. The last lane
+    // must not always cover all of the other lanes at intersections.
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [flock[i], flock[j]] = [flock[j], flock[i]];
+    }
+    const index = Math.floor(randomBetween(count * .25, count * .91));
     for (let i = 0; i < count; i++) {
-      const name = i === index ? key : decoys[(i < index ? i : i - 1) % kinds];
-      const angle = randomBetween(0.32, 1.25);
-      const speed = randomBetween(0.82, 1.18) * (0.105 + Math.min(stage, 24) * 0.013);
-      // Leave space between the early ducks at spawn. Their paths can cross
-      // freely as soon as the round starts.
-      let x = Math.random(), y = Math.random();
-      for (let n = 0; stage < 4 && n < 12; n++) {
-        if (!flock.some(d => Math.hypot(d.x - x, d.y - y) < 0.24 - stage * 0.03)) break;
-        x = Math.random();
-        y = Math.random();
-      }
-      flock.push({
-        key: name, sprite: sprites.get(name), x, y,
-        vx: Math.cos(angle) * speed * (Math.random() < 0.5 ? -1 : 1),
-        vy: Math.sin(angle) * speed * (Math.random() < 0.5 ? -1 : 1),
-      });
+      const name = i === index ? key : decoys[(i < index ? i : i - 1) % decoys.length];
+      flock[i].key = name;
+      flock[i].sprite = sprites.get(name);
     }
     target = flock[index];
     obscured = 0;
@@ -219,10 +274,18 @@
     return !!(duck.sprite.mask[pixel >>> 5] & (1 << (pixel & 31)));
   }
 
+  // Measure from the nearest copy of a duck. This also covers a tap
+  // just after the centre crossed the seam during the grace period.
+  function offset(delta, span) {
+    return delta > span / 2 ? delta - span : delta < -span / 2 ? delta + span : delta;
+  }
+
   function topDuckAt(x, y) {
     for (let i = flock.length - 1; i >= 0; i--) {
       const duck = flock[i];
-      if (covers(duck, x - duck.cx, y - duck.cy)) return duck;
+      const dx = duck.vx ? offset(x - duck.cx, width) : x - duck.cx;
+      const dy = duck.vy ? offset(y - duck.cy, height) : y - duck.cy;
+      if (covers(duck, dx, dy)) return duck;
     }
   }
 
@@ -236,7 +299,8 @@
   }
 
   function pointerHit(x, y, touch) {
-    const dx = x - target.cx, dy = y - target.cy;
+    const dx = target.vx ? offset(x - target.cx, width) : x - target.cx;
+    const dy = target.vy ? offset(y - target.cy, height) : y - target.cy;
     if (covers(target, dx, dy)) return target;
 
     // Keep a short grace period for movement between aiming and pressing.
@@ -244,7 +308,9 @@
     for (let i = recentFrames.length - 1; i >= 0; i--) {
       const snapshot = recentFrames[i];
       if (snapshot.time < cutoff) break;
-      if (covers(target, x - snapshot.x, y - snapshot.y)) return target;
+      const sx = target.vx ? offset(x - snapshot.x, width) : x - snapshot.x;
+      const sy = target.vy ? offset(y - snapshot.y, height) : y - snapshot.y;
+      if (covers(target, sx, sy)) return target;
     }
 
     const radius = Math.min(size * .12, touch ? 12 : 4);
@@ -259,37 +325,68 @@
     return topDuckAt(x, y);
   }
 
+  function liftTarget(index) {
+    const focused = flock[selected];
+    flock.splice(flock.indexOf(target), 1);
+    flock.splice(index, 0, target);
+    selected = focused ? flock.indexOf(focused) : -1;
+    obscured = 0;
+  }
+
+  // Parallel neighbours never separate. On layout, put the target above
+  // persistent overlaps, leaving crossing ducks free to pass.
+  function separateNeighbours() {
+    for (let i = flock.length - 1; i >= 0 && flock[i] !== target; i--) {
+      const duck = flock[i];
+      if (duck.vx !== target.vx || duck.vy !== target.vy) continue;
+      const dx = offset(duck.cx - target.cx, width);
+      const dy = offset(duck.cy - target.cy, height);
+      if (dx * dx + dy * dy < (size * .72) ** 2) {
+        liftTarget(i);
+        break;
+      }
+    }
+  }
+
   function move(dt) {
-    const distance = dt * Math.min(width, height) * (reducedMotion.matches ? 0.00028 : 0.001);
+    const distance = dt * speed * (reducedMotion.matches ? 0.00028 : 0.001);
+    const dx = distance / width, dy = distance / height;
     for (const duck of flock) {
-      // Reflect the part of the step that went past the visible edge. Keep
-      // normalized positions so resizing never rerolls the board.
-      duck.x += duck.vx * distance / duck.travelX;
-      duck.y += duck.vy * distance / duck.travelY;
-      if (duck.x > 1 || duck.x < 0) {
-        duck.x = duck.x > 1 ? 2 - duck.x : -duck.x;
-        duck.vx *= -1;
-      }
-      if (duck.y > 1 || duck.y < 0) {
-        duck.y = duck.y > 1 ? 2 - duck.y : -duck.y;
-        duck.vy *= -1;
-      }
+      duck.x += duck.vx * dx;
+      duck.y += duck.vy * dy;
+      duck.x -= Math.floor(duck.x);
+      duck.y -= Math.floor(duck.y);
       duck.cx = duck.minX + duck.x * duck.travelX;
       duck.cy = duck.minY + duck.y * duck.travelY;
     }
     obscured = topDuckAt(target.cx, target.cy) === target ? 0 : obscured + dt;
-    if (obscured > 1100) {
-      // Let the target surface if several passing ducks keep it hidden.
-      const focused = flock[selected];
-      flock.splice(flock.indexOf(target), 1);
-      flock.push(target);
-      selected = flock.indexOf(focused);
-      obscured = 0;
-    }
+    if (obscured > 1100) liftTarget(flock.length - 1);
   }
 
-  function drawDuck(duck) {
-    context.drawImage(duck.sprite.source, duck.cx - size / 2, duck.cy - size / 2, size, size);
+  function drawAt(duck, x, y, highlight, reveal) {
+    if (highlight) {
+      context.beginPath();
+      context.arc(x, y, size * 0.48, 0, Math.PI * 2);
+      context.fillStyle = "#ffcf4044";
+      context.fill();
+      context.strokeStyle = reveal ? "#e59a0d" : nightModeToggle.checked ? "#7ff6ff" : "#105dad";
+      context.lineWidth = Math.max(3, size * 0.035);
+      context.stroke();
+    }
+    if (!highlight || reveal) context.drawImage(duck.sprite.source, x - size / 2, y - size / 2, size, size);
+  }
+
+  function drawDuck(duck, highlight = false, reveal = false) {
+    const { cx, cy } = duck;
+    drawAt(duck, cx, cy, highlight, reveal);
+    // Clip both parts in the same layer. The canvas handles the actual
+    // crop, including the ring on a keyboard selection or successful tap.
+    const edge = size / 2 + 2;
+    if (duck.vx && (cx < edge || cx > width - edge)) {
+      drawAt(duck, cx + (cx < edge ? width : -width), cy, highlight, reveal);
+    } else if (duck.vy && (cy < edge || cy > height - edge)) {
+      drawAt(duck, cx, cy + (cy < edge ? height : -height), highlight, reveal);
+    }
   }
 
   function paint() {
@@ -300,18 +397,7 @@
     context.globalAlpha = phase === "expired" ? 0.22 : 1;
     for (const duck of flock) drawDuck(duck);
     context.globalAlpha = 1;
-    if (highlighted) markDuck(highlighted, reveal);
-  }
-
-  function markDuck(highlighted, reveal) {
-    context.beginPath();
-    context.arc(highlighted.cx, highlighted.cy, size * 0.48, 0, Math.PI * 2);
-    context.fillStyle = "#ffcf4044";
-    context.fill();
-    context.strokeStyle = reveal ? "#e59a0d" : nightModeToggle.checked ? "#7ff6ff" : "#105dad";
-    context.lineWidth = Math.max(3, size * 0.035);
-    context.stroke();
-    if (reveal) drawDuck(highlighted);
+    if (highlighted) drawDuck(highlighted, true, reveal);
   }
 
   function showRound(resume = false) {
@@ -321,7 +407,6 @@
     feedback.textContent = "";
     if (!resume) populateBoard();
     resizeBoard();
-    move(0);
     paint();
     updateTimer();
     board.focus({ preventScroll: true });
@@ -335,7 +420,7 @@
     cancelAnimationFrame(frame);
     // Leave the last painted frame intact on a tap. Repaint only to remove
     // a keyboard selection or to dim the flock when time has run out.
-    if (found && selected < 0) markDuck(target, true);
+    if (found && selected < 0) drawDuck(target, true, true);
     else paint();
     transition = setTimeout(() => {
       if (!game.open) return;
@@ -373,12 +458,12 @@
     showCard("paused");
   }
 
-  function choose(duck) {
+  function choose(duck, x = duck?.cx, y = duck?.cy) {
     if (phase !== "playing" || !duck) return;
     advanceClock();
     if (!remaining) return;
     const found = duck === target;
-    remaining = clamp(remaining + (found ? 3000 : -5000), 0, MAX_MS);
+    remaining = clamp(remaining + (found ? rules.bonus : -rules.penalty), 0, rules.max);
     updateTimer();
     if (found) {
       score += POINTS;
@@ -387,12 +472,12 @@
     const milestone = found && score % MILESTONE === 0;
     feedback.classList.toggle("penalty", !found);
     feedback.classList.toggle("milestone", milestone);
-    feedback.textContent = milestone ? "★ " + score : found ? "+" + POINTS : t("miss");
+    feedback.textContent = milestone ? "★ " + score : found ? "+" + POINTS : t(rules.miss);
     const bounds = board.getBoundingClientRect();
     const margin = feedback.offsetWidth / 2 + 5;
-    const offset = (duck.cy < size / 2 + 60 ? 1 : -1) * (size / 2 + 22);
-    feedback.style.setProperty("--left", bounds.left + clamp(duck.cx, margin, width - margin) + "px");
-    feedback.style.setProperty("--top", bounds.top + clamp(duck.cy + offset, 26, height - 26) + "px");
+    const shift = (y < size / 2 + 60 ? 1 : -1) * (size / 2 + 22);
+    feedback.style.setProperty("--left", bounds.left + clamp(x, margin, width - margin) + "px");
+    feedback.style.setProperty("--top", bounds.top + clamp(y + shift, 26, height - 26) + "px");
     clearTimeout(notice);
     notice = setTimeout(() => { feedback.textContent = ""; }, 650);
     if (found || !remaining) reveal(found);
@@ -407,7 +492,7 @@
     syncAttentionTimer();
     void prepareGame();
   });
-  options.addEventListener("change", updateBest);
+  options.addEventListener("change", updateOptions);
   start.addEventListener("click", () => {
     if (phase === "error") return void prepareGame();
     if (phase === "paused") return showRound(true);
@@ -421,7 +506,7 @@
     const rect = board.getBoundingClientRect();
     const x = (event.clientX - rect.left) * width / rect.width;
     const y = (event.clientY - rect.top) * height / rect.height;
-    choose(pointerHit(x, y, event.pointerType === "touch"));
+    choose(pointerHit(x, y, event.pointerType === "touch"), x, y);
     selected = -1;
     focusLabel.textContent = "";
   });
@@ -443,7 +528,6 @@
     if (play.hidden || !game.open || !board.clientWidth || !board.clientHeight) return;
     if (width === board.clientWidth && height === board.clientHeight) return;
     resizeBoard();
-    move(0);
     paint();
   }).observe(board);
   document.getElementById("gamePause").addEventListener("click", pause);
