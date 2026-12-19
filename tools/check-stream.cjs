@@ -2,7 +2,8 @@
 // Local Playwright routing replaces only synthetic entries and their images.
 // node tools/check-stream.cjs 8177 [300|1000] [--cpu] [--motion]
 // Add --sheets for 4×4 WebP sheets, --delay for 60ms before each
-// response, or --missing to simulate one unavailable sheet.
+// response, --missing to simulate one unavailable sheet, or --repeat
+// to grow and shrink the same page four times without reloading it.
 "use strict";
 const { chromium } = require("playwright");
 const { readFile } = require("node:fs/promises");
@@ -87,9 +88,23 @@ async function run(browser, {files,sheets,index}) {
   });
   await page.goto("http://127.0.0.1:" + port + "/?glow=browser", {waitUntil: "networkidle"});
   assert.equal(reads.length, 0, "Opening the page fetched the entire catalogue");
-  const result = await page.evaluate(async ({ count, measureMotion }) => {
-    let seed = 41;
+  const measure = round => page.evaluate(async ({ count, measureMotion, round }) => {
+    let seed = 41 + round;
     Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    // A browser can satisfy an Image from an earlier round before the
+    // request reaches Playwright. Count reloads by the application separately.
+    const sources = [];
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      ...src, set(url) {
+        const path = new URL(url, location.href).pathname;
+        const file = /\/web\/(\d+)\/loadtest(\d+)_duck\.webp$/.exec(path);
+        const sheet = /\/web\/sheets\/(\w+)\.webp$/.exec(path);
+        if (file) sources.push(file[1] + "/" + file[2]);
+        if (sheet) sources.push("sheet/" + sheet[1]);
+        src.set.call(this, url);
+      },
+    });
     const tick = () => new Promise(requestAnimationFrame);
     const start = performance.now();
     state.count = 1000;
@@ -107,9 +122,9 @@ async function run(browser, {files,sheets,index}) {
       duck.driftStart = 0;
     }
     const gl = rainRenderer && duckBatch.getContext("webgl2");
+    const original = gl?.texSubImage3D;
     let uploads = 0, maxUploads = 0;
     if (gl) {
-      const original = gl.texSubImage3D;
       gl.texSubImage3D = function (...args) { uploads++; return original.apply(this, args); };
     }
     const frames = [];
@@ -145,7 +160,7 @@ async function run(browser, {files,sheets,index}) {
     };
     uploads = 0;
     const begin = performance.now();
-    selectLight("#ff925c");
+    selectLight(round % 2 ? "#32c6ef" : "#ff925c");
     await tick();
     await tick();
     const tint = Math.round(performance.now() - begin);
@@ -216,6 +231,7 @@ async function run(browser, {files,sheets,index}) {
       configureFreshDuckSpawn = spawn;
     }
     // No old images, glow wrappers or texture mappings after leaving the preview.
+    if (gl) gl.texSubImage3D = original;
     specialDucksOnlyMode = false;
     state.count = 15;
     renderDucks(true);
@@ -225,30 +241,41 @@ async function run(browser, {files,sheets,index}) {
     // Old sprite buffers and bodies should be released after this redraw.
     await tick();
     const released = Array.from(before).every(image => !(image instanceof ImageBitmap) || image.width === 0);
-    return { renderer: gl ? "WebGL" : "2D", motion, visible: before.size, active, first, elapsed, p95, max,
+    Object.defineProperty(HTMLImageElement.prototype, "src", src);
+    return { sources, renderer: gl ? "WebGL" : "2D", motion, visible: before.size, active, first, elapsed, p95, max,
       maxUploads, tint, profile, recolourUploads, same, sourceMiB: +(memory.bytes / 1048576).toFixed(2),
       remaining: artStore.stats().loaded, released, cachedSprites: duckSprites.size, angles: rotations.size };
-  }, {count, measureMotion: process.argv.includes("--motion")});
-  console.log(JSON.stringify({ ...result, requests: reads.length, unique: new Set(reads).size, delayMs, bytes,
-    sheets:sheets.size, fallback:missing,
-    fileBytes: files.reduce((total, file) => total + file.length, 0) }));
-  assert.deepEqual(errors, []);
-  assert.equal(result.visible, count);
-  if (result.motion) {
-    assert.equal(result.motion.motifs, count);
-    assert(result.motion.blinking && result.motion.lids > 0, "Motion test must draw the configured eyes");
+  }, {count, measureMotion: process.argv.includes("--motion"), round});
+  const rounds = process.argv.includes("--repeat") ? 4 : 1;
+  for (let round = 0; round < rounds; round++) {
+    reads.length = bytes = 0;
+    const { sources, ...result } = await measure(round);
+    const paths = new Set(sources);
+    console.log(JSON.stringify({ round: round + 1, ...result, sources: sources.length,
+      requests: reads.length, unique: new Set(reads).size, delayMs, bytes,
+      sheets:sheets.size, fallback:missing,
+      fileBytes: files.reduce((total, file) => total + file.length, 0) }));
+    assert.deepEqual(errors, []);
+    assert.equal(result.visible, count);
+    if (result.motion) {
+      assert.equal(result.motion.motifs, count);
+      assert(result.motion.blinking && result.motion.lids > 0, "Motion test must draw the configured eyes");
+    }
+    assert(result.active <= 4);
+    assert(result.same);
+    assert.equal(result.recolourUploads, 0);
+    assert.equal(result.remaining, 1);
+    assert(result.released);
+    assert(result.cachedSprites < 100);
+    assert.equal(result.angles, 0);
+    assert.equal(sources.length, count - sheets.size * 15 + (missing ? 16 : 0));
+    assert.equal(sources.filter(r => r.startsWith("sheet/")).length,sheets.size);
+    assert(sources.every(r => /^(96|sheet)\//.test(r)));
+    assert.equal(paths.size, sources.length);
+    if (round === 0) assert.equal(reads.length, sources.length);
+    assert(reads.every(r => paths.has(r)));
+    assert.equal(new Set(reads).size, reads.length);
   }
-  assert(result.active <= 4);
-  assert(result.same);
-  assert.equal(result.recolourUploads, 0);
-  assert.equal(result.remaining, 1);
-  assert(result.released);
-  assert(result.cachedSprites < 100);
-  assert.equal(result.angles, 0);
-  assert.equal(reads.length, count - sheets.size * 15 + (missing ? 16 : 0));
-  assert.equal(reads.filter(r => r.startsWith("sheet/")).length,sheets.size);
-  assert(reads.every(r => /^(96|sheet)\//.test(r)));
-  assert.equal(new Set(reads).size, reads.length);
   await page.close();
 }
 
