@@ -2459,7 +2459,7 @@ function drawBlink(duck, x, y, size, angle, haze) {
   const duration = duckBlinkDuration(style);
   if (duck.nextBlink < 0 || blinkClock >= duck.nextBlink + duration) {
     if (style === "wink") duck.winkRight = !duck.winkRight;
-    const gap = (entry?.blinkSeconds || 5.5) * 1000;
+    const gap = (entry?.blinkSeconds ?? DEFAULT_BLINK_SECONDS) * 1000;
     duck.nextBlink = blinkClock + (duck.nextBlink < 0 ? Math.random() * gap : randomBetween(.65, 1.35) * gap);
     return;
   }

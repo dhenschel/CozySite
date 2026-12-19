@@ -59,6 +59,7 @@ async function main() {
     const page = await open();
     const sample = await save(page);
     assert(!Object.hasOwn(sample.entry, "blinkStyle"));
+    assert.equal(sample.entry.blinkSeconds, 8);
     await page.locator("#scale").click();
     await page.waitForFunction(() => document.querySelector("#near canvas")?.getContext("2d")
       .getImageData(128, 128, 1, 1).data[3] > 200);
@@ -101,7 +102,7 @@ async function main() {
     const saved = await save(page);
     assert.equal(saved.entry.id, "tuempelente_42");
     assert.equal(saved.entry.eyes[0][0], +(309 / 950).toFixed(5));
-    assert.equal(saved.entry.blinkSeconds, 5.5);
+    assert.equal(saved.entry.blinkSeconds, 8.5);
     assert.equal(saved.entry.blinkStyle, "wink");
     assert.equal(saved.entry.rarity, "rare");
     const local = join(tmpdir(), randomUUID() + ".cozyduck");

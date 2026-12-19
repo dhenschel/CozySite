@@ -161,6 +161,7 @@ async function main() {
     await field("file").setInputFiles(join(root, "duck.png"));
     await ready();
     assert(await field("blink").isChecked());
+    assert.equal(await field("interval").inputValue(), "8");
     await field("name").fill("Ente");
     await field("save").click();
     assert(await field("problem").isVisible());
@@ -198,10 +199,22 @@ async function main() {
     const { entry, buffer } = await save();
     assert.equal(entry.rarity, "epic");
     assert.equal(entry.names.fr, "Blueberry duck");
-    assert.equal(entry.blinkSeconds, 5.5);
+    assert.equal(entry.blinkSeconds, 8.5);
     assert(!Object.hasOwn(entry, "blinkStyle"));
     assert.equal(entry.eyes[0][0], +(309 / 950).toFixed(5));
     assert(entry.eyes[0][1] > 356 / 950);
+    // Older packages may have an explicit shorter gap or no gap at all.
+    // The latter inherit the default without adding a field on export.
+    for (const seconds of [5.5, undefined]) {
+      const pack = JSON.parse(buffer);
+      if (seconds === undefined) delete pack.entry.blinkSeconds;
+      else pack.entry.blinkSeconds = seconds;
+      await field("file").setInputFiles({ name: "old.cozyduck", buffer: Buffer.from(JSON.stringify(pack)),
+        mimeType: "application/octet-stream" });
+      await ready();
+      assert.equal(await field("interval").inputValue(), String(seconds ?? 8));
+      assert.deepEqual((await save()).entry, pack.entry);
+    }
     await field("file").setInputFiles({ name: "test.cozyduck", buffer, mimeType: "application/octet-stream" });
     await ready();
     await page.locator('[name=glow][value="0"]').check();

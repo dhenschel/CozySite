@@ -76,8 +76,10 @@ Verweise in `classic/` prüfen.
   Wer bei ausgeschaltetem Licht eine Farbe wählt, aktiviert Sanft.
   Der Wechsel zu Tag bzw. Nacht stellt die zugehörige Leuchtstufe wieder
   her und behält die gewählte Farbe bis zum Zurücksetzen oder Neuladen.
-- **Bewegung → Blinzeln** animiert geeignete Motive. Bei reduzierter
-  Bewegung startet es ausgeschaltet. Beim Zeigen auf Unterstützen und
+- **Bewegung → Blinzeln** animiert geeignete Motive. Die Enten blinzeln
+  unabhängig voneinander und im Schnitt etwa alle acht Sekunden.
+  Bei reduzierter Bewegung startet das Blinzeln ausgeschaltet.
+  Beim Zeigen auf Unterstützen und
   beim Tastaturfokus winkt und zwinkert eine kleine Ente. Bei reduzierter
   Bewegung schaut sie ohne Animation über den Rand.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
@@ -317,7 +319,9 @@ node tools/ducks.cjs add "mond.png" --de "Mondente" --en "Moon duck" --fr "Canar
   `--blink` gibt den mittleren Abstand in Sekunden von 2 bis 15 vor.
   Mit `--blink-style wink` zwinkert die Ente, mit `--blink-style double`
   blinzelt sie zweimal. Ohne Angabe bleibt es bei einfachem Blinzeln.
-  Bei einem Paket gelten die darin gespeicherten Werte.
+  Für neue Motive gilt in der Werkstatt derselbe Standard von acht
+  Sekunden wie im Regen. Pakete mit eigenem Abstand behalten ihn.
+  Pakete ohne Angabe übernehmen beim Abspielen den Standard.
 - **Veröffentlichte Sammel-IDs dauerhaft beibehalten.** Dateiname, Namen,
   Reihenfolge und Seltenheit können in [catalog.js](catalog.js) geändert
   werden. Der Import überschreibt keine vorhandenen Motive. Für eine neue

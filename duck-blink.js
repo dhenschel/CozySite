@@ -1,3 +1,6 @@
+// The rain and the editor use the same gap unless a motif specifies its own.
+const DEFAULT_BLINK_SECONDS = 8;
+
 // Eye centres and diameters on the original body, before adding any glow.
 // Skip the glasses, lamp and squint: their surrounding artwork differs.
 const DUCK_EYES = {

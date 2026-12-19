@@ -12,7 +12,8 @@ let images = 0;
 const gradient = () => ({ addColorStop() {} });
 const ctx = new Proxy({ createLinearGradient: gradient, createRadialGradient: gradient },
   { get: (target, key) => target[key] ?? (() => {}) });
-const { blink, slow, eyes, duration } = runInNewContext(code + "\n({ blink: createDuckBlinks(), slow: createDuckBlinks(20), eyes: DUCK_EYES, duration: duckBlinkDuration })", {
+const { blink, slow, eyes, duration, DEFAULT_BLINK_SECONDS } = runInNewContext(code +
+  "\n({ blink: createDuckBlinks(), slow: createDuckBlinks(20), eyes: DUCK_EYES, duration: duckBlinkDuration, DEFAULT_BLINK_SECONDS })", {
   document: { createElement() { images++; return { getContext: () => ctx }; } },
 });
 const calls = [];
@@ -64,7 +65,7 @@ const script = readFileSync(join(root, "script.js"), "utf8");
 const drawBlink = script.match(/function drawBlink\([\s\S]*?\n\}/)[0];
 const entry = { eyes: eyes.duck, blinkSeconds: 2, blinkStyle: "wink" };
 const rain = {
-  DUCK_BY_FAMILY: new Map([["demo", entry]]), duckBlinkDuration: duration, blink, drawLid: draw,
+  DUCK_BY_FAMILY: new Map([["demo", entry]]), duckBlinkDuration: duration, blink, drawLid: draw, DEFAULT_BLINK_SECONDS,
   duckDevicePixelRatio: 1, blinkClock: 0, randomBetween: () => 1, Math: { random: () => .5 },
 };
 const paint = runInNewContext(drawBlink + "\ndrawBlink", rain);
@@ -90,6 +91,15 @@ assert.deepEqual(at(5820), []);
 assert.deepEqual(at(5950), [319, 629]);
 assert.deepEqual(at(6070), []);
 assert.equal(duck.nextBlink, 8070);
+// The first blink is staggered, subsequent waits centre on eight seconds.
+delete entry.blinkSeconds;
+delete entry.blinkStyle;
+duck.nextBlink = -1;
+assert.deepEqual(at(0), []);
+assert.equal(duck.nextBlink, 4000);
+assert.deepEqual(at(4100), [319, 629]);
+assert.deepEqual(at(4190), []);
+assert.equal(duck.nextBlink, 12190);
 assert.equal(images, 5 + 20);
 
 function face(xs, tone = 252) {

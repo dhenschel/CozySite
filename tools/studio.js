@@ -32,7 +32,7 @@
   let color = current("tint"), paused = reduced.matches;
   let timer = 0, frame = 0, winkRight = false;
   // An old package may inherit the rain's default interval by omitting it.
-  const blinkGap = () => interval ?? 5.5;
+  const blinkGap = () => interval ?? DEFAULT_BLINK_SECONDS;
 
   // Restore only the two small regions changed by the previous frame.
   const marks = [];
@@ -440,7 +440,7 @@
     eyes = entry ? entry.eyes : pair;
     blink.checked = !!eyes;
     setBlinkStyle(entry?.blinkStyle);
-    interval = entry?.eyes ? entry.blinkSeconds : 5;
+    interval = entry?.eyes ? entry.blinkSeconds : DEFAULT_BLINK_SECONDS;
     $("interval").value = blinkGap();
     sampleDefaults = sample;
     const names = entry?.names || (sample ? sampleNames : null);
