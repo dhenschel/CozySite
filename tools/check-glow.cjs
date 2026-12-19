@@ -119,6 +119,47 @@ async function run(browser) {
     console.log(key, "max average RGB and alpha errors among 14 images", max);
     assert(max[0] < (key === "delta" ? 5 : 2) && max[1] < 2, JSON.stringify(report));
   }
+  const large = await page.evaluate(async () => {
+    const body = new Image();
+    body.src = "images/ducks/web/512/duck.webp";
+    await body.decode();
+    const c = document.createElement("canvas");
+    const ctx = c.getContext("2d", {willReadFrequently:true});
+    const compact = createRainGlow(), reference = createRainGlow(1229);
+    let peak = 0, mean = 0, changedBody = 0;
+    for (const side of [1024,1229]) {
+      c.width = c.height = side;
+      ctx.imageSmoothingQuality = "high";
+      const current = ctx.imageSmoothingQuality;
+      // At feather edges a translucent body over an almost opaque halo
+      // can round to alpha 255. Only use the body itself for this mask.
+      const {x,y,span} = reference(body,1,"duck");
+      ctx.drawImage(body,x * side,y * side,span * side,span * side);
+      const unlit = ctx.getImageData(0,0,side,side).data;
+      function render(glow, level, color) {
+        ctx.clearRect(0,0,side,side);
+        glow(body,level,"duck",color).paintSprite(ctx,side);
+        if (ctx.imageSmoothingQuality !== current) throw Error("Image quality leaked from the halo");
+        return ctx.getImageData(0,0,side,side).data;
+      }
+      for (const level of [1,2]) for (const color of ["#e8c93c","#32c6ef"]) {
+        const a = render(compact,level,color), b = render(reference,level,color);
+        let total = 0;
+        for (let i = 3; i < a.length; i += 4) {
+          const error = Math.abs(a[i]-b[i]);
+          total += error;
+          peak = Math.max(peak,error);
+          if (unlit[i] === 255 && (a[i-1] !== b[i-1] ||
+              a[i-2] !== b[i-2] || a[i-3] !== b[i-3])) changedBody++;
+        }
+        mean = Math.max(mean,total / (side * side));
+      }
+    }
+    return {peak,mean,changedBody};
+  });
+  console.log("Close-up mask vs full resolution",large);
+  assert(large.peak <= 2 && large.mean < .5);
+  assert.equal(large.changedBody,0);
   // The compressed fallback copies must never clip the halo. Render the
   // original sprite into a larger padded square for an independent bound.
   const bounds = await page.evaluate(async () => {

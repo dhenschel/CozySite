@@ -3,7 +3,7 @@
 const element = id => document.getElementById(id);
 const sourceSize = 950;
 const glowSize = 1229;
-const makeGlow = createRainGlow();
+const makeGlow = createRainGlow(glowSize);
 // The misspelling in "glowing_vesion" is part of the site's asset paths.
 const variants = [
   { folder: "non_glowing_version", suffix: "" },

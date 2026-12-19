@@ -473,7 +473,7 @@ function createRainRenderer(canvas, onFailure, deferCompilation = false) {
 // On Canvas 2D keep one tintable mask for each size and strength. On
 // WebGL use the same body texture for every light strength and colour.
 // A glowing image is a recipe, not an extra 1229² canvas per family.
-function createRainGlow() {
+function createRainGlow(maxMaskSize = 512) {
   const profiles = [
     null,
     { x: 623, y: 606, inner: 0, outer: 547 },
@@ -528,7 +528,14 @@ function createRainGlow() {
       body, x, y, span, color,
       light: level + (family === "shaker_duck" ? 2 : 0),
       paintSprite(ctx, size) {
-        ctx.drawImage(halo(level, size, this.color), 0, 0);
+        // Only the smooth gradient needs scaling. Avoid keeping separate
+        // 1024 and 1229 px masks of each strength for a few close-ups.
+        if (size > maxMaskSize) {
+          const quality = ctx.imageSmoothingQuality;
+          ctx.imageSmoothingQuality = "low";
+          ctx.drawImage(halo(level, maxMaskSize, this.color), 0, 0, size, size);
+          ctx.imageSmoothingQuality = quality;
+        } else ctx.drawImage(halo(level, size, this.color), 0, 0);
         ctx.drawImage(body, x * size, y * size, span * size, span * size);
       },
     };
