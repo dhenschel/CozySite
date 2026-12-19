@@ -15,6 +15,8 @@ node tools/preview.cjs
 ```
 
 Der Server lauscht nur auf der lokalen IPv4-Adresse. Strg+C beendet ihn.
+Für eine zweite Vorschau kann man den Port angeben, etwa mit
+`node tools/preview.cjs 8174`.
 Die Website selbst benötigt weder Node.js noch einen Build. Für die
 WebP-Konvertierung aus den unveränderten PNGs siehe [Konvertierungsskript](tools/convert-ducks.cjs).
 Die Tag- und Nachtansichten für **Natur** sind in `images/clouds.webp`
@@ -204,6 +206,77 @@ Schalter. Die normale Ente, Super-Events und das Suchspiel bleiben unabhängig.
 Die ausgeblendeten IDs stehen getrennt von den Funden unter
 `cozysite.hiddenDucks` und bleiben beim Zurücksetzen der Regler erhalten.
 
+### Neue Enten mit der Glow-Vorschau vorbereiten
+
+Nach dem Start der lokalen Vorschau [Glow-Vorschau öffnen](http://127.0.0.1:8173/tools/glow.html).
+Mit **Brotente testen** lässt sich der Ablauf ohne eigene Datei ausprobieren.
+Das Werkzeug läuft im Browser und gehört zum Ordner `tools`, den GitHub
+Pages beim Veröffentlichen auslässt.
+
+1. In Photoshop das Original mit Ebenen behalten. Eine Kopie des freigestellten
+   Motivs in sRGB als transparentes PNG ohne Leuchten exportieren. Eine
+   quadratische Fläche von 950 × 950 Pixeln oder größer verwenden. Die
+   [normale Ente](images/ducks/non_glowing_version/duck.png) eignet sich als
+   Vorlage für Größe und Position. Ihre sichtbare Silhouette ist rund
+   872 Pixel breit und 786 Pixel hoch. Rundherum etwas Platz für Füße,
+   Flügel und Zubehör lassen. Den zusätzlichen Glow-Rand erzeugt das Werkzeug.
+2. Die Datei in die Vorschau ziehen und das Motiv bei Tag und Nacht prüfen.
+   Der feste radiale Lichtschein ist auf die bisherigen runden Enten abgestimmt.
+   Bei einem schmalen Tier, großen Lücken oder einem transparenten Gegenstand
+   auch die Bildmitte kontrollieren. Die Vorschau zeigt die WebPs in ihrer
+   relativen Größe. Durchsichtige Flächen im Motiv können den Schein zeigen.
+3. Einen eindeutigen Bildnamen wie `party_duck` wählen. **Kompakt** erzeugt
+   WebPs mit 512 × 512 Pixeln für den Körper und 662 × 662 Pixeln samt
+   Leuchtrand. Das reicht für den normalen Regen einschließlich Anheben bei
+   den voreingestellten Größen bis zur zweifachen Pixeldichte. **Groß** behält
+   950 bzw. 1229 Pixel für große Events oder starke Vergrößerung bei.
+   Die drei PNGs haben in beiden Fällen 950 bzw. 1229 Pixel.
+4. **ZIP herunterladen** und in einem separaten Ordner entpacken. Das ZIP
+   enthält sechs Dateien mit den Unterordnern für `images/ducks/`. Vor dem
+   Kopieren den Namen auf Kollisionen prüfen. Bestehende Handarbeit wie
+   die etwas anders ausgerichtete Shaker-Ente beibehalten. Das Werkzeug
+   legt keinen Katalogeintrag an und veröffentlicht nichts.
+
+Die beiden goldenen Verläufe sind aus den vorhandenen Vorlagen abgeleitet.
+Für sechs der sieben Motive wich die Deckkraft der beiden erzeugten PNGs im
+Chrome-Test an jedem Pixel um höchstens eine von 255 Stufen ab. Bei der
+Shaker-Ente sitzt das Motiv in den handgemachten Varianten 3 Pixel weiter
+links und 10 Pixel höher. Ihr Grundmotiv berührt außerdem den rechten Rand.
+Die ursprünglichen Varianten bleiben daher die Referenz.
+
+Der Browser kodiert die WebPs mit Qualität 0,9. Die Dateigröße kann je nach
+Browser abweichen. Das ältere Skript `tools/convert-ducks.cjs` schreibt alle
+WebPs erneut in voller PNG-Auflösung und würde kompakte Exporte ersetzen.
+
+#### Lokaler Formatvergleich für die sieben bisherigen Motive
+
+Verglichen wurden alle 21 Stufen aus den vorhandenen PNGs. Die letzte Spalte
+zeigt den Median von sieben Durchläufen nach einem Aufwärmdurchlauf in Chrome
+159 unter Windows. Pro Durchlauf wurden alle 21 Bilder nacheinander aus
+lokalen Daten über `Image.decode()` geladen. Im normalen Regen lädt die
+Website einzelne Motive bei Bedarf. Die Messung erfasst weder den Seitenstart
+noch die Bildrate der Animation.
+
+| Export | Pixel je Seite ohne / mit Glow | Alle 21 Dateien | Einlesen in Chrome |
+| --- | ---: | ---: | ---: |
+| WebP im bisherigen Stand | 950 / 1229 | 2,68 MB | 465 ms |
+| WebP über Sharp, Qualität 90, Alpha 100 | 512 / 662 | 1,50 MB | 205 ms |
+| AVIF über Sharp, Qualität 70, 4:4:4 | 512 / 662 | 0,73 MB | 184 ms |
+
+Die Qualitätsregler verschiedener Formate sind nicht gleichwertig.
+Beim kompakten WebP mit Sharp 0.35.5 blieb die Transparenz der verkleinerten
+Vorlage exakt erhalten. Bei AVIF wechselten 58 von 344.064 Prüfpunkten
+an den Kanten der Trefferflächen des Regens die Seite der Klickschwelle.
+Beim Suchspiel waren es 21 von 458.752 Punkten für die sieben Grundmotive.
+Das sind Unterschiede in den Masken und keine gemessenen Fehlklicks.
+Für eine spätere Umstellung auf AVIF müssten Bildlader und Rückfall auf
+WebP gemeinsam geprüft werden.
+
+Die Glow-Vorschau erzeugte in Chrome aus den sieben Grundmotiven insgesamt
+1,22 MB kompakte WebPs. Hier stammen Leuchtrand und Kodierung aus dem
+Browser. Wegen dieser Unterschiede steht dieser Wert getrennt vom Vergleich
+der vorhandenen Photoshop-Exporte.
+
 ### Weitere Motive hinzufügen
 
 1. In [catalog.js](catalog.js) einen ähnlichen Eintrag in `DUCK_CATALOG`
@@ -217,7 +290,8 @@ Die ausgeblendeten IDs stehen getrennt von den Funden unter
    `halfglowing_version/example_duck_halfglow.png` und
    `glowing_vesion/example_duck_glow.png`. Für vorhandene Motive mit
    Verweisen aus Spiel oder Events den Familiennamen beibehalten.
-   Bei neuen Bildern die WebP-Versionen wie oben beschrieben erzeugen.
+   Die Glow-Vorschau liefert alle sechs Dateien bereits in den passenden
+   Unterordnern. Bei selbst erstellten Varianten auch die WebPs exportieren.
 3. Für eine Sonderente `rarity` auf `uncommon`, `rare` oder `epic` setzen.
    `RARITY_SHARES` in [catalog.js](catalog.js) legt die Anteile der Stufen
    fest. Zusammen müssen sie 1 ergeben. Weitere Motive teilen sich nur

@@ -3,7 +3,7 @@ const { createServer } = require("node:http");
 const { readFile } = require("node:fs/promises");
 const { join, extname } = require("node:path");
 
-const port = 8173;
+const port = Number(process.argv[2] || 8173);
 const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -18,6 +18,7 @@ const types = {
 };
 
 const pages = new Set([
+  "/tools/glow.html", "/tools/glow.js",
   "/index.html", "/impressum/index.html", "/datenschutz/index.html",
   "/classic/index.html", "/classic/style.css", "/classic/script.js",
   "/script.js", "/clouds.js", "/rain-renderer.js", "/i18n.js", "/game.js", "/style.css", "/legal.css",
