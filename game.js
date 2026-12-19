@@ -30,6 +30,7 @@
   let frame = 0;
   let transition = 0;
   let notice = 0;
+  let preparation = 0;
   let phase = "closed";
   let flock = [];
   let target;
@@ -50,11 +51,13 @@
     const ctx = source.getContext("2d");
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(image, 0, 0, SIDE, SIDE);
-    const mask = ctx.getImageData(0, 0, SIDE, SIDE).data;
+    const data = ctx.getImageData(0, 0, SIDE, SIDE).data;
+    const mask = new Uint32Array(SIDE * SIDE / 32);
     let left = SIDE, top = SIDE, right = 0, bottom = 0;
-    for (let y = 0; y < SIDE; y++) {
-      for (let x = 0; x < SIDE; x++) {
-        if (mask[4 * (y * SIDE + x) + 3] < SOLID) continue;
+    for (let y = 0, i = 0; y < SIDE; y++) {
+      for (let x = 0; x < SIDE; x++, i++) {
+        if (data[4 * i + 3] < SOLID) continue;
+        mask[i >>> 5] |= 1 << (i & 31);
         left = Math.min(left, x);
         top = Math.min(top, y);
         right = Math.max(right, x + 1);
@@ -95,19 +98,24 @@
   }
 
   async function prepareGame() {
+    const attempt = ++preparation;
     showCard("ready");
+    // The game owns its 256 px sprites even after the rain has evicted its
+    // copies. On a retry, load only the drawings that failed last time.
+    const missing = names.filter(key => !sprites.has(key));
+    if (!missing.length) return;
     start.disabled = true;
     start.textContent = t("loading");
-    await Promise.all(names.map((key) => loadDuckAsset(assets[key])));
-    if (!game.open || phase !== "ready") return;
-    if (names.some((key) => !assets[key].image)) {
+    await Promise.allSettled(missing.map(key => loadDuckAsset(assets[key])));
+    if (!game.open || phase !== "ready" || attempt !== preparation) return;
+    for (const key of missing) {
+      if (assets[key].image) sprites.set(key, makeSprite(assets[key].image));
+    }
+    if (sprites.size < names.length) {
       phase = "error";
       message.textContent = t("loadError");
       start.textContent = t("again");
     } else {
-      for (const key of names) {
-        if (!sprites.has(key)) sprites.set(key, makeSprite(assets[key].image));
-      }
       const lineup = ["bread_duck", "glasses_duck", "shaker_duck"];
       intro.querySelectorAll("img").forEach((img, i) => { img.src = assets[lineup[i]].url; });
       start.textContent = t("start");
@@ -125,13 +133,18 @@
     timeLeft.style.transform = "scaleX(" + remaining / MAX_MS + ")";
   }
 
+  function setBoardSize(w, h) {
+    // Even assigning the current size clears the board and resets its context.
+    if (board.width !== w) board.width = w;
+    if (board.height !== h) board.height = h;
+  }
+
   function resizeBoard() {
     recentFrames.length = 0;
     width = board.clientWidth;
     height = board.clientHeight;
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(4000000 / (width * height)));
-    board.width = Math.round(width * ratio);
-    board.height = Math.round(height * ratio);
+    setBoardSize(Math.round(width * ratio), Math.round(height * ratio));
     context.setTransform(board.width / width, 0, 0, board.height / height, 0, 0);
     const density = Math.min(1.72, 0.33 + stage * 0.075);
     size = Math.min(176, width / 3.6, height / 3, Math.sqrt(width * height * density / flock.length));
@@ -201,8 +214,9 @@
   function covers(duck, dx, dy) {
     const u = Math.floor((dx / size + 0.5) * SIDE);
     const v = Math.floor((dy / size + 0.5) * SIDE);
-    return u >= 0 && u < SIDE && v >= 0 && v < SIDE &&
-      duck.sprite.mask[4 * (v * SIDE + u) + 3] >= SOLID;
+    if (!(u >= 0 && u < SIDE && v >= 0 && v < SIDE)) return false;
+    const pixel = v * SIDE + u;
+    return !!(duck.sprite.mask[pixel >>> 5] & (1 << (pixel & 31)));
   }
 
   function topDuckAt(x, y) {
@@ -447,7 +461,7 @@
     recentFrames.length = 0;
     flock = [];
     play.hidden = true;
-    board.width = board.height = 1;
+    setBoardSize(1, 1);
     root.classList.remove("playing");
     resumeDuckAnimationClocks();
     syncAttentionTimer();
