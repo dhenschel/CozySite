@@ -994,39 +994,58 @@ body:has(#game[open] #gamePlay:not([hidden])) .duck-rain { visibility: hidden; }
   position: absolute;
   width: 66px;
   height: 43px;
-  bottom: 100%;
+  bottom: calc(100% + 1px);
   right: 12%;
   pointer-events: none;
   overflow: hidden;
   transform-origin: 50% 100%;
 }
-.support-peek::before {
-  content: "";
+.support-peek svg {
   display: block;
   margin: auto;
-  width: 50px;
-  height: 50px;
-  background: url("images/ducks/web/icon.png") center / contain no-repeat;
+  width: 62px;
+  overflow: visible;
   transform: translateY(110%) rotate(18deg);
   transition: transform .28s ease-in;
 }
-.support-link:focus-visible .support-peek::before {
-  transform: translateY(0) rotate(-9deg);
+.support-link:focus-visible .support-peek {
+  --greet: hello-wave;
+  --wink: hello-wink;
+  --close: hello-lid;
 }
+.support-link:focus-visible .support-peek svg { transform: translateY(0) rotate(-8deg); }
 @media (hover: hover) {
-  .support-link:hover .support-peek::before {
-    transform: translateY(0) rotate(-9deg);
-    transition: transform .52s cubic-bezier(.25,1.8,.4,1);
+  .support-link:hover .support-peek {
+    --greet: hello-wave;
+    --wink: hello-wink;
+    --close: hello-lid;
+  }
+  .support-link:hover .support-peek svg {
+    transform: translateY(0) rotate(-8deg);
+    transition: transform .5s cubic-bezier(.24,1.42,.4,1);
   }
 }
+.hello-lid { opacity: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  .hello-wing { transform-origin: 50px 25px; animation: var(--greet, none) .94s .29s ease-in-out; }
+  .hello-eye { transform-origin: 40px 21px; animation: var(--wink, none) .31s .54s ease-in-out; }
+  .hello-lid { animation: var(--close, none) .31s .54s ease-in-out; }
+}
+@keyframes hello-wave {
+  24%, 64% { transform: rotate(-37deg); }
+  44%, 85% { transform: rotate(12deg); }
+}
+@keyframes hello-wink {
+  28%, 60% { transform: scaleY(0); }
+}
+@keyframes hello-lid {
+  28%, 60% { opacity: 1; }
+}
 @media (max-width: 1230px) {
-  .support-peek { right: -31px; bottom: 52%; transform: rotate(90deg) scale(.74); }
+  .support-peek { right: -32px; bottom: 50%; transform: rotate(90deg) scale(.74); }
 }
 @media (max-width: 500px) {
-  .support-peek { right: 0; bottom: 100%; transform: scale(.5); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .support-link .support-peek::before, .support-link:hover .support-peek::before { transition: none; }
+  .support-peek { right: 0; bottom: calc(100% + 1px); transform: scale(.38); }
 }
 .ui-hidden .page-links, .playing .page-links { opacity: 0; visibility: hidden; }
 
