@@ -377,7 +377,7 @@ function createCloudField(releaseImage) {
     return slices;
   }
 
-  return { update };
+  return { update, get sprites() { return sprites; } };
 }
 
 // Only two star sprites are active at a time. Changing the artwork keeps

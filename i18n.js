@@ -1,6 +1,8 @@
 const translations = {
   de: {
     language: "Sprache",
+    previewFall: "Sturzflug starten",
+    skipFall: "Sturzflug überspringen",
     classicHint: "Drücke fünfmal in drei Sekunden, um die frühere Version von CozySite zu öffnen.",
     support: "Unterstützen",
     supportLabel: "Projekt über Buy Me a Coffee unterstützen",
@@ -113,6 +115,8 @@ const translations = {
   },
   en: {
     language: "Language",
+    previewFall: "Start free fall",
+    skipFall: "Skip free fall",
     classicHint: "Press five times in three seconds to open the original version of CozySite.",
     support: "Support",
     supportLabel: "Support the project on Buy Me a Coffee",
@@ -225,6 +229,8 @@ const translations = {
   },
   fr: {
     language: "Langue",
+    previewFall: "Lancer la chute libre",
+    skipFall: "Passer la chute libre",
     classicHint: "Appuie cinq fois en trois secondes pour ouvrir l’ancienne version de CozySite.",
     support: "Soutenir",
     supportLabel: "Soutenir le projet sur Buy Me a Coffee",
@@ -337,6 +343,8 @@ const translations = {
   },
   es: {
     language: "Idioma",
+    previewFall: "Iniciar la caída libre",
+    skipFall: "Saltar la caída libre",
     classicHint: "Pulsa cinco veces en tres segundos para abrir la versión anterior de CozySite.",
     support: "Apoyar",
     supportLabel: "Apoyar el proyecto en Buy Me a Coffee",

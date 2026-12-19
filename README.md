@@ -153,7 +153,7 @@ zufällig einen Abstand aus dem jeweiligen Bereich.
 | Was erscheint? | Aktive Zeit zwischen zwei Terminen | Durchschnitt |
 | --- | --- | --- |
 | Eine Sonderente | 30 bis 150 Sekunden | 90 Sekunden |
-| Eines von drei Super-Events | 10 bis 30 Minuten | 20 Minuten |
+| Eines von vier Super-Events | 10 bis 30 Minuten | 20 Minuten |
 
 Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der
@@ -194,6 +194,20 @@ Zehn Sekunden auf **Besondere Enten** schalten die Vorschau ein oder aus.
 Zehn Sekunden auf **Super-Events** starten eine zufällige Eventvorschau.
 Vorschauen bringen keine Funde. Auch beim Beenden der Vorschau bleiben
 ihre bereits sichtbaren Enten für den Rest ihres Falls vom Sammeln ausgenommen.
+
+### Sturzflug
+
+Mit [der lokalen Vorschau](http://127.0.0.1:8173/?event=fall) und **Sturzflug
+starten** lässt sich der Flug gezielt wiederholen. Die Vorschau pausiert die
+beiden Uhren und zählt keine Funde. Ein Klick, ein Tipp oder Escape beendet
+den Flug. Mit aktivierter Einstellung für reduzierte Bewegung bleibt der
+Sturzflug von der zufälligen Auswahl ausgeschlossen.
+
+Die drei Flugmodule und die Rückenansicht werden erst bei Bedarf geladen.
+Während des Flugs pausiert der Entenregen. Die Kamera kippt über eine
+einmal gezeichnete Landschaft, die Flügel und der Schatten folgen demselben
+Flügelschlag. Bei einem Tabwechsel bricht der Flug ab. Die vorherige Pause
+und die Einstellungen bleiben erhalten.
 
 ## Sammelbuch
 
@@ -675,7 +689,7 @@ Für Bildprüfungen `sharp`, für die Browserprüfungen `playwright` und
 Chrome verwenden. Der Browserteil läuft in separaten Testprofilen.
 Dafür etwa `node tools/preview.cjs 8177` in einem zweiten Fenster starten.
 Der folgende Sammelaufruf prüft u. a. Katalog, Import in eine temporäre Kopie,
-Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel
+Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel, Sturzflug
 und Werkstatt. Die aus der Werkstatt exportierte Testente wird im Testbrowser
 in den Regen gesetzt, eingesammelt und nach einem Seltenheitswechsel im
 Sammelbuch wiedergefunden. Der echte Katalog wird dabei nicht verändert.

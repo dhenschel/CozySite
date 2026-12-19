@@ -31,7 +31,7 @@ const DISTANT_SCALE = .4;
 const DAY_HAZE = [143, 206, 243];
 const NIGHT_HAZE = [54, 80, 135];
 const encounterClock = createEncounterClock();
-const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign"];
+const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign", "fall"];
 const GUARDIAN_EVENT_FAMILY_KEY = "real_duck";
 const GUARDIAN_EVENT_BLACK_FADE_MS = 4200;
 const GUARDIAN_EVENT_DUCK_FADE_MS = 3200;
@@ -161,6 +161,9 @@ let attentionTimeoutId = 0;
 let attentionPopupTriggered = false;
 let attentionPopupPending = false;
 let guardianEventActive = false;
+let fallEventActive = false;
+const fallPreview = new URLSearchParams(location.search).get("event") === "fall"
+  ? document.createElement("button") : null;
 let guardianEventRunId = 0;
 let guardianEventRestoreUi = false;
 let visionEventActive = false;
@@ -480,7 +483,7 @@ function visibleRainFamily(family) {
 }
 
 function isPreviewing() {
-  return specialDucksOnlyMode || eventPreviewActive;
+  return !!fallPreview || specialDucksOnlyMode || eventPreviewActive;
 }
 
 function syncCollectionHint() {
@@ -543,7 +546,7 @@ function getDuckSizeForMode(logicalSize, asset, familyKey, mode = "normal") {
 }
 
 function hasActiveSuperEvent() {
-  return guardianEventActive || visionEventActive || superSignDuck !== null;
+  return fallEventActive || guardianEventActive || visionEventActive || superSignDuck !== null;
 }
 
 function isVisionNumberDuckFamilyKey(familyKey) {
@@ -595,11 +598,17 @@ function finishEvent() {
   flushDeferredAttentionPopup();
 }
 
-function startSuperEvent(preview = false) {
-  if (hasActiveSuperEvent() || isAttentionPopupBlockingSuperEvents()) return false;
+function startSuperEvent(preview = false, previewFall = false) {
+  if (hasActiveSuperEvent() || glowDialog?.open || game.open || album.open || document.hidden ||
+      attentionPopup.open || (!previewFall && isAttentionPopupBlockingSuperEvents())) return false;
   eventPreviewActive = preview;
   if (preview) syncCollectionHint();
-  const type = SUPER_EVENT_TYPES[Math.floor(Math.random() * SUPER_EVENT_TYPES.length)];
+  const choices = reducedMotion.matches ? SUPER_EVENT_TYPES.filter(type => type !== "fall") : SUPER_EVENT_TYPES;
+  const type = previewFall ? "fall" : choices[Math.floor(Math.random() * choices.length)];
+  if (type === "fall") {
+    void triggerFallEvent(previewFall).finally(finishEvent);
+    return true;
+  }
   if (type === "super-sign") {
     triggerSuperEventVibration();
     superSignDuck = createCanvasDuck();
@@ -623,7 +632,7 @@ function startSuperEvent(preview = false) {
 }
 
 function advanceEncounters(now, paused) {
-  if (paused || glowDialog?.open || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
+  if (paused || fallPreview || glowDialog?.open || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
     encounterClock.pause();
     return;
   }
@@ -637,6 +646,78 @@ function advanceEncounters(now, paused) {
     configureFreshDuckSpawn(duck, null, 0, entry.family);
     restartDuckAnimation(duck, now);
     visitors.push(duck);
+  }
+}
+
+// Capture the pose the visitor actually sees, without reading the GPU
+// canvas or dispatching a real click (which would register a discovery).
+function fallSubject() {
+  let best, nearest = Infinity;
+  const now = performance.now();
+  for (let i = duckPool.length - 1; i >= 0; i--) {
+    const duck = duckPool[i];
+    if (duck.familyKey !== "duck" || duck.isDragged || !duck.asset.image || !duck.visual.size) continue;
+    const pose = duck.visual;
+    const x = (pose.left + pose.size / 2) / duckCanvasWidth;
+    const y = (pose.top + pose.displayHeight / 2) / duckCanvasHeight;
+    const size = pose.size * getDuckScale(duck, now) * 950 / duck.asset.sourceWidth;
+    if (x < .12 || x > .88 || y < .12 || y > .83) continue;
+    // Prefer a nearby, frontmost bird, especially in dense rain.
+    const depth = foregroundDucks.has(duck) ? 0 : 1 - (i + 1) / duckPool.length;
+    const score = (x - .5) ** 2 + (y - .42) ** 2 + .05 * Math.abs(1 - size / 105) + depth * .16;
+    if (score < nearest) {
+      nearest = score;
+      best = { x, y, size, angle: pose.rotation * Math.PI / 180 };
+    }
+  }
+  return best;
+}
+
+async function triggerFallEvent(direct) {
+  fallEventActive = true;
+  if (fallPreview) fallPreview.disabled = true;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const cancel = () => controller.abort();
+  const timeout = setTimeout(cancel, 10000);
+  const cancelled = new Promise(resolve => signal.addEventListener("abort", () => resolve(null), { once: true }));
+  window.addEventListener("pagehide", cancel, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, { signal });
+  reducedMotion.addEventListener("change", cancel, { signal });
+  function restore() {
+    if (!root.classList.contains("fall-active")) return;
+    root.classList.remove("fall-active", "super-event-active");
+    resumeDuckAnimationClocks();
+    syncAttentionTimer();
+  }
+  try {
+    const night = nightModeToggle.checked;
+    const setup = import("./fall-event.js?v=1").then(module => {
+      if (!signal.aborted) return module.prepareFall(night, signal);
+    });
+    const run = await Promise.race([setup, cancelled]);
+    clearTimeout(timeout);
+    // Nothing is paused during download. Recheck the UI before taking over.
+    if (!run || signal.aborted || night !== nightModeToggle.checked || activeDuckDrag ||
+        (!direct && (isRainPaused() || reducedMotion.matches)) || game.open ||
+        glowDialog?.open || album.open || attentionPopup.open) return;
+    const subject = fallSubject();
+    root.classList.add("fall-active", "super-event-active");
+    pauseDuckAnimationClocks();
+    pauseAttentionTimer();
+    await run({ subject, signal, restore, label: t("skipFall"), wind: windToggle.checked,
+      clouds: cloudToggle.checked ? cloudField.sprites : null, stars: starToggle.checked });
+  } catch (error) {
+    if (!signal.aborted) {
+      console.warn("CozySite: fall unavailable", error);
+      if (fallPreview) fallPreview.textContent = t("retry");
+    }
+  } finally {
+    clearTimeout(timeout);
+    cancel();
+    restore();
+    fallEventActive = false;
+    if (fallPreview) fallPreview.disabled = false;
   }
 }
 
@@ -2815,7 +2896,7 @@ document.getElementById("closePanel").addEventListener("click", () => {
   panelToggle.focus();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || game.open || album.open || attentionPopup.open || guardianEventActive || visionEventActive) return;
+  if (event.key !== "Escape" || game.open || album.open || attentionPopup.open || guardianEventActive || visionEventActive || fallEventActive) return;
   if (root.classList.contains("ui-hidden")) {
     setUiHidden(false);
   } else if (!glassCard.inert) {
@@ -3054,6 +3135,16 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+if (fallPreview) {
+  fallPreview.id = "fallPreview";
+  fallPreview.className = "primary";
+  fallPreview.dataset.i18n = "previewFall";
+  fallPreview.addEventListener("click", () => {
+    fallPreview.textContent = t("previewFall");
+    startSuperEvent(true, true);
+  });
+  document.body.append(fallPreview);
+}
 syncLanguage(language);
 setRainPaused(reducedMotion.matches);
 initializeThemeColorSync();
