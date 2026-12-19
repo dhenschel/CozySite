@@ -13,6 +13,15 @@ const masterDir = "images/ducks/non_glowing_version";
 const webDir = "images/ducks/web";
 
 async function openSource(input, fit) {
+  // Some libvips builds decode an APNG as one frame without reporting pages.
+  // Inspect the PNG animation control chunk before the first image data.
+  if (Buffer.isBuffer(input) && input.length >= 33 && input.readUInt32BE(0) === 0x89504e47) {
+    for (let p = 33; p + 8 <= input.length; p += 12 + input.readUInt32BE(p)) {
+      const type = input.readUInt32BE(p + 4);
+      if (type === 0x49444154) break;
+      if (type === 0x6163544c) throw Error("Bitte ein einzelnes PNG ohne Animation auswählen.");
+    }
+  }
   const img = sharp(input, { limitInputPixels: 4096 * 4096, failOn: "warning" });
   const meta = await img.metadata();
   if (meta.format !== "png" || (meta.pages || 1) !== 1 || meta.width > 4096 || meta.height > 4096) {
@@ -98,16 +107,53 @@ async function addDuck(file, opts, project = root) {
     if (stat) throw Error("Datei bereits vorhanden – " + name);
   }
   if (opts.write) {
-    for (const { name, data } of files) {
-      const target = path.join(project, name);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, data, { flag: "wx" });
+    const lockPath = path.join(project, ".duck-import.lock");
+    const lock = await fs.open(lockPath, "wx").catch(error => {
+      if (error.code === "EEXIST") throw Error("Ein Entenimport läuft bereits. Bitte nach dessen Abschluss erneut prüfen.");
+      throw error;
+    });
+    const created = new Map();
+    const staged = async (target, data) => {
+      const file = await fs.open(target, "wx");
+      created.set(target, data);
+      try { await file.writeFile(data); }
+      finally { await file.close(); }
+    };
+    async function unchanged() {
+      if (await fs.readFile(catalogPath, "utf8") !== catalog || await fs.readFile(home, "utf8") !== html) {
+        throw Error("Katalog oder Startseite wurde parallel geändert. Bitte den Import erneut prüfen.");
+      }
     }
-    if (await fs.readFile(catalogPath, "utf8") !== catalog || await fs.readFile(home, "utf8") !== html) {
-      throw Error("Katalog oder Startseite wurde parallel geändert. Die neuen Bilddateien sind noch keinem Eintrag zugeordnet.");
+    try {
+      await unchanged();
+      const stagedIndex = home + ".duck-import";
+      const stagedCatalog = catalogPath + ".duck-import";
+      await staged(stagedIndex, Buffer.from(next));
+      await staged(stagedCatalog, Buffer.from(updated));
+      for (const { name, data } of files) {
+        const target = path.join(project, name);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await staged(target, data);
+      }
+      await unchanged();
+      // Install the harmless cache key first and publish the catalogue last.
+      // No reader can discover an entry before all its files exist.
+      await fs.rename(stagedIndex, home);
+      created.delete(stagedIndex);
+      await fs.rename(stagedCatalog, catalogPath);
+      created.clear();
+    } finally {
+      try {
+        for (const [file, data] of created) {
+          const current = await fs.readFile(file).catch(() => null);
+          // Never remove a file that has since been changed by someone else.
+          if (current && data.subarray(0, current.length).equals(current)) await fs.unlink(file);
+        }
+      } finally {
+        await lock.close();
+        await fs.unlink(lockPath);
+      }
     }
-    await fs.writeFile(catalogPath, updated);
-    await fs.writeFile(home, next);
   }
   return { entry, place, files };
 }

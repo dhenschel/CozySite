@@ -25,6 +25,17 @@ async function test(scratch) {
   const pack = local("test.cozyduck");
   const entry = { ...draft.entry, blinkSeconds: 4.5 };
   await fs.writeFile(pack, JSON.stringify({format: source.format, entry, png: draft.files[0].data.toString("base64")}));
+  const lock = local(".duck-import.lock");
+  await fs.writeFile(lock, "parallel");
+  await assert.rejects(addDuck(pack, {write: true}, scratch), /läuft bereits/);
+  assert.equal(await fs.readFile(lock, "utf8"), "parallel");
+  await fs.unlink(lock);
+  const reserved = local("catalog.js.duck-import");
+  await fs.writeFile(reserved, "occupied");
+  await assert.rejects(addDuck(pack, {write: true}, scratch), {code: "EEXIST"});
+  assert.equal(await fs.readFile(reserved, "utf8"), "occupied");
+  await fs.unlink(reserved);
+  assert.deepEqual((await fs.readdir(scratch)).sort(), ["catalog.js", "index.html", "test.cozyduck"]);
   const saved = await addDuck(pack, {write: true}, scratch);
   const after = await read();
   assert.equal(JSON.stringify(before), JSON.stringify(after.slice(0, -1)));
@@ -46,6 +57,8 @@ async function test(scratch) {
   assert.throws(() => source.validate({...entry, rarity: "event"}));
   const opaque = await sharp({create: {width: 64, height: 64, channels: 3, background: "#ffffff"}}).png().toBuffer();
   await assert.rejects(openSource(opaque, true), /transparent/);
+  const animated = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAIAAAACAAAAAAAAAAAAAEAAgAA/F3r2gAAABZJREFUeJxjYCAG/Gdg+I8NDy0F+AAA/gRHuS4Vdc0AAAAaZmNUTAAAAAEAAAAIAAAACAAAAAAAAAAAAAEAAgAAZy4BDgAAABhmZEFUAAAAAnicY2AgDvz/jx0PLQW4AQC2TEe5ll0PnQAAAABJRU5ErkJggg==", "base64");
+  await assert.rejects(openSource(animated, true), /ohne Animation/);
   const padded = await sharp(original).resize(512).extend({left: 215, top: 100, bottom: 60, right: 0,
     background: {r: 0, g: 0, b: 0, alpha: 0}}).png().toBuffer();
   const { place } = await openSource(padded, true);
