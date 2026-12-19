@@ -55,17 +55,19 @@ async function main() {
     await ready();
     assert(await field("blink").isChecked());
     assert.match(await field("pause").getAttribute("aria-label"), /fortsetzen/);
+    // Sample the left and right halves separately to catch a wink that
+    // accidentally repaints both eyes. No clock-dependent screenshots.
     const signature = () => field("art").evaluate(c => {
       const pixels = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-      let sum = 0;
-      for (let i = 0; i < pixels.length; i += 28) sum += pixels[i];
+      const sum = [0, 0];
+      for (let i = 0; i < pixels.length; i += 28) sum[i / 4 % c.width < c.width / 2 ? 0 : 1] += pixels[i];
       return sum;
     });
     const initial = await signature();
     await page.locator('[name=sky][value=day]').check();
-    assert.notEqual(await signature(), initial);
+    assert.notDeepEqual(await signature(), initial);
     await page.locator('[name=tint][aria-label=Flieder]').check();
-    assert.notEqual(await signature(), initial);
+    assert.notDeepEqual(await signature(), initial);
     await field("scale").click();
     assert((await field("art").boundingBox()).width < 120);
     await field("name").fill("Neues Motiv");
@@ -78,7 +80,7 @@ async function main() {
     await field("save").click();
     assert(await field("problem").isVisible());
     await field("name").fill("Blaubeerente");
-    await page.locator("summary").click();
+    await page.locator("#more summary").click();
     assert.equal(await field("duckId").inputValue(), "blaubeerente");
     await field("duckId").fill("classic");
     await field("save").click();
@@ -105,13 +107,14 @@ async function main() {
     await page.waitForTimeout(360);
     const closed = await signature();
     await page.waitForFunction(() => !document.getElementById("markers").classList.contains("testing"));
-    assert.notEqual(open, closed);
-    assert.equal(await signature(), open);
+    assert.notDeepEqual(open, closed);
+    assert.deepEqual(await signature(), open);
     await field("apply").click();
     const { entry, buffer } = await save();
     assert.equal(entry.rarity, "epic");
     assert.equal(entry.names.fr, "Blueberry duck");
     assert.equal(entry.blinkSeconds, 5.5);
+    assert(!Object.hasOwn(entry, "blinkStyle"));
     assert.equal(entry.eyes[0][0], +(309 / 950).toFixed(5));
     assert(entry.eyes[0][1] > 356 / 950);
     await field("file").setInputFiles({ name: "test.cozyduck", buffer, mimeType: "application/octet-stream" });
@@ -121,8 +124,53 @@ async function main() {
     assert.deepEqual(savedAgain.entry, entry);
     assert.equal(JSON.parse(savedAgain.buffer).png, JSON.parse(buffer).png);
 
+    const style = value => page.locator("[name=blinkStyle][value=" + value + "]");
+    const sampleAt = async ms => { await page.clock.fastForward(ms); return signature(); };
+    const rest = await signature();
+    assert(await style("normal").isChecked());
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:05Z"));
+    await style("double").check();
+    assert.deepEqual(await signature(), rest);
+    await field("test").click();
+    const shut = await sampleAt(310);
+    assert.notEqual(shut[0], rest[0]);
+    assert.notEqual(shut[1], rest[1]);
+    assert.deepEqual(await sampleAt(650), rest);
+    assert.deepEqual(await sampleAt(585), shut);
+    assert.deepEqual(await sampleAt(650), rest);
+    await style("wink").check();
+    await field("test").click();
+    assert.deepEqual(await sampleAt(610), [rest[0], shut[1]]);
+    assert.deepEqual(await sampleAt(1000), rest);
+    await field("test").click();
+    assert.deepEqual(await sampleAt(610), [shut[0], rest[1]]);
+    // Switching mid-wink, disabling mid-blink or pausing a new animation
+    // must all remove the previous patches as well as future callbacks.
+    await style("double").check();
+    assert.deepEqual(await signature(), rest);
+    await field("test").click();
+    assert.deepEqual(await sampleAt(310), shut);
+    await field("blink").uncheck();
+    assert(await field("eyeStyle").isHidden());
+    assert.deepEqual(await sampleAt(3000), rest);
+    await field("blink").check();
+    await field("pause").click();
+    await style("wink").check();
+    assert.deepEqual(await sampleAt(130), [rest[0], shut[1]]);
+    await style("normal").check();
+    await style("double").check();
+    await field("pause").click();
+    assert.deepEqual(await sampleAt(8000), rest);
+    await page.clock.resume();
+    const doublePack = await save();
+    assert.deepEqual(doublePack.entry, { ...entry, blinkStyle: "double" });
+    assert.equal(JSON.parse(doublePack.buffer).png, JSON.parse(buffer).png);
+
     for (const width of [320, 390, 844, 940]) {
       await page.setViewportSize({ width, height: 780 });
+      assert(await page.evaluate(() => [...document.querySelectorAll("#eyeStyle label,#test")].every(node =>
+        node.scrollWidth <= node.clientWidth + 1)));
       await field("edit").click();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         [...document.querySelectorAll(".card")].every(node => node.scrollWidth <= node.clientWidth + 1)));
@@ -131,7 +179,9 @@ async function main() {
     await field("file").setInputFiles(join(root, "glasses_duck.png"));
     await ready();
     assert(!(await field("blink").isChecked()));
-    assert.equal((await save()).entry.eyes, undefined);
+    const still = (await save()).entry;
+    assert.equal(still.eyes, undefined);
+    assert.equal(still.blinkStyle, undefined);
     for (const action of ["drop", "paste"]) {
       await page.evaluate(async action => {
         const img = await createImageBitmap(await (await fetch("../images/ducks/non_glowing_version/duck.png")).blob());
@@ -171,7 +221,7 @@ async function main() {
     await ready();
     assert(await field("blink").isChecked());
     assert.deepEqual(errors, []);
-    console.log("Lokale Vorschau, Augenkorrektur, mobile Bedienung, Export und Import-Vorschau geprüft.");
+    console.log("Lokale Vorschau, drei Augenanimationen, Wechsel, mobile Bedienung, Export und Import-Vorschau geprüft.");
   } finally {
     await browser.close();
   }

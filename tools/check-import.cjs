@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { runInNewContext } = require("node:vm");
 const sharp = require("sharp");
-const { addDuck, openSource } = require("./ducks.cjs");
+const { addDuck, openSource, readInput } = require("./ducks.cjs");
 const source = require("./duck-source.js");
 const root = path.join(__dirname, "..");
 
@@ -21,9 +21,17 @@ async function test(scratch) {
   const draft = await addDuck(template, options, scratch);
   assert.deepEqual((await fs.readdir(scratch)).sort(), ["catalog.js", "index.html"]);
   assert.equal(draft.entry.eyes.length, 2);
-  assert.equal(draft.files.length, 4);
+  assert(!Object.hasOwn(draft.entry, "blinkStyle"));
+  assert.equal((await readInput(template, { ...options, "blink-style": "double" })).entry.blinkStyle, "double");
+  await assert.rejects(readInput(template, { ...options, "blink-style": "wink", still: true }), /beide Augen/);
+  assert.equal(draft.files.length, 1 + source.tiers.length);
   const pack = local("test.cozyduck");
-  const entry = { ...draft.entry, blinkSeconds: 4.5 };
+  const entry = { ...draft.entry, blinkSeconds: 4.5, blinkStyle: "wink" };
+  for (const blinkStyle of [null, 1, false, "normal", "Wink", "wink ", ["wink"], {}]) {
+    assert.throws(() => source.validate({ ...entry, blinkStyle }), /Augenanimation/);
+  }
+  await fs.writeFile(pack, JSON.stringify({format: source.format, entry: { ...entry, blinkStyle: "bad" }, png: "AAAA"}));
+  await assert.rejects(addDuck(pack, {write: true}, scratch), /Augenanimation/);
   await fs.writeFile(pack, JSON.stringify({format: source.format, entry, png: draft.files[0].data.toString("base64")}));
   const lock = local(".duck-import.lock");
   await fs.writeFile(lock, "parallel");
@@ -42,7 +50,7 @@ async function test(scratch) {
   assert.equal(JSON.stringify(after.at(-1)), JSON.stringify(entry));
   assert.equal(saved.entry.names.de, options.de);
   assert.match(await fs.readFile(local("index.html"), "utf8"), /catalog\.js\?v=duck-\d+/);
-  const sizes = [950, 128, 256, 512];
+  const sizes = [950, ...source.tiers];
   for (const file of saved.files) {
     const meta = await sharp(await fs.readFile(local(file.name))).metadata();
     assert.equal(meta.width, sizes.shift());

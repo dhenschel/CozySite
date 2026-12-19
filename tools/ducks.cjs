@@ -71,7 +71,7 @@ async function readInput(file, opts) {
   const entry = source.validate({
     id: opts.id || base, family: opts.family || base + "_duck", rarity: opts.rarity || "uncommon",
     names: { de: opts.de, en: opts.en || opts.de, fr: opts.fr || opts.en || opts.de, es: opts.es || opts.en || opts.de },
-    eyes, blinkSeconds: opts.blink ? Number(opts.blink) : undefined,
+    eyes, blinkSeconds: opts.blink ? Number(opts.blink) : undefined, blinkStyle: opts["blink-style"],
   });
   return { entry, master, place };
 }
@@ -179,7 +179,7 @@ async function rebuild(project = root) {
 }
 
 async function main() {
-  const options = Object.fromEntries(["id", "family", "de", "en", "fr", "es", "rarity", "blink"].map(k => [k, { type: "string" }]));
+  const options = Object.fromEntries(["id", "family", "de", "en", "fr", "es", "rarity", "blink", "blink-style"].map(k => [k, { type: "string" }]));
   const { values, positionals: [action, file] } = parseArgs({ allowPositionals: true, options: {
     ...options, write: { type: "boolean" }, original: { type: "boolean" }, still: { type: "boolean" },
   } });

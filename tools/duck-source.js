@@ -4,7 +4,7 @@
 // square, before adding any light. Coordinates are fractions of that square.
 const DuckSource = (() => {
   const size = 950;
-  const tiers = [128, 256, 512];
+  const tiers = [96, 128, 256, 512];
   const format = "cozysite.duck.v1";
 
   function slug(text) {
@@ -14,7 +14,7 @@ const DuckSource = (() => {
   }
 
   function validate(entry) {
-    const { id, family, names, rarity, eyes, blinkSeconds } = entry || {};
+    const { id, family, names, rarity, eyes, blinkSeconds, blinkStyle } = entry || {};
     const key = /^[a-z0-9][a-z0-9_-]{0,62}$/;
     if (typeof id !== "string" || !key.test(id)) throw Error("Die ID braucht Kleinbuchstaben oder Ziffern am Anfang und darf bis zu 63 Zeichen lang sein.");
     if (typeof family !== "string" || !key.test(family) || !family.endsWith("_duck") || family === "squint_duck") {
@@ -42,6 +42,11 @@ const DuckSource = (() => {
         if (!Number.isFinite(blinkSeconds) || blinkSeconds < 2 || blinkSeconds > 15) throw Error("Der Blinzelabstand muss zwischen 2 und 15 Sekunden liegen.");
         result.blinkSeconds = blinkSeconds;
       }
+    }
+    if (blinkStyle !== undefined) {
+      if (blinkStyle !== "double" && blinkStyle !== "wink") throw Error("Unbekannte Augenanimation.");
+      if (!result.eyes) throw Error("Für die Augenanimation müssen beide Augen festgelegt sein.");
+      result.blinkStyle = blinkStyle;
     }
     return result;
   }

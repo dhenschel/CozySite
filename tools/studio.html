@@ -64,7 +64,7 @@
             </button>
             <button type="button" class="glass" id="test">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9q10 10 20 0M5 12l-2 3m6-1-1 3m7-3 1 3m3-5 2 3"/></svg>
-              In Zeitlupe blinzeln
+              <span>In Zeitlupe blinzeln</span>
             </button>
           </div>
         </div>
@@ -149,12 +149,20 @@
         </fieldset>
         <section class="motion">
           <div class="row">
-            <label class="toggle">Blinzeln<input id="blink" type="checkbox" role="switch"></label>
+            <label class="toggle">Augenanimation<input id="blink" type="checkbox" role="switch"></label>
           </div>
           <div class="row">
             <p id="eyeStatus"></p>
             <button id="edit" type="button" class="link">Augen anpassen</button>
           </div>
+          <fieldset id="eyeStyle" hidden>
+            <legend class="sr-only">Bewegung der Augen</legend>
+            <div class="choice">
+              <label><input type="radio" name="blinkStyle" value="normal" checked>Blinzeln</label>
+              <label><input type="radio" name="blinkStyle" value="double">Doppelblinzeln</label>
+              <label title="Abwechselnd mit dem rechten und linken Auge"><input type="radio" name="blinkStyle" value="wink">Zwinkern</label>
+            </div>
+          </fieldset>
           <div class="slider" id="timing">
             <label for="interval">Abstand</label>
             <input id="interval" type="range" min="2" max="15" step=".5" value="5">
@@ -183,6 +191,32 @@
         <p id="result" role="status">Gib die .cozyduck-Datei an Codex weiter, um das Motiv in CozySite einzubauen.</p>
       </fieldset>
     </form>
+    <details id="idea">
+      <summary>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15Z M14 6l4 4 M5 15l4 4"/></svg>
+        Noch kein Bild? Mit der Originalente starten
+      </summary>
+      <div class="guide">
+        <a id="downloadDuck" download="CozySite-Originalente.png">
+          <img id="originalDuck" src="../images/ducks/non_glowing_version/duck.png" width="132" height="132" loading="lazy" alt="">
+          <span>Vorlage speichern</span>
+          <small>PNG · 950 × 950</small>
+        </a>
+        <div>
+          <label class="field" for="ideaInput">Was soll sich verändern?</label>
+          <input type="text" id="ideaInput" maxlength="400" placeholder="Zum Beispiel ein gelber Südwester auf dem Kopf">
+          <p>Schick das Vorlagenbild zusammen mit dem Text an Codex. Das fertige PNG kannst du oben in die Werkstatt ziehen.</p>
+          <textarea id="ideaText" rows="5" aria-label="Bildbeschreibung für Codex" readonly spellcheck="false"></textarea>
+          <div class="copy-line">
+            <button type="button" id="copyIdea">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></svg>
+              Text kopieren
+            </button>
+            <span id="copyStatus" role="status"></span>
+          </div>
+        </div>
+      </div>
+    </details>
   </main>
 </body>
 </html>

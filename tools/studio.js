@@ -30,7 +30,9 @@
   const width = size / 1229 * art.width, margin = 139 / 1229 * art.width;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let color = current("tint"), paused = reduced.matches;
-  let timer = 0, frame = 0;
+  let timer = 0, frame = 0, winkRight = false;
+  // An old package may inherit the rain's default interval by omitting it.
+  const blinkGap = () => interval ?? 5.5;
 
   // Restore only the two small regions changed by the previous frame.
   const marks = [];
@@ -66,21 +68,32 @@
     markers.classList.remove("testing");
     restoreEyes();
     if (paused || draft || document.hidden || !blink.checked || !eyes) return;
-    timer = setTimeout(() => playBlink(false), first ? 850 : interval * 1000);
+    timer = setTimeout(() => playBlink(false), first ? 850 : blinkGap() * 1000);
+  }
+
+  function setBlinkStyle(style = "normal") {
+    select("blinkStyle", style);
+    winkRight = false;
+    test.querySelector("span").textContent = style === "wink" ? "In Zeitlupe zwinkern" :
+      style === "double" ? "Doppelt in Zeitlupe" : "In Zeitlupe blinzeln";
   }
 
   function playBlink(slow) {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
+    restoreEyes();
     markers.classList.add("testing");
+    const style = current("blinkStyle");
+    if (style === "wink") winkRight = !winkRight;
+    const duration = duckBlinkDuration(style) * (slow ? 890 / 190 : 1);
     const start = performance.now();
     const drawEyes = slow ? slowEyes : animateEyes;
     const center = margin + width / 2;
     function draw(now) {
-      const phase = (now - start) / (slow ? 890 : 190);
+      const phase = (now - start) / duration;
       if (phase >= 1) return schedule();
       restoreEyes();
-      drawEyes(drawLid, draft || eyes, phase, center, center, width, 0);
+      drawEyes(drawLid, draft || eyes, phase, center, center, width, 0, 0, style, winkRight);
       frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
@@ -132,6 +145,11 @@
     if (name === "glow") compose();
     if (name === "tint") setColor(value, false);
     if (name === "side") focusEye(Number(value));
+    if (name === "blinkStyle") {
+      setBlinkStyle(value);
+      if (paused || document.hidden) schedule();
+      else playBlink(false);
+    }
   });
 
   // Edit a temporary copy. Escape restores the current saved positions.
@@ -139,12 +157,12 @@
     const input = $(id);
     const percentage = (input.value - input.min) / (input.max - input.min);
     input.style.setProperty("--amount", percentage * 100 + "%");
-    $(id + "Value").textContent = format.format(id === "interval" ? interval : +input.value) + suffix;
+    $(id + "Value").textContent = format.format(id === "interval" ? blinkGap() : +input.value) + suffix;
   }
 
   function syncMotion() {
     const on = blink.checked && !!eyes;
-    $("timing").hidden = !on;
+    $("timing").hidden = $("eyeStyle").hidden = !on;
     test.hidden = !draft && !on;
     edit.textContent = eyes ? "Augen anpassen" : "Augen setzen";
     $("eyeStatus").textContent = !eyes ? "Augen nicht sicher erkannt" :
@@ -358,8 +376,9 @@
     detected = pair;
     eyes = entry ? entry.eyes : pair;
     blink.checked = !!eyes;
-    interval = entry?.blinkSeconds ?? 5;
-    $("interval").value = interval;
+    setBlinkStyle(entry?.blinkStyle);
+    interval = entry?.eyes ? entry.blinkSeconds : 5;
+    $("interval").value = blinkGap();
     sampleDefaults = sample;
     const names = entry?.names || (sample ? sampleNames : null);
     const base = file.name.replace(/(_duck)?\.png$/i, "").replace(/[-_]+/g, " ").trim().slice(0, 58) || "Neue Ente";
@@ -458,9 +477,11 @@
     if (usedIds.has(id) || usedFamilies.has(family)) {
       throw Error("Diese Kennung gibt es bereits. Lass dir unter „Sprachen & Kennungen“ neue vorschlagen.");
     }
+    const style = current("blinkStyle");
     return DuckSource.validate({
       id, family, names: { de, en, fr: $("fr").value.trim() || en, es: $("es").value.trim() || en },
       rarity: current("rarity"), eyes: blink.checked ? eyes : undefined, blinkSeconds: interval,
+      blinkStyle: blink.checked && style !== "normal" ? style : undefined,
     });
   }
 
@@ -494,4 +515,29 @@
 
   pause(paused);
   load(null);
+
+  // Use exactly the same transparent PNG for viewing and downloading.
+  // The standalone export embeds the image directly, including offline.
+  $("downloadDuck").href = $("originalDuck").src;
+  const prompt = $("ideaText");
+  function describe() {
+    const change = $("ideaInput").value.trim().replace(/[.!?]+$/, "") || "ein gelber Südwester auf dem Kopf";
+    prompt.value = "Bearbeite die angehängte Originalente für CozySite. Mein Änderungswunsch ist „" + change +
+      "“. Behalte die runde Silhouette, Proportionen, Blickrichtung, schwarzen Konturen und die weiche Schattierung der Vorlage bei. " +
+      "Lass alle Stellen außerhalb der Änderung so genau wie möglich unverändert. " +
+      "Zeige das ganze Motiv mit etwas freiem Rand auf allen Seiten. Gib mir ein einzelnes quadratisches PNG mit transparentem Hintergrund, ohne Text, Leuchtrand oder Bodenschatten.";
+    $("copyStatus").textContent = "";
+  }
+  $("ideaInput").addEventListener("input", describe);
+  $("copyIdea").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      $("copyStatus").textContent = "Text kopiert";
+    } catch {
+      prompt.focus();
+      prompt.select();
+      $("copyStatus").textContent = "Text markiert. Wähle jetzt „Kopieren“.";
+    }
+  });
+  describe();
 })();

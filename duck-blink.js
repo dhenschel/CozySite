@@ -11,6 +11,12 @@ const DUCK_EYES = {
   "80_duck": [[320.5 / 950, 234 / 950, 85 / 950], [616 / 950, 240 / 950, 86 / 950]],
 };
 
+// The rain and studio use the same timeline. A missing style is the
+// original single blink, including its original 190 ms duration.
+function duckBlinkDuration(style) {
+  return style === "double" ? 450 : style === "wink" ? 310 : 190;
+}
+
 function createDuckBlinks(steps = 5) {
   // Both eyes of every duck share five little masks. Only the local
   // slow-motion preview needs more steps. The pupil narrows together
@@ -67,15 +73,25 @@ function createDuckBlinks(steps = 5) {
     return { image };
   }
 
-  return function blink(draw, eyes, phase, x, y, size, angle, haze = 0) {
+  return function blink(draw, eyes, phase, x, y, size, angle, haze = 0, style, winkRight = false) {
     if (eyes?.length !== 2 || !(phase > 0 && phase < 1)) return;
-    // Close quickly, stay shut briefly, then take longer to open.
-    const step = Math.round(steps * Math.min(phase / .34, 1, (1 - phase) / .5));
+    if (style === "double") {
+      // Short first blink, eyes fully open for 81 ms, gentler second blink.
+      if (phase < .36) phase /= .36;
+      else if (phase > .54) phase = (phase - .54) / .46;
+      else return;
+    }
+    // Let a wink linger with just one eye closed. All styles reuse the
+    // same poses, including the reflection and feathered edges.
+    const wink = style === "wink";
+    const step = Math.round(steps * Math.min(phase / (wink ? .26 : .34), 1, (1 - phase) / (wink ? .38 : .5)));
     if (!step) return;
     if (lids[step] === undefined) lids[step] = makeLid(step);
     if (!lids[step]) return;
     const c = Math.cos(angle) * size, s = Math.sin(angle) * size;
-    for (let i = 0; i < 2; i++) {
+    const first = wink && winkRight ? 1 : 0;
+    const end = wink ? first + 1 : 2;
+    for (let i = first; i < end; i++) {
       const eye = eyes[i];
       const u = eye[0] - .5, v = eye[1] - .5;
       const side = eye[2] * size * span;

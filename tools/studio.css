@@ -283,6 +283,8 @@ input[type=text] {
   margin-top: 6px;
 }
 .motion { margin-top: 18px; padding: 13px 0 11px; border-block: 1.5px solid var(--line) }
+#eyeStyle { margin: 6px 0 7px }
+#eyeStyle label:nth-child(2) { flex: 1.45 }
 .toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; font: 580 1.15rem/1.2 var(--display); min-height: 32px }
 .toggle input { appearance: none; width: 44px; height: 26px; border-radius: 20px; border: 2px solid; background: #dae6ee }
 .toggle input::before {
@@ -380,7 +382,7 @@ details .row { margin-top: 16px }
 }
 @media (max-width: 355px) {
   #controls { padding-inline: 12px }
-  #rarity label { font-size: .84rem }
+  #rarity label, #eyeStyle label { font-size: .84rem }
   #positioner .choice label { padding-inline: 10px }
   #positioner .link { font-size: .87rem }
   .buttons { gap: 2px }
@@ -393,4 +395,30 @@ details .row { margin-top: 16px }
 @media (prefers-reduced-motion: reduce) {
   #preview :is(.cloud,.stars,#float) { animation: none }
   *, *::before { transition: none !important }
+}
+
+/* Optional starting point for an illustration, separate from the package form. */
+#idea { margin-top: 20px; border: 1px solid #aacde3; background: #ffffff9e; border-radius: 22px; padding-inline: 20px }
+#idea summary { gap: 10px; justify-content: flex-start; color: var(--ink); padding-block: 10px; font-size: 1.02rem }
+#idea summary::after { margin-left: auto; flex: none }
+#idea summary svg { color: var(--blue) }
+.guide { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 22px; padding-top: 8px }
+.guide p, .copy-line span { color: var(--secondary); font-size: .91rem }
+.guide p { margin: 10px 0 }
+#ideaText { display: block; width: 100%; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 600 .93rem/1.48 Nunito, system-ui, sans-serif; resize: vertical }
+#downloadDuck { display: grid; justify-items: center; gap: 5px; padding: 17px 12px; background: var(--sky); border-radius: 18px; border: 1px solid var(--line); font: 580 1rem/1.2 var(--display); color: var(--blue); text-decoration: none }
+#downloadDuck img { margin-bottom: 10px; object-fit: contain }
+#downloadDuck:hover span, #downloadDuck:focus-visible span { text-decoration: underline }
+#downloadDuck small { color: var(--secondary); font: 700 .88rem/1.4 Nunito, system-ui, sans-serif }
+.copy-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px }
+#copyIdea { border: 2px solid var(--ink); background: var(--paper) }
+#copyIdea:hover { background: var(--sky) }
+#downloadDuck:focus-visible, #ideaText:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+@media (max-width: 700px) {
+  #idea { padding-inline: 14px }
+  .guide { grid-template-columns: minmax(0, 1fr); gap: 16px }
+  #downloadDuck { grid-template-columns: auto 1fr; column-gap: 12px; justify-items: start; padding: 10px }
+  #downloadDuck img { grid-row: span 2; width: 60px; height: 60px; margin: 0 }
+  #downloadDuck span { align-self: end }
+  #ideaText { height: 13em; font-size: 1rem }
 }
