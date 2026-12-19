@@ -75,9 +75,11 @@ for (let y = 0; y < height; y++) {
   }
 }
 
+// The two broad, soft wisps retain their shape at half the former width.
+// Match the original blur radius in screen space, before the CSS fades.
 sharp(pixels, { raw: { width, height, channels: 4 } })
-  .resize(896)
-  .blur(2.65)
+  .resize(448)
+  .blur(1.4)
   .webp({ quality: 90, alphaQuality: 94, effort: 5 })
   .toFile(join(__dirname, "..", "images", "cirrus.webp"))
   .catch(error => {

@@ -176,3 +176,24 @@ sample(true);
 assert.equal(released.size, 2);
 
 console.log("Sky checks passed (motion, pauses, style changes, fallback and wind buffers).");
+
+// Optional test of the actual baked volume. No pixel comparisons run on the site.
+if (process.argv.includes("--art")) {
+  const { cottonRows } = require("../clouds.js");
+  const atlas = join(__dirname, "..", "images", "clouds.webp");
+  require("sharp")(atlas).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
+    assert.equal(info.height, Object.values(cottonRows).reduce((a,b) => a+b));
+    assert.equal(info.width, 1024);
+    const levels = new Set();
+    for (let y = 0; y < info.height; y++) {
+      for (let x = 0, p = y * 4096 + 3; x < 512; x++, p += 4) {
+        assert.equal(data[p], data[p+2048], "Night mode must not change clickability");
+        if (x === 0 || x === 511) assert.equal(data[p], 0);
+        levels.add(data[p]);
+      }
+    }
+    assert.equal(levels.size, 52);
+    assert(levels.has(0) && levels.has(255));
+    console.log("Tag und Nacht haben dieselben 52 Transparenzstufen und freie Außenkanten.");
+  }).catch(error => { console.error(error); process.exitCode = 1; });
+}

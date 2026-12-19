@@ -106,13 +106,17 @@ function render(parts, index, image, top, height) {
       // light on the opaque core or giving the outermost fibers a hard edge.
       const coverage = alpha * edgeX * edgeY * (.62 + .38 * haze);
       const opacity = 1 - (1 - coverage) ** 1.35;
+      // Both columns have exactly the same shape. Round once to 52 levels,
+      // preserving 0 and 255 and the tap boundary at 78% opacity. Store that
+      // channel losslessly so a second quantizer cannot shift the boundary.
+      const channel = Math.round(51 * opacity) * 5;
       const pos = (((top + y) * 2 * width) + x) * 4;
       for (const night of [0, 1]) {
         const offset = pos + night * width * 4;
         image[offset] = night ? mix(60, 146, t) : mix(159, 255, t);
         image[offset+1] = night ? mix(83, 171, t) : mix(188, 255, t);
         image[offset+2] = night ? mix(132, 222, t) : mix(218, 253, t);
-        image[offset+3] = Math.round(255 * opacity);
+        image[offset+3] = channel;
       }
     }
     [current, previous] = [previous, current];
@@ -128,7 +132,7 @@ async function build() {
     render(shapes[name], index, image, top, cottonRows[name]);
     top += cottonRows[name];
   }
-  await sharp(image, { raw }).webp({ quality: 92, alphaQuality: 93, effort: 5 })
+  await sharp(image, { raw }).webp({ quality: 82, alphaQuality: 100, effort: 6 })
     .toFile(join(__dirname, "..", "images", "clouds.webp"));
 }
 
