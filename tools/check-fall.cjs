@@ -77,9 +77,11 @@ async function check(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 },
     hasTouch: true, reducedMotion: "no-preference" });
   const errors = [], inputs = new Set();
+  let frontLoads = 0;
   page.on("pageerror", e => errors.push(e.message));
   page.on("request", r => {
     const path = new URL(r.url()).pathname;
+    if (path === front) frontLoads++;
     if (path.startsWith("/fall-") || path.includes("/duck_back") || path === front || path === fallback) inputs.add(path);
   });
   await page.goto(home, { waitUntil: "networkidle" });
@@ -90,6 +92,7 @@ async function check(browser) {
   await play(page);
   assert.deepEqual(inputs, new Set(resources), "Unexpected flight assets");
   await play(page, () => page.keyboard.press("Escape"));
+  assert.equal(frontLoads, 1, "The next flight should reuse the rain's large duck");
   await page.click("#panelToggle");
   assert(!await page.isVisible("#fallPreview"));
   await page.click("#closePanel");
@@ -150,18 +153,23 @@ async function retry(browser) {
   const page = await browser.newPage({ reducedMotion: "no-preference" });
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto(preview, { waitUntil: "networkidle" });
-  const before = await page.evaluate(scene);
-  // The rain is already loaded. Fail only the close-up and its PNG fallback.
-  const closeUp = url => url.pathname === front || url.pathname === fallback;
+  // The close-up shares its loader with the rain. A failed upgrade falls
+  // back to the existing small image, so also simulate a cold-start failure.
+  const closeUp = url => url.pathname === front || url.pathname === fallback ||
+    url.pathname === "/images/ducks/web/256/duck.webp";
   const failed = [];
   await page.route(closeUp, route => {
     failed.push(new URL(route.request().url()).pathname);
     return route.abort();
   });
+  await page.goto(preview, { waitUntil: "networkidle" });
+  const before = await page.evaluate(scene);
+  failed.length = 0;
   await page.click("#fallPreview");
   await restored(page, before);
-  assert.deepEqual(failed, [front, fallback]);
+  // The running rain may also retry its 256px copy after a failed upgrade.
+  assert.equal(failed.filter(path => path === front).length, 1);
+  assert(failed.includes(fallback));
   assert.equal(await page.textContent("#fallPreview"), await page.evaluate(() => t("retry")));
   await page.unroute(closeUp);
   // A missing rear image uses a local raised-wing silhouette.

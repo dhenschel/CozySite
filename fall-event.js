@@ -19,26 +19,22 @@ function smooth(a, b, t) {
   return x * x * (3 - 2 * x);
 }
 
-async function picture(file, fallback) {
+async function rearView() {
   const image = new Image();
   image.decoding = "async";
-  image.src = file;
+  image.src = "images/ducks/web/back_version/duck_back_wings_up.webp";
   try {
     await image.decode();
+    return image;
   } catch {
-    if (!fallback) return null;
-    image.src = fallback;
-    await image.decode();
+    return null;
   }
-  return image;
 }
 
-export async function prepareFall(night, signal) {
-  const [front, rear] = await Promise.all([
-    picture("images/ducks/web/512/duck.webp", "images/ducks/non_glowing_version/duck.png"),
-    picture("images/ducks/web/back_version/duck_back_wings_up.webp"),
-  ]);
+export async function prepareFall(night, signal, closeUp) {
+  const [{ image: front }, rear] = await Promise.all([closeUp, rearView()]);
   if (signal.aborted) return;
+  if (!front) throw new Error("Missing duck artwork");
   const back = createRearPoses(night, rear);
   const side = Math.max(innerWidth, innerHeight) <= 1024 ? 1536 : 2048;
   const map = createLandscape(side, night);

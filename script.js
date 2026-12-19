@@ -709,7 +709,10 @@ async function triggerFallEvent(direct) {
   try {
     const night = nightModeToggle.checked;
     const setup = import("./fall-event.js?v=2").then(module => {
-      if (!signal.aborted) return module.prepareFall(night, signal);
+      if (!signal.aborted) {
+        // Share both an in-flight upgrade and an already loaded close-up.
+        return module.prepareFall(night, signal, artStore.ensure(NON_GLOWING_ASSET_SET.base, 512));
+      }
     });
     const run = await Promise.race([setup, cancelled]);
     clearTimeout(timeout);
