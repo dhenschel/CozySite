@@ -62,7 +62,7 @@ const light = new Path2D("M-103 -16 Q-93 -43 -56 -37 C-28 -62 24 -64 56 -37 Q93 
 const gloss = new Path2D("M-98 -22 Q-88 -42 -55 -36 C-28 -61 24 -63 55 -36 Q88 -42 98 -22 Q87 -34 53 -31 C22 -53 -26 -51 -53 -31 Q-85 -36 -98 -22Z");
 
 function flap(seconds) {
-  return 2 * Math.PI * seconds * (1.13 + .16 * seconds) + .15 * Math.sin(seconds * 5);
+  return 2 * Math.PI * seconds * (1.13 + .115 * seconds) + .15 * Math.sin(seconds * 5);
 }
 
 // Draw a single silhouette so the overlapping shapes have the same opacity.
@@ -115,4 +115,76 @@ export function drawFirstPerson(ctx, width, height, seconds, panic, night) {
   ctx.stroke(bill);
   ctx.restore();
   ctx.beginPath();
+}
+
+// Share the artist's raised-wing drawing across the flock. Only the night
+// version needs a tinted copy. Never load the full-size PNG on a phone.
+export function createRearPoses(night, image) {
+  if (image) {
+    if (!night) return [image];
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const g = canvas.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(image, 0, 0, 256, 256);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "#7094ec30";
+    g.fillRect(0, 0, 256, 256);
+    return [canvas];
+  }
+
+  // Loss of the WebP should never reveal front-facing birds mid-flight.
+  // This fallback uses the 950-unit coordinates of the original rear view.
+  const { feathers, rim, shade, underside, bill, glint } = night ? moonlight : day;
+  const body = new Path2D("M130 365C168 210 301 90 490 90C665 90 795 208 824 370C848 445 867 525 868 600C870 666 836 710 784 722Q739 731 696 758C601 814 393 820 234 766C126 729 75 679 86 578Q98 466 130 365Z");
+  const plumage = new Path2D("M109 518C96 694 266 765 450 763C620 762 862 676 832 448L783 371C771 270 722 170 618 114C730 154 808 252 828 370C848 445 868 525 870 600C884 865 50 919 86 578Z");
+  const crown = new Path2D("M130 437C141 218 317 68 557 105C321 89 198 220 130 437Z");
+  const wing = new Path2D("M58 -12C48 -116 11 -225 -46 -225C-88 -225 -98 -178 -89 -125Q-75 -3 58 47Z");
+  const fold = new Path2D("M-88 -179Q-73 -55 45 -33L58 47Q-75 -3 -89 -125Z");
+  const foot = new Path2D("M-54 -37C-113 7 -2 52 96 24L77 -24Z");
+  const toe = new Path2D("M-60 -25Q-89 5 -10 17Q-44 -9 -60 -25Z");
+
+  return Array.from({ length: 5 }, (_, i) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(256 / 950, 256 / 950);
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 15;
+    ctx.strokeStyle = "#050505";
+    const fill = (path, colour) => {
+      ctx.fillStyle = colour;
+      ctx.fill(path);
+    };
+    for (const side of [1, -1]) {
+      ctx.save();
+      ctx.translate(side === 1 ? 177 : 755, side === 1 ? 736 : 753);
+      ctx.scale(side, 1);
+      fill(foot, underside);
+      fill(toe, bill);
+      ctx.fillStyle = glint;
+      ctx.fillRect(-59, -17, 8, 8);
+      ctx.stroke(foot);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(side === 1 ? 140 : 812, side === 1 ? 436 : 419);
+      ctx.scale(side, 1);
+      ctx.rotate(-.16 + .09 * i + .025 * side);
+      ctx.scale(1, .84 + .045 * i);
+      fill(wing, feathers);
+      fill(fold, shade);
+      ctx.stroke(wing);
+      ctx.restore();
+    }
+    ctx.save();
+    fill(body, feathers);
+    ctx.clip(body);
+    fill(plumage, shade);
+    fill(crown, rim);
+    ctx.restore();
+    ctx.lineWidth = 14;
+    ctx.stroke(body);
+    return canvas;
+  });
 }

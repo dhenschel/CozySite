@@ -707,7 +707,7 @@ input[type="range"]::-moz-range-thumb {
   white-space: nowrap;
 }
 .ui-hidden #fallPreview, html:not(.panel-collapsed) #fallPreview,
-.fall-active :is(header, .dock, .settings, .page-links, #fallPreview, #discovery) {
+.fall-tracking :is(.settings, #fallPreview), .fall-active :is(header, .dock, .page-links, #discovery) {
   visibility: hidden;
   opacity: 0;
 }
@@ -733,12 +733,24 @@ input[type="range"]::-moz-range-thumb {
 .night-mode .fall-world { background: var(--night-sky); }
 .fall-world canvas {
   position: absolute;
+  will-change: transform;
+}
+.fall-horizon { left: 50%; top: 0; translate: -50% 0; width: max(100%, 116vh); height: 66%; }
+.fall-world canvas:not(.fall-horizon) {
   left: 50%;
   top: 50%;
-  will-change: transform;
   backface-visibility: hidden;
 }
 .fall-view { pointer-events: none; }
+.fall-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 28px;
+  transform: translate(-40px, -40px);
+  pointer-events: none;
+}
 
 /* Search game */
 dialog { color: var(--text); }

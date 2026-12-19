@@ -649,28 +649,39 @@ function advanceEncounters(now, paused) {
   }
 }
 
-// Capture the pose the visitor actually sees, without reading the GPU
-// canvas or dispatching a real click (which would register a discovery).
-function fallSubject() {
+// Aim for a duck that will still be in the frame when the cursor catches it.
+// Read the live pose without dispatching a click or registering a discovery.
+function fallSubject(seconds) {
   let best, nearest = Infinity;
   const now = performance.now();
+  const future = now + seconds * 1000;
   for (let i = duckPool.length - 1; i >= 0; i--) {
     const duck = duckPool[i];
     if (duck.familyKey !== "duck" || duck.isDragged || !duck.asset.image || !duck.visual.size) continue;
     const pose = duck.visual;
-    const x = (pose.left + pose.size / 2) / duckCanvasWidth;
-    const y = (pose.top + pose.displayHeight / 2) / duckCanvasHeight;
+    const progress = getDuckAnimationProgress(duck, future);
+    const x = (duck.startLeft + getDuckDrift(duck, Math.min(1, progress)) + pose.size / 2) / duckCanvasWidth;
+    const y = (duck.startTop + progress * duck.fallDistance + pose.displayHeight / 2) / duckCanvasHeight;
     const size = pose.size * getDuckScale(duck, now) * 950 / duck.asset.sourceWidth;
-    if (x < .12 || x > .88 || y < .12 || y > .83) continue;
+    if (x < .1 || x > .9 || y < .16 || y > .79 || pose.top < -pose.displayHeight) continue;
     // Prefer a nearby, frontmost bird, especially in dense rain.
     const depth = foregroundDucks.has(duck) ? 0 : 1 - (i + 1) / duckPool.length;
-    const score = (x - .5) ** 2 + (y - .42) ** 2 + .05 * Math.abs(1 - size / 105) + depth * .16;
+    const score = (x - .5) ** 2 + (y - .45) ** 2 + .07 * Math.abs(1 - size / 105) + depth * .22;
     if (score < nearest) {
       nearest = score;
-      best = { x, y, size, angle: pose.rotation * Math.PI / 180 };
+      best = duck;
     }
   }
-  return best;
+  if (!best) return null;
+  const point = {};
+  return () => {
+    const pose = best.visual;
+    point.x = (pose.left + pose.size / 2) / duckCanvasWidth;
+    point.y = (pose.top + pose.displayHeight / 2) / duckCanvasHeight;
+    point.size = pose.size * getDuckScale(best, performance.now()) * 950 / best.asset.sourceWidth;
+    point.angle = pose.rotation * Math.PI / 180;
+    return point;
+  };
 }
 
 async function triggerFallEvent(direct) {
@@ -684,15 +695,20 @@ async function triggerFallEvent(direct) {
   window.addEventListener("pagehide", cancel, { signal });
   document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, { signal });
   reducedMotion.addEventListener("change", cancel, { signal });
+  function freeze() {
+    root.classList.add("fall-active", "super-event-active");
+    pauseDuckAnimationClocks();
+  }
   function restore() {
-    if (!root.classList.contains("fall-active")) return;
-    root.classList.remove("fall-active", "super-event-active");
-    resumeDuckAnimationClocks();
+    if (!root.classList.contains("fall-tracking")) return;
+    const frozen = root.classList.contains("fall-active");
+    root.classList.remove("fall-tracking", "fall-active", "super-event-active");
+    if (frozen) resumeDuckAnimationClocks();
     syncAttentionTimer();
   }
   try {
     const night = nightModeToggle.checked;
-    const setup = import("./fall-event.js?v=1").then(module => {
+    const setup = import("./fall-event.js?v=2").then(module => {
       if (!signal.aborted) return module.prepareFall(night, signal);
     });
     const run = await Promise.race([setup, cancelled]);
@@ -701,11 +717,9 @@ async function triggerFallEvent(direct) {
     if (!run || signal.aborted || night !== nightModeToggle.checked || activeDuckDrag ||
         (!direct && (isRainPaused() || reducedMotion.matches)) || game.open ||
         glowDialog?.open || album.open || attentionPopup.open) return;
-    const subject = fallSubject();
-    root.classList.add("fall-active", "super-event-active");
-    pauseDuckAnimationClocks();
+    root.classList.add("fall-tracking");
     pauseAttentionTimer();
-    await run({ subject, signal, restore, label: t("skipFall"), wind: windToggle.checked,
+    await run({ fallSubject, freeze, signal, restore, label: t("skipFall"), wind: windToggle.checked,
       clouds: cloudToggle.checked ? cloudField.sprites : null, stars: starToggle.checked });
   } catch (error) {
     if (!signal.aborted) {

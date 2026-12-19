@@ -1,3 +1,53 @@
+// Faint ridges far beyond the edge of the detailed terrain. The lower
+// layer dissolves into the map as our gaze moves past the horizon.
+export function createHorizon(night) {
+  const image = document.createElement("canvas");
+  image.width = 1000;
+  image.height = 360;
+  const g = image.getContext("2d");
+  const colours = night ? ["#53699d", "#405887", "#2c4977", "#204e65"]
+    : ["#bfe4ef", "#a4d6e1", "#8bc8ce", "#85c7b7"];
+  const shapes = [
+    "M0 29Q80 -4 150 14T349 18T501 21Q573 37 662 17T819 12Q901 28 1000 13",
+    "M0 44Q98 52 214 27T444 38Q502 57 617 43T776 38T1000 42",
+    "M0 69Q35 40 158 57T340 65Q409 62 459 51T689 60Q811 70 871 49T1000 71",
+    "M0 78Q85 63 200 83Q292 94 418 72T624 79T786 73T1000 86",
+  ];
+  shapes.forEach((shape, i) => {
+    g.fillStyle = colours[i];
+    g.fill(new Path2D(shape + "V360H0Z"));
+  });
+  // Soft strips of fields follow the contours. The distant river disappears
+  // behind a nearer ridge, so no abrupt edge shows through the clouds.
+  g.fillStyle = night ? "#77abba14" : "#d3ebaa3d";
+  g.fill(new Path2D("M0 94Q174 109 326 89T610 94Q432 103 374 123T29 158L0 152Z M1000 91Q824 116 729 101L662 123Q900 163 1000 130Z"));
+  g.fillStyle = night ? "#9deaff44" : "#e4faff88";
+  g.fill(new Path2D("M676 76Q578 88 630 96C695 108 674 117 583 132Q536 141 506 178L448 178Q499 142 579 129C655 117 702 111 625 97Q576 88 676 76Z"));
+  const hill = new Path2D("M0 140Q139 182 305 150T621 166Q700 186 817 148T1000 150V360H0Z");
+  g.fillStyle = colours[3];
+  g.fill(hill);
+  g.fillStyle = night ? "#42788c42" : "#a8dbb75e";
+  g.fill(hill);
+  g.fillStyle = night ? "#143c5c61" : "#539da547";
+  for (let i = 1; i < 145; i++) {
+    const band = i % 4;
+    const x = [200, 393, 806, 946][band] + 108 * Math.sin(i * 5.29);
+    const y = 93 + 18 * band + 11 * Math.sin(x * .016) + 6 * Math.cos(i * 2.45);
+    g.beginPath();
+    g.ellipse(x, y, 4 + i % 9, 1 + i % 4, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  const fog = g.createLinearGradient(0, 0, 0, 360);
+  fog.addColorStop(0, "#fff6");
+  fog.addColorStop(.21, "#fff");
+  fog.addColorStop(.63, "#fff");
+  fog.addColorStop(1, "#fff0");
+  g.globalCompositeOperation = "destination-in";
+  g.fillStyle = fog;
+  g.fillRect(0, 0, 1000, 360);
+  return image;
+}
+
 // Bird's-eye illustration for the descent. All coordinates are in the same
 // 2000-unit map. The water at (1000, 1000) is the camera's landing point.
 export function createLandscape(side, night) {
@@ -409,4 +459,106 @@ export function createLandscape(side, night) {
   });
   g.resetTransform();
   return map;
+}
+
+// Positions in the pond's own coordinates. Leave open water directly below
+// the camera, with swimmers clear of the landing shadow, jetty and lilies.
+const swimmers = [
+  [17, -92, 33, .39, 2.4],
+  [-77, -34, 39, -.54, .1],
+  [105, -9, 36, .86, 4.5],
+  [-35, 62, 38, -.28, 1.8],
+];
+
+// Prepare one small shared image per flight. The wash follows the original
+// alpha mask so the water tints just the submerged edges and toes.
+const floatingViews = new WeakMap();
+function floatingDuck(front, night) {
+  const image = document.createElement("canvas");
+  image.width = image.height = 256;
+  const g = image.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(front, 0, 0, 256, 256);
+  g.globalCompositeOperation = "source-atop";
+  const wash = g.createLinearGradient(0, 0, 0, 256);
+  wash.addColorStop(0, night ? "#779dff42" : "#bfffff00");
+  wash.addColorStop(.59, night ? "#7192ea51" : "#bfffff00");
+  wash.addColorStop(.81, night ? "#3d94b88c" : "#48d2e544");
+  wash.addColorStop(.92, night ? "#316baae3" : "#46c5e1b8");
+  g.fillStyle = wash;
+  g.fillRect(0, 0, 256, 256);
+  return image;
+}
+
+export function drawSwimmers(ctx, w, h, camera, time, front, night) {
+  if (time < 3.5) return;
+  const { f, altitude, drift, sin, cos } = camera;
+  const fade = Math.min(1, (time - 2.48) / (4.65 - 2.48));
+  const opacity = fade * fade * (3 - 2 * fade);
+  let duck = floatingViews.get(camera);
+  for (const [x0, y0, size, angle, phase] of swimmers) {
+    const beat = time * 2.2 + phase;
+    const x = x0 + drift + 3 * Math.sin(time + phase);
+    const y = y0 + 2 * Math.cos(beat);
+    const depth = altitude * sin - y * cos;
+    if (depth <= 0) continue;
+    const scale = f / depth;
+    const cx = w / 2 + x * scale;
+    const cy = h / 2 + (altitude * cos + y * sin) * scale;
+    const span = size * scale;
+    if (cx < -span || cx > w + span || cy < -span || cy > h + span) continue;
+    if (!duck) {
+      duck = floatingDuck(front, night);
+      floatingViews.set(camera, duck);
+    }
+
+    ctx.save();
+    // A tangent to the projected water plane keeps the ripples attached
+    // to the pond even during the turn from the horizon towards the water.
+    const unit = span / 100;
+    ctx.transform(unit, 0, unit * x * cos / depth, unit * altitude / depth, cx, cy);
+    ctx.rotate(angle + .08 * Math.sin(beat));
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = night ? "#0e214492" : "#11779785";
+    ctx.beginPath();
+    ctx.ellipse(1, 7, 45, 41, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Broken rings drift away from the wings. Offset their phases so the
+    // flock never bobs in unison.
+    const wave = (time * .72 + phase) % 1;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = night ? "#a3e6ff" : "#dffffe";
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = opacity * .67 * Math.sin(Math.PI * wave);
+    ctx.beginPath();
+    const radius = 47 + 22 * wave;
+    ctx.ellipse(0, 1, radius, radius * .9, 0, -.55, .82);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 1, radius, radius * .9, 0, 2.7, 3.8);
+    ctx.stroke();
+
+    ctx.globalAlpha = opacity;
+    const bob = 1.9 * Math.sin(beat);
+    ctx.drawImage(duck, -50, -51 + bob, 100, 100);
+    // Let a little water wash over the lower feathers and the feet.
+    ctx.fillStyle = night ? "#3674a6b0" : "#51cce1a6";
+    ctx.beginPath();
+    ctx.moveTo(-39, 31);
+    ctx.quadraticCurveTo(0, 45 - bob, 39, 31);
+    ctx.quadraticCurveTo(0, 59, -39, 31);
+    ctx.fill();
+    ctx.globalAlpha = opacity * .89;
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(-44, 29);
+    ctx.quadraticCurveTo(-31, 37 + 2 * Math.cos(beat), -18, 36);
+    ctx.moveTo(-12, 38);
+    ctx.quadraticCurveTo(3, 41 - bob, 10, 38);
+    ctx.moveTo(20, 36);
+    ctx.quadraticCurveTo(37, 37, 46, 26 + bob);
+    ctx.stroke();
+    ctx.restore();
+  }
 }

@@ -203,11 +203,19 @@ beiden Uhren und zählt keine Funde. Ein Klick, ein Tipp oder Escape beendet
 den Flug. Mit aktivierter Einstellung für reduzierte Bewegung bleibt der
 Sturzflug von der zufälligen Auswahl ausgeschlossen.
 
-Die drei Flugmodule und die Rückenansicht werden erst bei Bedarf geladen.
-Während des Flugs pausiert der Entenregen. Die Kamera kippt über eine
-einmal gezeichnete Landschaft, die Flügel und der Schatten folgen demselben
-Flügelschlag. Bei einem Tabwechsel bricht der Flug ab. Die vorherige Pause
-und die Einstellungen bleiben erhalten.
+Der Mauszeiger folgt einer fallenden Ente. Erst beim simulierten Klick
+pausiert der Regen. Der Flug dauert mit Einstieg und Rückkehr etwa 12,6
+Sekunden. Zwischen den Wolken werden Hügel und ein Fluss sichtbar.
+Mit **Windspuren** lassen sich auch die Geschwindigkeitslinien im Flug
+abschalten. Im Teich treiben vier Enten um die freie Landestelle. Bei einem
+Tabwechsel bricht der Flug ab. Pause und Einstellungen bleiben erhalten.
+
+Die drei Flugmodule und die Rückenansicht mit angehobenen Flügeln
+(`images/ducks/web/back_version/duck_back_wings_up.webp`, 384 × 384)
+werden erst bei Bedarf geladen. Das Brillen-Event behält seine eigene
+Rückenansicht. Die Enten im Teich teilen sich eine verkleinerte Kopie
+der normalen Ente mit einer Wasserfärbung an den Füßen. Die Landschaft
+wird einmal pro Flug gezeichnet, nur die Perspektive ändert sich laufend.
 
 ## Sammelbuch
 
