@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const { tmpdir } = require("node:os");
 const { randomUUID } = require("node:crypto");
 const sharp = require("sharp");
-const { addDuck } = require("./ducks.cjs");
+const { addDuck, planAddition } = require("./ducks.cjs");
 const source = require("./duck-source.js");
 const root = join(__dirname, "..", "images/ducks/non_glowing_version");
 const origin = "http://127.0.0.1:" + Number(process.argv[2] || 8173);
@@ -30,8 +30,79 @@ async function verifyImport(download) {
       sizes.push(width);
     }
     assert.deepEqual(sizes, [source.size, ...source.tiers]);
-    return { entry, buffer };
+    return { entry, buffer, files };
   } finally { await unlink(path); }
+}
+
+// Serve a dry-run import inside this isolated browser context only. Verify
+// the workshop's actual package through drawing, pickup and album playback.
+async function rainAndBook(browser, { entry, files }) {
+  const page = await browser.newPage({ viewport:{width:1160,height:780},locale:"de-DE" });
+  page.setDefaultTimeout(7500);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });
+  const catalog = await readFile(join(__dirname,"..","catalog.js"),"utf8");
+  const home = await readFile(join(__dirname,"..","index.html"),"utf8");
+  let planned = planAddition(catalog, home, [entry]);
+  await page.route("**/catalog.js?*", route =>
+    route.fulfill({ contentType:"application/javascript",body:planned.updated }));
+  for (const {name,data} of files) {
+    await page.route(origin + "/" + name + "*", route =>
+      route.fulfill({contentType:name.endsWith(".png") ? "image/png" : "image/webp",body:data}));
+  }
+  await page.goto(origin + "/?glow=browser",{waitUntil:"networkidle"});
+  const poses = await page.evaluate(async family => {
+    setRainPaused(true);
+    const duck = createCanvasDuck();
+    configureFreshDuckSpawn(duck, null, 0, family);
+    await artStore.ensure(duck.asset, 256);
+    setDuckPath(duck, 580 - duck.size/2, 390 - duck.size/2, innerHeight, 100);
+    duck.driftStart = 0;
+    restartDuckAnimation(duck);
+    visitors.push(duck);
+    const paint = drawLid, samples = [];
+    let lids = 0;
+    drawLid = () => { lids++; };
+    blinkClock = 10000;
+    for (const elapsed of [60,200,310]) {
+      duck.nextBlink = blinkClock - elapsed;
+      lids = 0;
+      drawBlink(duck, 580, 390, 160, 0, 0);
+      samples.push(lids);
+    }
+    drawLid = paint;
+    requestDuckFrame();
+    await new Promise(requestAnimationFrame);
+    return samples;
+  }, entry.family);
+  assert.deepEqual(poses,[2,0,2]);
+  const key = "cozysite.ducks." + entry.id;
+  const count = () => page.evaluate(id => localStorage.getItem(id),key);
+  await page.mouse.move(580,390);
+  await page.mouse.down();
+  assert.equal(await count(),null);
+  await page.mouse.up();
+  assert.equal(await count(),"1");
+  await page.locator("#albumToggle").click();
+  assert.equal(await page.textContent("#albumName"),entry.names.de);
+  await page.waitForFunction(family => {
+    const img = document.getElementById("albumPicture");
+    return img.src.includes(family) && img.complete && img.naturalWidth > 0;
+  },entry.family);
+  // A changed rarity must leave the permanent discovery ID untouched.
+  planned = planAddition(catalog,home,[{...entry,rarity:"rare"}]);
+  await page.reload({waitUntil:"networkidle"});
+  assert.equal(await count(),"1");
+  await page.selectOption("#languagePicker","en");
+  await page.locator("#albumToggle").click();
+  await page.keyboard.press("End");
+  await page.locator("#albumGrid .found").last().click();
+  assert.equal(await page.textContent("#albumName"),entry.names.en);
+  assert.match(await page.textContent("#albumNote"),/× 1/);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log("Werkstattpaket im Regen, Doppelblinzeln, Einsammeln beim Loslassen und dauerhafte Sammel-ID geprüft.");
 }
 
 async function main() {
@@ -166,6 +237,7 @@ async function main() {
     const doublePack = await save();
     assert.deepEqual(doublePack.entry, { ...entry, blinkStyle: "double" });
     assert.equal(JSON.parse(doublePack.buffer).png, JSON.parse(buffer).png);
+    await rainAndBook(browser, doublePack);
 
     for (const width of [320, 390, 844, 940]) {
       await page.setViewportSize({ width, height: 780 });

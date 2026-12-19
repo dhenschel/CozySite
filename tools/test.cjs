@@ -14,12 +14,12 @@ const tests = [
   ["catalog"], ["art"], ["sprites"], ["renderer"], ["quality"], ["motion"],
   ["blink", ...(values.art ? ["--art"] : [])], ["sky", ...(values.art ? ["--art"] : [])],
 ];
-if (values.art) tests.push(["import"]);
+if (values.art) tests.push(["import"], ["packs"]);
 if (port) {
-  tests.push(...["start", "controls", "glow", "recovery", "game", "album", "studio", "coverage"]
+  tests.push(...["start", "controls", "glow", "recovery", "game", "album", "coverage"]
     .map(name => [name,port]));
   tests.push(["coverage",port,"--cpu","--phone"]);
-  if (values.art) tests.push(["stream",port,"300"]);
+  if (values.art) tests.push(["studio",port], ["stream",port,"300"], ["stream",port,"300","--missing","--cpu"]);
 }
 
 for (const [test, ...args] of tests) {

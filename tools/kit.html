@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>CozySite · Deine Werkzeuge</title>
+  <link rel="icon" href="{{duck}}">
+  <style>
+    @font-face { font-family: Fredoka; src: url({{fredoka}}); font-weight: 500 700 }
+    @font-face { font-family: Nunito; src: url({{nunito}}); font-weight: 400 800 }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      background: linear-gradient(165deg, #90d9ff, #d9f3ff 82%) fixed;
+      color: #203753;
+      font: 650 16px/1.45 Nunito,sans-serif;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: url({{clouds}}) top 6vh right / clamp(580px,74vw,1200px) auto repeat;
+      opacity: .35;
+      z-index: -1;
+    }
+    main { width: min(940px,92%); margin: clamp(24px,6vh,80px) auto 22px }
+    header, .row, a { display: flex; align-items: center }
+    header { justify-content: space-between; gap: .5em; margin: 0 12px 24px }
+    header b { font: 640 1.7rem Fredoka,sans-serif }
+    header span { font-size: .9rem }
+    section {
+      position: relative;
+      border: 2px solid #203753;
+      border-radius: 30px;
+      background: #fffefa;
+      padding: clamp(22px,3vw,34px);
+      box-shadow: 0 5px #21375230, 0 14px 28px #2137520d;
+    }
+    h1, h2, a { font: 605 1.6rem/1.1 Fredoka,sans-serif; margin: 0 }
+    h1 { font-size: clamp(2.15rem,4vw,3.3rem) }
+    p { margin: 12px 0 0 }
+    a {
+      display: inline-flex;
+      gap: .6em;
+      min-height: 46px;
+      align-self: flex-start;
+      padding: 10px 18px;
+      border: 2px solid;
+      border-radius: 32px;
+      text-decoration: none;
+      color: #203753;
+      box-shadow: 0 3px #203753;
+      background: #e4f4ff;
+      font-size: 1.05rem;
+    }
+    a:hover, a:focus-visible { background: #a4eadb }
+    a:focus-visible { outline: 3px solid #1071cd; outline-offset: 6px }
+    a:active { transform: translateY(3px); box-shadow: none }
+    a::after { content: "→"; font: 800 1.25rem Nunito,sans-serif; line-height: 1 }
+    .start { display: grid; grid-template-columns: 1.45fr 1fr; align-items: center; gap: 1.3rem }
+    .start a { background: #ffce51; margin-top: 21px }
+    .start a:hover, .start a:focus-visible { background: #ffe198 }
+    .tag { margin: 0 0 8px; color: #3376a7; font-weight: 800; font-size: .93rem }
+    .sky {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      min-height: 235px;
+      align-self: stretch;
+      background: radial-gradient(ellipse at 63% 46%, #5979b2, #253962 66%, #1a284a);
+      border-radius: 22px;
+      border: 2px solid;
+    }
+    .sky img { position: absolute; width: min(60%,222px); transform: translate(17%, -7%) rotate(9deg); filter: drop-shadow(0 0 17px #ffd664af) }
+    .sky img:first-child { width: min(39%,138px); transform: translate(-81%,36%) rotate(-22deg); filter: drop-shadow(0 0 12px #63d4ff) }
+    .sky svg { position: absolute; width: 95%; height: 95% }
+    .row { gap: 20px; margin-top: 24px; align-items: stretch }
+    .row section { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0 }
+    .row p { margin-bottom: 22px; flex-grow: 1 }
+    h2 { display: flex; align-items: center; gap: 14px }
+    h2 svg { width: 34px; min-width: 34px; fill: #b7e5ff; stroke: #203753; stroke-width: 1.55; stroke-linejoin: round; stroke-linecap: round }
+    footer { margin: 25px auto 0; text-align: center; font-size: .9rem }
+    @media (max-width: 690px) {
+      main { width: min(93%,510px); margin-top: 14px }
+      header { margin: 0 6px 12px }
+      header b { font-size: 1.47rem }
+      header span { font-size: .81rem }
+      .start, .row { display: flex; flex-direction: column; gap: 17px }
+      .sky { order: -1; min-height: 145px }
+      .sky img { width: 127px }
+      .sky img:first-child { width: 77px }
+      .row { margin-top: 17px }
+      section { border-radius: 24px; padding: 19px }
+      h2 { font-size: 1.46rem }
+      .row p { margin-bottom: 17px }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><b>CozySite</b><span>Deine Offline-Werkzeuge</span></header>
+    <section class="start">
+      <div>
+        <p class="tag">Entenwerkstatt</p>
+        <h1>Deine nächste Ente</h1>
+        <p>Zieh ein freigestelltes PNG in die Werkstatt. Probiere das Blinzeln in Zeitlupe aus und gib der Ente einen Namen. Schick Codex die gespeicherte <b>.cozyduck</b>-Datei für den Einbau.</p>
+        <p>Du hast erst eine Idee? Unter <b>„Noch kein Bild?“</b> bekommst du die Originalente und einen passenden Text für die Bildbearbeitung mit Codex.</p>
+        <a href="CozySite-Entenwerkstatt.html">Werkstatt öffnen</a>
+      </div>
+      <div class="sky" aria-hidden="true">
+        <img src="{{duck}}" alt=""><img src="{{bread}}" alt="">
+        <svg viewBox="0 0 320 210" fill="#ffdc72"><path d="M37 18q3 14 14 15-12 2-14 16-2-14-14-16 12-1 14-15ZM260 162q3 14 14 15-12 2-14 16-2-14-14-16 12-1 14-15Z"/><g fill="#fffefa"><circle cx="63" cy="56" r="2"/><circle cx="103" cy="19" r="3"/><circle cx="12" cy="108" r="2"/><circle cx="302" cy="134" r="2"/><circle cx="275" cy="32" r="2.5"/><circle cx="285" cy="161" r="1.7"/><circle cx="140" cy="194" r="2"/></g></svg>
+      </div>
+    </section>
+    <div class="row">
+      <section>
+        <h2><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="6" y="1.5" width="16" height="25" rx="4"/><path fill="none" d="M13 23h2M9 15l4-5 3 2 3-4"/></svg>Handytest</h2>
+        <p>Öffne <b>CozySite-Handytest.html</b> auf dem Handy in einem Browser. Lass den Test rund 20 Sekunden im Vordergrund und kopiere danach das Ergebnis.</p>
+        <a href="CozySite-Handytest.html">Test ansehen</a>
+      </section>
+      <section>
+        <h2><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#ffda75" d="M22 2c-8 1-15 6-14 16 11 2 16-6 17-16l-3 0Z"/><path fill="none" d="M4 26q3-9 13-16m-5 5v-4m3 1h5"/></svg>Logoentwürfe</h2>
+        <p>Vergleiche vier Entwürfe im Entenregen bei Tag und bei Nacht. Schriftzüge und kleine Symbole kannst du einzeln als skalierbare SVG-Dateien speichern.</p>
+        <a href="CozySite-Logos.html">Galerie öffnen</a>
+      </section>
+    </div>
+    <footer>Alle drei Werkzeuge laufen lokal. Die Werkstatt, der Test und die Galerie funktionieren auch einzeln.</footer>
+  </main>
+  <template>{{licenses}}</template>
+</body>
+</html>
