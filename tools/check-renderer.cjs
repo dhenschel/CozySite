@@ -55,7 +55,7 @@ const gl = new Proxy({
     // Resolve the texture slot only when a batch is submitted. An eviction
     // that overwrites queued instances will therefore corrupt this sequence.
     for (let i = 0; i < count; i++) {
-      let layer = instances[8 * i + 5];
+      let layer = instances[9 * i + 5];
       for (const bank of banks) {
         if (layer < bank.slots.length) {
           assert.equal(bound[samplerUnits[banks.indexOf(bank)]], bank.texture);
@@ -71,7 +71,7 @@ const canvas = { width: 1600, height: 900, getContext: () => gl, addEventListene
 const create = runInNewContext(source + "\ncreateRainRenderer", {
   document: { createElement: () => ({ getContext: () => staging }) },
 });
-const renderer = create(canvas, () => failures++);
+let renderer = create(canvas, () => failures++);
 assert(renderer);
 
 function frame(images, enlarged, imageSize, priority) {
@@ -107,7 +107,7 @@ for (const variants of [6, 12, 30, 60]) {
   }
   assert.equal(new Set(scene).size, variants + 10);
   frame(scene);
-  assert.equal(banks.length, variants === 6 ? 1 : 2);
+  assert.equal(banks.length, variants <= 12 ? 2 : 3);
   frame(scene);
   assert.equal(uploads, 0);
   assert.equal(mipmaps, 0);
@@ -123,17 +123,17 @@ frame([...full, small], small);
 assert.equal(uploads, 0);
 
 // A one-motif change at the front must not evict other visible motifs.
-const nextSet = Array.from({ length: 80 }, (_, i) => "swap" + i);
+const nextSet = Array.from({ length: 32 }, (_, i) => "swap" + i);
 frame(nextSet);
 frame(["different", ...nextSet.slice(0, -1)]);
 assert.equal(uploads, 1);
-assert.equal(banks.length, 2);
+assert.equal(banks.length, 3); // Retain spare capacity until idle.
 
 // Each 96px array should appear only when a distinct image requires it.
 // The active set includes 1,000 different ducks as well as seven cloud
 // textures and two stars. Repeat the test in reverse painter's order.
 const all = Array.from({ length: 1000 }, (_, i) => "differentDuck" + i);
-for (const [motifs, arrays] of [[81, 3], [300, 3], [336, 3], [337, 4], [592, 4], [593, 5], [848, 5], [849, 6], [1000, 6]]) {
+for (const [motifs, arrays] of [[33, 3], [288, 3], [289, 4], [300, 4], [544, 4], [545, 5], [800, 5], [801, 6], [1000, 6]]) {
   const scene = all.slice(0, motifs);
   if (motifs === 1000) {
     for (let i = 0; i < 80; i++) scene.splice(10 * i, 0, "cloud" + i % 7);
@@ -150,8 +150,30 @@ for (const [motifs, arrays] of [[81, 3], [300, 3], [336, 3], [337, 4], [592, 4],
 }
 console.log("1.000 verschiedene Enten mit Wolken und Sternen in einem Zeichenaufruf ohne erneute Übertragungen.");
 
-// A new sprite can need several sizes within a single frame. Generate its
-// glow exactly once at final resolution, and again only on actual promotion.
+// The same textures serve every browser glow, including the offset shaker.
+// Even 1,000 different colours/strength changes must not stage new pixels.
+for (const level of [0, 1, 2, 4, 3]) {
+  painted.length = 0;
+  uploads = mipmaps = batches = 0;
+  renderer.begin(1600, 900, [54, 80, 135], [12 * level, 130, 255]);
+  for (const body of all) {
+    const image = level ? { body, light: level } : body;
+    renderer.draw({image}, 45, 50, 80, 80, .1);
+  }
+  renderer.end();
+  assert.deepEqual(painted, all);
+  for (let i = 0; i < all.length; i++) assert.equal(instances[9 * i + 8], level);
+  assert.equal(uploads + mipmaps, 0);
+  assert.equal(batches, 1);
+}
+renderer.release(all[10]);
+frame(all);
+assert.equal(uploads, 1, "Only the replaced body should be uploaded again");
+frame(all);
+assert.equal(uploads, 0);
+
+// A custom sprite can need several sizes within a single frame. Paint it
+// exactly once at final resolution, and again only on actual promotion.
 const sizes = [];
 const glow = { paintSprite(ctx, side) { sizes.push(side); ctx.drawImage(this); } };
 const sample = Array.from({ length: 300 }, (_, i) => "sample" + i);
@@ -191,17 +213,17 @@ assert.equal(uploads, 0);
 // working set. All queued draws must be submitted before overwriting a slot.
 frame(Array.from({ length: 1400 }, (_, i) => "overflow" + i));
 assert.equal(batches, 2);
-frame(Array.from({ length: 1400 }, (_, i) => "shared" + i % 32));
+frame(Array.from({ length: 3400 }, (_, i) => "shared" + i % 32));
 assert.equal(batches, 2);
 const next = Array.from({ length: 80 }, (_, i) => "new" + i);
 frame(next);
 frame(next);
 assert.equal(uploads, 0);
-assert.deepEqual(banks.map(bank => [bank.side, bank.slots.length]), [[512, 16], [256, 64], ...Array(4).fill([96, 256])]);
+assert.deepEqual(banks.map(bank => [bank.side, bank.slots.length]), [[512, 8], [256, 24], ...Array(4).fill([96, 256])]);
 
 // Keep only images in the final array. It must not be dropped too soon,
-// or require rebuilding all ten visible textures at once when trimming.
-const tail = banks[5].slots.slice(-10);
+// or require rebuilding all eight visible textures at once when trimming.
+const tail = banks[5].slots.slice(-8);
 assert(tail.every(Boolean));
 for (let i = 0; i < 60; i++) frame(tail);
 assert.equal(deleted, 0);
@@ -211,7 +233,7 @@ for (let i = 0; i < 180; i++) {
   assert(uploads <= 2);
   moved += uploads;
 }
-assert.equal(moved, 10);
+assert.equal(moved, 8);
 assert.equal(deleted, 5);
 assert.deepEqual(bound.slice(1), Array(5).fill(null));
 assert.deepEqual(samplerUnits, Array(6).fill(0));
@@ -221,4 +243,42 @@ assert.equal(uploads, 0);
 assert.deepEqual(samplerUnits, [0, 1, 2, 3, 4, 5]);
 renderer.dispose();
 assert.equal(deleted, 11);
+renderer = create(canvas, () => failures++);
+const steady = Array.from({length: 16}, (_, i) => "body" + i);
+for (let i = 0; i < 36; i++) {
+  frame([...steady, "lid" + i % 5]);
+  if (i >= 5) assert.equal(uploads + mipmaps, 0, "Recurring lid should use an existing free slot");
+}
+assert.equal(banks.filter(Boolean).length, 2);
+renderer.dispose();
 console.log("Reihenfolge, Vergrößerung, Verdrängung und Speicherfreigabe geprüft.");
+
+// Simulate a driver still compiling on the first frame and a driver that
+// never completes. Neither may block the page with a synchronous link query.
+const extension = {COMPLETION_STATUS_KHR: 999};
+gl.getExtension = name => name === "KHR_parallel_shader_compile" ? extension : {};
+let linked = 0, finished = false, now = 0;
+gl.getProgramParameter = (program, flag) => {
+  if (flag === extension.COMPLETION_STATUS_KHR) return finished;
+  linked++;
+  return true;
+};
+const deferred = runInNewContext(source + "\ncreateRainRenderer", {
+  document: { createElement: () => ({ getContext: () => staging }) },
+  performance: { now: () => now },
+});
+renderer = deferred(canvas, () => failures++, true);
+assert(renderer && !renderer.ready());
+assert.equal(linked, 0);
+finished = true;
+assert(renderer.ready() && renderer.ready());
+assert.equal(linked, 1);
+frame(["after-compile"]);
+renderer.dispose();
+finished = false;
+renderer = deferred(canvas, () => failures++, true);
+now += 2100;
+assert(!renderer.ready() && !renderer.ready());
+assert.equal(linked, 1);
+assert.equal(failures, 1, "Driver timeout should switch to 2D once");
+console.log("Asynchroner Grafikstart und Rückfall auf Canvas 2D bei Zeitüberschreitung geprüft.");

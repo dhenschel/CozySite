@@ -1,11 +1,11 @@
 // This context belongs exclusively to the rain layer. The 2D fallback has its own canvas.
-function createRainRenderer(canvas, onFailure) {
+function createRainRenderer(canvas, onFailure, deferCompilation = false) {
   // A full flock, including clouds and stars, fits into one draw call.
-  const capacity = 1280; // 1,000 ducks + 200 stars + 20 clouds of four parts
-  const floatsPerSprite = 8;
+  const capacity = 3280; // 1,000 ducks, 2 lids each, 200 stars + 20 clouds of four parts
+  const floatsPerSprite = 9;
   const instances = new Float32Array(capacity * floatsPerSprite);
-  // Keep the expensive sizes for clouds and foreground ducks. At 81, 337,
-  // 593 and 849 distinct images another 12 MiB covers 256 smaller sprites.
+  // Keep the expensive sizes for clouds and foreground ducks. At 33, 289,
+  // 545 and 801 distinct images another 12 MiB covers 256 smaller sprites.
   // No array requires more than the WebGL 2 minimum of 256 layers.
   const banks = [];
   const bankForLayer = [];
@@ -17,8 +17,8 @@ function createRainRenderer(canvas, onFailure) {
     for (let i = 0; i < count; i++) bankForLayer.push(bank);
     return bank;
   }
-  const full = addBank(512, 16);
-  const compact = addBank(256, 64);
+  const full = addBank(512, 8);
+  const compact = addBank(256, 24);
   const smallSide = 96;
   for (let i = 0; i < 4; i++) addBank(smallSide, 256);
   const idleFrames = 180;
@@ -26,8 +26,9 @@ function createRainRenderer(canvas, onFailure) {
   const layers = new Map();
   const visible = new Array(bankForLayer.length);
   const requests = new Array(capacity);
-  let gl, program, vertexArray, corners, buffer, viewport, hazeColor, staging;
+  let gl, program, vertexArray, corners, buffer, viewport, hazeColor, lightColor, staging;
   let disposed = false;
+  let compiling, linkDeadline;
   let count = 0;
   let distinct = 0;
   let batch = 1;
@@ -89,7 +90,8 @@ function createRainRenderer(canvas, onFailure) {
     gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     // Unused samplers point at unit 0 until their array is allocated.
     gl.uniform1i(gl.getUniformLocation(program, bank.sampler), bank.unit);
-    if (gl.getError() !== gl.NO_ERROR) throw new Error("Cannot allocate rain textures");
+    // The first allocation is checked with the rest of the initial setup.
+    if (bank.unit && gl.getError() !== gl.NO_ERROR) throw new Error("Cannot allocate rain textures");
   }
 
   function initialize() {
@@ -103,15 +105,18 @@ function createRainRenderer(canvas, onFailure) {
     });
     if (!gl || !hasHardwareRenderer()) return false;
 
+    const parallel = deferCompilation && gl.getExtension("KHR_parallel_shader_compile");
     program = gl.createProgram();
     attachShader(gl.VERTEX_SHADER, `#version 300 es
       layout(location = 0) in vec2 corner;
       layout(location = 1) in vec4 rect;
       layout(location = 2) in vec4 angleLayerAlphaHaze;
+      layout(location = 3) in float light;
       uniform vec2 viewport;
       out vec3 uv;
       out float opacity;
       out float haze;
+      out vec3 halo;
       void main() {
         float c = cos(angleLayerAlphaHaze.x);
         float s = sin(angleLayerAlphaHaze.x);
@@ -119,6 +124,17 @@ function createRainRenderer(canvas, onFailure) {
         vec2 point = rect.xy + mat2(c, s, -s, c) * local;
         gl_Position = vec4(point / viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
         uv = vec3(corner, angleLayerAlphaHaze.y);
+        halo = vec3(0.0, 0.0, -1.0);
+        if (light > 0.0) {
+          // Sample just the unlit body, with the original Photoshop offset.
+          vec2 pos = corner * 1229.0;
+          vec2 inset = light > 2.0 ? vec2(136.0, 129.0) : vec2(139.0);
+          uv.xy = (pos - inset) / 950.0;
+          bool strong = light == 2.0 || light == 4.0;
+          vec2 center = strong ? vec2(632.5, 618.5) : vec2(623.5, 606.5);
+          float radius = strong ? 416.5 : 547.0;
+          halo = vec3((pos - center) / radius, strong ? 193.5 / radius : 0.0);
+        }
         opacity = angleLayerAlphaHaze.z;
         haze = angleLayerAlphaHaze.w;
       }`);
@@ -126,6 +142,8 @@ function createRainRenderer(canvas, onFailure) {
       precision highp float;
       ${banks.map(bank => `uniform highp sampler2DArray ${bank.sampler};`).join("\n")}
       uniform vec3 hazeColor;
+      uniform vec3 lightColor;
+      in vec3 halo;
       in vec3 uv;
       in float opacity;
       in float haze;
@@ -139,14 +157,49 @@ function createRainRenderer(canvas, onFailure) {
           const test = bank.end === bankForLayer.length ? "" : `if (uv.z < ${bank.end - .5}) `;
           return `${test}color = textureGrad(${bank.sampler}, vec3(uv.xy, uv.z - ${bank.first}.0), dx, dy);`;
         }).join("\n        else ")}
+        if (halo.z >= 0.0) {
+          // Clamp-to-edge must not streak a wing into the light.
+          if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.5)))) color = vec4(0.0);
+          float t = clamp(length(halo.xy) - halo.z, 0.0, 1.0);
+          float alpha = (1.0 - t * (0.5 + t * (1.5 - t))) * (1.0 - color.a);
+          color += vec4(lightColor, 1.0) * alpha;
+        }
         color *= opacity;
         color.rgb = mix(color.rgb, hazeColor * color.a, haze);
       }`);
     gl.linkProgram(program);
+    canvas.addEventListener("webglcontextlost", fail);
+    if (parallel && parallel.COMPLETION_STATUS_KHR !== undefined) {
+      compiling = parallel;
+      linkDeadline = performance.now() + 2000;
+      gl.flush();
+      return true;
+    }
+    return finishSetup();
+  }
+
+  // Keep the 2D frame visible while the driver compiles the shaders.
+  // Only test link status (a blocking query) after compilation completes.
+  function ready() {
+    if (!compiling || disposed) return !disposed;
+    try {
+      if (!gl.getProgramParameter(program, compiling.COMPLETION_STATUS_KHR)) {
+        if (performance.now() > linkDeadline) fail();
+        return false;
+      }
+      compiling = null;
+      if (finishSetup()) return true;
+    } catch { /* Continue in 2D. */ }
+    fail();
+    return false;
+  }
+
+  function finishSetup() {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
     gl.useProgram(program);
     viewport = gl.getUniformLocation(program, "viewport");
     hazeColor = gl.getUniformLocation(program, "hazeColor");
+    lightColor = gl.getUniformLocation(program, "lightColor");
 
     vertexArray = gl.createVertexArray();
     gl.bindVertexArray(vertexArray);
@@ -166,6 +219,9 @@ function createRainRenderer(canvas, onFailure) {
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 4 * Float32Array.BYTES_PER_ELEMENT);
     gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 8 * Float32Array.BYTES_PER_ELEMENT);
+    gl.vertexAttribDivisor(3, 1);
 
     allocate(full);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -179,7 +235,6 @@ function createRainRenderer(canvas, onFailure) {
     // drawing while the browser waits for each new sprite to be read back.
     staging = surface.getContext("2d", { willReadFrequently: true });
     if (!staging || gl.getError() !== gl.NO_ERROR) return false;
-    canvas.addEventListener("webglcontextlost", fail);
     return true;
   }
 
@@ -215,10 +270,16 @@ function createRainRenderer(canvas, onFailure) {
     if (!bank.texture) allocate(bank);
     const side = bank.side;
     const index = layer - bank.first;
-    staging.clearRect(0, 0, side, side);
-    if (image.paintSprite) image.paintSprite(staging, side);
-    else staging.drawImage(image, 0, 0, side, side);
-    const pixels = staging.getImageData(0, 0, side, side);
+    // Dense flocks already have correctly sized, premultiplied bitmaps.
+    // Skip an extra canvas copy and pixel read for each of those motifs.
+    let pixels = image;
+    if (image.width !== side || image.height !== side ||
+        typeof ImageBitmap === "undefined" || !(image instanceof ImageBitmap)) {
+      staging.clearRect(0, 0, side, side);
+      if (image.paintSprite) image.paintSprite(staging, side);
+      else staging.drawImage(image, 0, 0, side, side);
+      pixels = staging.getImageData(0, 0, side, side);
+    }
     gl.activeTexture(gl.TEXTURE0 + bank.unit);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, index, side, side, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     bank.dirty = true;
@@ -286,15 +347,25 @@ function createRainRenderer(canvas, onFailure) {
 
   function assignLayers() {
     // All images for this batch are now known. Only evict invisible ones.
-    // A new first duck must not evict the second, then the third, etc.
-    let slot = 0;
+    // Keep recurring lids and sporadic visitors in unused space, without
+    // allocating an extra bank for them. Each search only scans forward.
+    const previous = slots.length;
+    const reserved = bankForLayer[Math.max(previous, distinct) - 1].end;
+    let cold = 0, victim = 0;
     for (let i = 0; i < distinct; i++) {
       const entry = visible[i];
       if (entry.layer >= 0) continue;
-      while (slots[slot]?.batch === batch) slot++;
+      while (cold < previous && slots[cold].image && slots[cold].batch >= batch - idleFrames) cold++;
+      let slot;
+      if (cold < previous) slot = cold++;
+      else if (slots.length < reserved) slot = slots.length;
+      else {
+        while (slots[victim].batch === batch) victim++;
+        slot = victim++;
+      }
       if (slots[slot]) layers.delete(slots[slot].image);
       slots[slot] = entry;
-      entry.layer = slot++;
+      entry.layer = slot;
     }
     if (slots.length > full.end) trimLayers();
     if (slots.length > full.end) {
@@ -315,6 +386,7 @@ function createRainRenderer(canvas, onFailure) {
   // Optional startup path. The caller can yield between images. Defer
   // mipmaps until the first draw and never displace a visible sprite.
   function prepare({ image }) {
+    if (image?.light) image = image.body;
     if (disposed || frame || !image || slots.length >= bankForLayer.length || layers.has(image)) return;
     const entry = { image, layer: slots.length, large: -1, medium: -1, dirty: false, batch: 0 };
     try {
@@ -326,13 +398,24 @@ function createRainRenderer(canvas, onFailure) {
     }
   }
 
-  function begin(widthCSS, heightCSS, tint) {
+  // A replaced source must not stay alive through an idle texture slot.
+  function release(image) {
+    const entry = layers.get(image);
+    if (!entry || entry.batch === batch) return;
+    layers.delete(image);
+    entry.image = null;
+    entry.priority = entry.large = entry.medium = -1;
+  }
+
+  const gold = [232, 201, 60];
+  function begin(widthCSS, heightCSS, tint, light = gold) {
     if (disposed) return;
     frame++;
     pixelRatio = Math.max(canvas.width / widthCSS, canvas.height / heightCSS);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(viewport, widthCSS, heightCSS);
     gl.uniform3f(hazeColor, tint[0] / 255, tint[1] / 255, tint[2] / 255);
+    gl.uniform3f(lightColor, light[0] / 255, light[1] / 255, light[2] / 255);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
@@ -340,7 +423,9 @@ function createRainRenderer(canvas, onFailure) {
     if (disposed || !asset.image) return;
     if (count === capacity) flush();
     if (disposed) return;
-    let entry = layers.get(asset.image);
+    const light = asset.image.light || 0;
+    const image = light ? asset.image.body : asset.image;
+    let entry = layers.get(image);
     if (!entry || entry.batch !== batch) {
       if (distinct === visible.length) {
         flush();
@@ -349,13 +434,13 @@ function createRainRenderer(canvas, onFailure) {
         entry = null;
       }
       if (!entry) {
-        entry = { image: asset.image, layer: -1, large: -1, medium: -1, dirty: true, batch };
-        layers.set(asset.image, entry);
+        entry = { image, layer: -1, large: -1, medium: -1, dirty: true, batch };
+        layers.set(image, entry);
       }
       entry.batch = batch;
       visible[distinct++] = entry;
     }
-    const pixels = Math.max(widthCSS, heightCSS) * pixelRatio;
+    const pixels = Math.max(widthCSS, heightCSS) * pixelRatio * (light ? 950 / 1229 : 1);
     if (priority) entry.priority = frame;
     if (priority || pixels > compact.side) entry.large = frame;
     if (priority || pixels > smallSide) entry.medium = frame;
@@ -368,7 +453,8 @@ function createRainRenderer(canvas, onFailure) {
     instances[i++] = angleInRadians;
     i++; // assignLayers resolves this slot at submission
     instances[i++] = opacity;
-    instances[i] = haze;
+    instances[i++] = haze;
+    instances[i] = light;
   }
 
   function end() {
@@ -376,7 +462,7 @@ function createRainRenderer(canvas, onFailure) {
   }
 
   try {
-    if (initialize()) return { prepare, begin, draw, end, dispose };
+    if (initialize()) return { ready, prepare, begin, draw, end, release, dispose };
   } catch {
     // WebGL can be unavailable or blocked by browser policy.
   }
@@ -384,7 +470,8 @@ function createRainRenderer(canvas, onFailure) {
   return null;
 }
 
-// Render a shared golden halo only when a sprite enters the GPU or 2D cache.
+// On Canvas 2D keep one tintable mask for each size and strength. On
+// WebGL use the same body texture for every light strength and colour.
 // A glowing image is a recipe, not an extra 1229² canvas per family.
 function createRainGlow() {
   const profiles = [
@@ -394,9 +481,18 @@ function createRainGlow() {
   ];
   const halos = new Map();
 
-  function halo(level, size) {
+  function halo(level, size, color) {
     const key = size * 2 + level;
-    if (halos.has(key)) return halos.get(key);
+    const cached = halos.get(key);
+    if (cached) {
+      if (cached.color !== color) {
+        cached.ctx.globalCompositeOperation = "source-in";
+        cached.ctx.fillStyle = color;
+        cached.ctx.fillRect(0, 0, size, size);
+        cached.color = color;
+      }
+      return cached.ctx.canvas;
+    }
     const { x, y, inner, outer } = profiles[level];
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
@@ -404,6 +500,7 @@ function createRainGlow() {
     const layer = ctx.createImageData(size, size);
     const data = layer.data;
     const scale = 1229 / size;
+    const rgb = parseInt(color.slice(1), 16);
     for (let row = 0, i = 0; row < size; row++) {
       const dy = (row + .5) * scale - .5 - y;
       for (let col = 0; col < size; col++, i += 4) {
@@ -412,25 +509,26 @@ function createRainGlow() {
         if (r >= outer) continue;
         // The original Photoshop ramp is halfway between linear and smoothstep.
         const t = Math.max(0, (r - inner) / (outer - inner));
-        data[i] = 232;
-        data[i + 1] = 201;
-        data[i + 2] = 60;
+        data[i] = rgb >> 16;
+        data[i + 1] = (rgb >> 8) & 255;
+        data[i + 2] = rgb & 255;
         data[i + 3] = 255 * (1 - t * (.5 + t * (1.5 - t)));
       }
     }
     ctx.putImageData(layer, 0, 0);
-    halos.set(key, canvas);
+    halos.set(key, { ctx, color });
     return canvas;
   }
 
-  return function glowingImage(body, level, family) {
+  return function glowingImage(body, level, family, color = "#e8c93c") {
     const x = (family === "shaker_duck" ? 136 : 139) / 1229;
     const y = (family === "shaker_duck" ? 129 : 139) / 1229;
     const span = 950 / 1229;
     return {
-      body, x, y, span,
+      body, x, y, span, color,
+      light: level + (family === "shaker_duck" ? 2 : 0),
       paintSprite(ctx, size) {
-        ctx.drawImage(halo(level, size), 0, 0);
+        ctx.drawImage(halo(level, size, this.color), 0, 0);
         ctx.drawImage(body, x * size, y * size, span * size, span * size);
       },
     };
