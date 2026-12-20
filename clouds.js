@@ -228,7 +228,14 @@ function createCirrusField(layer) {
   };
 }
 
-function createCloudField(releaseImage) {
+// A near bank may be wide or very wide, but never a tiny distant wisp.
+// Keep positive offsets so large clouds can still occur in the distance.
+function cloudWidthScale(depth, offset, variation) {
+  const spread = offset < 0 ? (1 - depth) ** 2 : 1;
+  return (.66 + .63 * depth) * (1 + offset * spread * variation);
+}
+
+function createCloudField(releaseImage, duckScaleAt) {
   let sprites, palette;
   const cottonAtlas = new Image();
   cottonAtlas.decoding = "async";
@@ -275,7 +282,7 @@ function createCloudField(releaseImage) {
   let slices = [];
   const previous = {};
 
-  function update(now, width, height, count, night, paused, settings, speedFactor = 1) {
+  function update(now, width, height, count, night, paused, settings, speedFactor = 1, maxDuckSize = 0) {
     const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 : 0;
     // Wind transports the whole bank. Its rise and billowing keep their
     // own pace, even as the distance covered per frame changes in a gust.
@@ -285,7 +292,8 @@ function createCloudField(releaseImage) {
     // A stationary sky can reuse the same slices for drawing and hit tests.
     // Duck count still matters because it sets the depth of every slice.
     if (!dt && palette === key && previous.width === width && previous.height === height &&
-        previous.count === count && active === settings.cloudCount && previous.size === settings.cloudSize &&
+        previous.count === count && previous.maxDuckSize === maxDuckSize &&
+        active === settings.cloudCount && previous.size === settings.cloudSize &&
         previous.spread === settings.cloudSizeVariance && previous.shape === settings.cloudShapeVariance) {
       return slices;
     }
@@ -318,12 +326,24 @@ function createCloudField(releaseImage) {
       active = settings.cloudCount;
       slices = orderClouds(clouds, active);
     }
-    if (reorder || previous.count !== count) {
+    if (reorder || previous.count !== count || previous.maxDuckSize !== maxDuckSize ||
+        previous.unit !== unit || previous.spread !== settings.cloudSizeVariance) {
       const margin = count >= 3 ? 1 : 0;
+      // Protect large ducks even with the cloud slider turned down. Use
+      // the narrowest bank possible in each depth slot, not a moving puff
+      // or a random duck, so animation and respawns never swap layers.
+      // The minimum widths increase with depth. A single forward pass
+      // suffices, and only when the layout or the size settings change.
+      let limit = maxDuckSize && duckScaleAt ? 0 : count;
       for (const slice of slices) {
-        slice.before = Math.max(margin, Math.min(count - margin, Math.round(count * slice.depth)));
+        const bank = unit * cloudWidthScale(slice.cloudDepth, -.65, sizeVariation);
+        while (limit < count && 6 * maxDuckSize * duckScaleAt(limit) <= bank) limit++;
+        const slot = Math.max(margin, Math.min(count - margin, Math.round(count * slice.depth)));
+        slice.before = Math.min(limit, slot);
       }
     }
+    previous.unit = unit;
+    previous.maxDuckSize = maxDuckSize;
     previous.width = width;
     previous.height = height;
     previous.count = count;
@@ -351,7 +371,7 @@ function createCloudField(releaseImage) {
         cloud.variation = undefined;
       }
       if (i >= active) continue;
-      const envelope = unit * (.66 + .63 * cloud.depth) * (1 + cloud.offset * sizeVariation);
+      const envelope = unit * cloudWidthScale(cloud.depth, cloud.offset, sizeVariation);
       // The soft atlas includes a translucent fringe. Leave that space
       // around the opaque vector silhouettes without moving their centers.
       const span = style === "cotton" ? envelope : envelope * .85;

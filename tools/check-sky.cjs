@@ -229,7 +229,31 @@ for (const factor of [1, 1.5, 2.4, 3.2, 3.2, 2, 1, 1]) {
   previousLead = lead;
 }
 
-console.log("Sky checks passed (motion, pauses, style changes, fallback and wind buffers).");
+// Force all banks to wrap into the narrowest possible new shape. A front
+// bank must not shrink to the size of a distant one or change depth slots.
+const depthScale = i => .4 + 1.35 * (i / 14) ** 1.35;
+const layered = scene.createCloudField(null, depthScale);
+Object.assign(images.pop(), { complete: true, naturalWidth: 1024 });
+const highSky = { ...banks, cloudCount: 16, cloudSize: 300, cloudSizeVariance: 85 };
+const frame = (factor, size = 108, paused = false) =>
+  layered.update(t += 100, 1880, 920, 15, false, paused, highSky, factor, size);
+runInNewContext("Math.random = () => 0", scene);
+scene.randomBetween = min => min;
+const slots = frame(1).map(p => p.before);
+const wrapped = frame(1300);
+assert.deepEqual(wrapped.map(p => p.before), slots);
+assert(wrapped.every((p, i) => !i || p.before >= wrapped[i - 1].before));
+const near = wrapped.filter(p => p.cloudDepth === .84);
+assert.equal(near.length, 4);
+assert(near[3].width > 700, "A nearby bank shrank to a distant wisp on re-entry");
+assert(near.every(p => p.before <= 11 && p.before > 7), "Large foreground ducks should clear the bank");
+assert(wrapped.some((p, i) => i % 4 && p.before !== wrapped[i - 1].before));
+assert(frame(0, 420, true).every(p => p.before === 0), "Oversized ducks disappeared behind small clouds");
+assert.deepEqual(frame(0, 108, true).map(p => p.before), slots);
+highSky.cloudSize = 40;
+assert(frame(0, 108, true).every(p => p.before === 0));
+
+console.log("Sky checks passed (depth, motion, pauses, style changes, fallback and wind buffers).");
 
 // Optional test of the actual baked volume. No pixel comparisons run on the site.
 if (process.argv.includes("--art")) {

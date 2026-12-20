@@ -163,6 +163,10 @@ Verweise in `classic/` prüfen.
   der Wert, desto stärker unterscheiden sich die zwölf Grundformen.
   Während die Wolken ziehen, wachsen einzelne Teile langsam und andere
   werden kleiner. Das Wolkentempo steuert auch diesen Formwandel.
+  Nahe Wolken bleiben beim erneuten Einfliegen groß. Bei aktiver **Größe
+  nach Tiefe** begrenzen Wolkenbreite und eingestellte Entengröße, welche
+  Enten eine Wolke verdecken kann. Die Reihenfolge bleibt beim Verformen
+  stabil.
 - **Wolkenschleier** regelt die Stärke der feinen, hoch liegenden
   Federwolken zwischen 0 und 100 %. Sie starten bei 55 %, ziehen langsamer
   als die großen Wolken und werden bei Nacht schwächer. Bei 0 % bleiben

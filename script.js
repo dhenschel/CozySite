@@ -108,7 +108,7 @@ const VISION_EVENT_GLASSES_ASSET = NON_GLOWING_ASSET_SET.byKey.glasses_duck;
 const root = document.documentElement;
 const duckRain = document.getElementById("duckRain");
 const duckBatch = document.getElementById("duckBatch");
-const cloudField = createCloudField(releaseRainImage);
+const cloudField = createCloudField(releaseRainImage, index => duckPool[index].slotScale);
 const cirrusLayer = document.querySelector(".cirrus");
 const cirrusField = createCirrusField(cirrusLayer);
 const windField = createWindField(document.querySelector(".wind"));
@@ -3058,7 +3058,8 @@ function drawDuckRainFrame(now = performance.now()) {
   }
 
   visibleClouds = cloudToggle.checked
-    ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings, weather.frame.cloudSpeed)
+    ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings,
+      weather.frame.cloudSpeed, duckDepthToggle.checked ? Math.min(520, state.size + state.sizeVariance) : 0)
     : [];
   weather.draw(now, visibleClouds);
   const source = weather.frame.source;
