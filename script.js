@@ -2336,27 +2336,59 @@ function startDuckThrow(duck, velocity, now) {
   // the edge unless this was a deliberate sideways throw.
   const room = Math.max(0, (vx < 0 ? x : 1 - x) - .04);
   const coast = sideways || !vx ? .9 : Math.min(.9, 3 * room / Math.abs(vx));
+
+  // An upward flick spends its impulse on the ascent. After the apex the
+  // duck eases into its own rain speed. Downward throws carry their speed
+  // first, then blend it away over a longer interval.
+  const rainSpeed = duck.fallDistance / duck.duration / duckCanvasHeight;
+  const up = Math.max(0, -vy);
+  const rise = up / (1.65 + up);
+  const carry = clamp(vy * .32, 0, .23);
+  const blend = .32 + carry;
+
+  // Only bridge the part above the viewport that the normal fall would
+  // take too long to cover. Finish at rain speed by the time the centre
+  // returns to the top edge, even at the slowest setting.
+  const above = Math.max(0, throwDistance(up, rise, rise) - y);
+  const returnTime = .4 + Math.sqrt(above);
+  const returnBoost = up ? Math.max(0, above - rainSpeed * (returnTime - blend / 2)) : 0;
+  const duration = Math.max(vx ? .9 : 0, rise + (returnBoost ? returnTime : carry + blend));
   duck.throwMotion = {
-    startedAt: now, x, y, vx, vy, coast, sideways,
+    startedAt: now, x, y, vx, vy, coast, sideways, duration,
+    rainSpeed, rise, carry, blend, returnBoost, returnTime,
     angle: duck.currentRotation,
   };
 }
 
 // A closed-form trajectory keeps picking, drawing and low frame rates in sync.
 // The integral of (1 - t/duration)^2 gives a push that dies away smoothly.
-function horizontalThrowDistance(speed, t, duration) {
+function throwDistance(speed, t, duration) {
   if (!duration) return 0;
   const s = Math.min(1, t / duration);
   return speed * duration * s * (1 - s + s * s / 3);
 }
 
+function verticalThrowDistance(m, t) {
+  const ascent = throwDistance(m.vy, t, m.rise);
+  if (t <= m.rise) return ascent;
+  const down = t - m.rise;
+  const elapsed = Math.max(0, down - m.carry);
+  // Integrate smoothstep in time, so neither the velocity nor the position
+  // jumps at either end of the blend, even when frames are skipped.
+  const s = Math.min(1, elapsed / m.blend);
+  const glide = elapsed < m.blend ? elapsed * s * s * (1 - .5 * s) : elapsed - m.blend / 2;
+  const travel = ascent + Math.max(0, m.vy) * (down - glide) + m.rainSpeed * glide;
+  if (!m.returnBoost) return travel;
+  // The extra descent has zero velocity and acceleration at both ends.
+  const u = Math.min(1, down / m.returnTime);
+  return travel + m.returnBoost * u ** 3 * (10 - 15 * u + 6 * u * u);
+}
+
 function positionThrownDuck(duck, visual, now) {
   const m = duck.throwMotion;
   const t = Math.max(0, ((duck.animationPausedAt || now) - m.startedAt) / 1000);
-  const x = m.x + horizontalThrowDistance(m.vx, t, m.coast);
-  // Use one arc through the apex and past the release height, independent of rain speed.
-  const gravity = 3.65; // viewport heights per second squared
-  const y = m.y + (m.vy + .5 * gravity * t) * t;
+  const x = m.x + throwDistance(m.vx, t, m.coast);
+  const y = m.y + verticalThrowDistance(m, t);
   visual.left = x * duckCanvasWidth - visual.size / 2;
   visual.top = y * duckCanvasHeight - visual.displayHeight / 2;
   const tilt = Math.min(1, t / .9);
@@ -2370,8 +2402,15 @@ function advanceDuckThrow(duck, now) {
   const pose = getDuckVisualState(duck, now);
   if (duck.animationPausedAt) return false;
   const clearance = duckClearance(duck);
-  return pose.top > duckCanvasHeight + clearance ||
-    (m.sideways && (pose.left > duckCanvasWidth + clearance || pose.left + pose.size < -clearance));
+  if (pose.top > duckCanvasHeight + clearance ||
+      (m.sideways && (pose.left > duckCanvasWidth + clearance || pose.left + pose.size < -clearance))) {
+    return true;
+  }
+  if (now - m.startedAt >= m.duration * 1000) {
+    duck.throwMotion = null;
+    continueDuckMotion(duck, pose.left, pose.top, pose.rotation, now);
+  }
+  return false;
 }
 
 function releaseDuck(pointerId, keepInFront = false, velocity = null) {

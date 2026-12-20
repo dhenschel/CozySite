@@ -76,9 +76,10 @@ Verweise in `classic/` prüfen.
   Ein Klick, ein langsames Ablegen oder kurzes Stillhalten vor dem Loslassen
   lässt die Ente normal weiterfallen. Lässt du sie mit Schwung los, fliegt
   sie in Richtung der letzten Bewegung. Du kannst sie im Flug wieder fangen.
-  Wirfst du sie nach oben, kommt dieselbe Ente auch von oberhalb des
-  Bildschirms zurück. Auf Abwurfhöhe ist sie wieder so schnell wie beim
-  Loslassen und beschleunigt beim Fallen weiter. Erst wenn sie
+  Beim Wurf nach oben gleitet sie ab dem höchsten Punkt sanft in ihr
+  gewohntes Falltempo zurück. Auch über den oberen Bildschirmrand hinaus
+  geworfene Enten kommen wieder ins Bild. Beim Wurf nach unten behält die
+  Ente den Schwung länger und bremst erst später ab. Erst wenn sie
   unten oder bei einem kräftigen seitlichen Wurf ganz zur Seite hinausfliegt,
   endet ihr Fall. Eine Pause hält den Wurf an. In der Pause kannst du die
   Ente verschieben, ohne sie zu werfen.

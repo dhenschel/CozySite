@@ -89,13 +89,23 @@ async function checkThrows(page) {
   assert.deepEqual(await pose(), frozen, "The throw moved during pause");
   await pause(false);
   let low = frozen.y, back = frozen;
-  for (let i = 0; i < 50 && back.y < 180; i++) {
+  for (let i = 0; i < 50 && (low >= -90 || back.y < 0); i++) {
     await tick(48);
     back = await pose();
     low = Math.min(low, back.y);
     assert(back.front && back.finds === 1, "Recycled the duck above the screen");
   }
-  assert(low < -90 && back.y >= 180, "An upward throw should disappear above the screen and fall back");
+  assert(low < -90 && back.y >= 0, "An upward throw should disappear above the screen and fall back");
+  // Follow the same duck past the release point at y=65. It should already
+  // be floating at the speed measured after the stationary release.
+  const entry = back;
+  await tick(720);
+  const before = await pose();
+  await tick(720);
+  back = await pose();
+  assert(before.y < 65 && back.y > 65 && back.front && !back.thrown);
+  assert(Math.abs(before.y - entry.y - 6 * fall) < 1);
+  assert(Math.abs(back.y - before.y - 6 * fall) < 1);
 
   await touch("touchStart", back.y);
   assert((await pose()).held, "Could not catch the returning duck");

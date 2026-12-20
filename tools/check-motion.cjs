@@ -147,27 +147,49 @@ for (const side of [-1, 1]) {
   assert(!scene.advanceDuckThrow(duck, 2400), "Recycled a returning duck");
   assert(duck.visual.left > -duck.size && duck.visual.left < scene.duckCanvasWidth);
 }
-// The same throw must cross its release height at the same speed on the
-// way back, regardless of the rain speed or whether the apex was visible.
-const gravity = 3.65 * scene.duckCanvasHeight;
 const topAt = time => scene.getDuckVisualState(duck, time).top;
-for (const speed of [900, 2400]) {
-  for (const duration of [.6, 14]) {
-    launch(0, -speed, duration);
-    const start = topAt(1000);
-    const apex = 1000 + 1000 * speed / gravity;
-    const crossing = 1000 + 2000 * speed / gravity;
-    assert(!scene.advanceDuckThrow(duck, apex));
-    const high = topAt(apex);
-    assert(topAt(apex - 50) > high && topAt(apex + 50) > high);
-    assert(!scene.advanceDuckThrow(duck, crossing));
-    close(topAt(crossing), start);
-    close((topAt(crossing + 50) - topAt(crossing - 50)) / .1, speed);
-    assert(topAt(crossing + 100) - start > start - topAt(crossing - 100));
-    assert(!scene.advanceDuckThrow(duck, crossing + 150) && duck.throwMotion);
-    assert(scene.advanceDuckThrow(duck, crossing + 500), "Did not exit below the screen");
-  }
+function checkHandoff(time, speed) {
+  const pose = { ...scene.getDuckVisualState(duck, time) };
+  assert(!scene.advanceDuckThrow(duck, time));
+  assert.equal(duck.throwMotion, null);
+  const resumed = scene.getDuckVisualState(duck, time);
+  for (const field of ["left", "top", "rotation"]) close(resumed[field], pose[field]);
+  close(topAt(time + 100) - pose.top, speed * .1);
 }
+
+// A light flick should float down at this duck's own pace, even when the
+// release height is still far below it. Sampling the pose never retires it.
+for (const duration of [6, 14, 70]) {
+  const speed = distance / duration;
+  for (const vy of [-360, -1100]) {
+    launch(0, vy, duration);
+    const start = topAt(1000);
+    const high = topAt(1000 + duck.throwMotion.rise * 1000);
+    assert(high < start - 15);
+    const falling = topAt(1800);
+    assert(falling > high && falling - high < .5 * speed);
+    if (vy === -1100) assert(falling < start - 60);
+    close(topAt(1900) - falling, speed * .1);
+    checkHandoff(1900, speed);
+  }
+
+  // At low speeds even a high throw must get back into view promptly.
+  launch(0, -3000, duration);
+  assert(!scene.advanceDuckThrow(duck, 1600) && duck.visual.top < -duck.size);
+  assert(topAt(2900) + duck.displayHeight / 2 > 0);
+  close(topAt(3000) - topAt(2900), speed * .1);
+  checkHandoff(3000, speed);
+
+  // Downward momentum lasts, then blends continuously to the same pace.
+  launch(0, 900, duration);
+  close(topAt(1200) - topAt(1000), 180);
+  const mid = topAt(1550) - topAt(1450);
+  assert(mid > .1 * speed && mid < 90);
+  close(topAt(1900) - topAt(1800), speed * .1);
+  checkHandoff(1900, speed);
+}
+launch(0, 3200, 14);
+assert(scene.advanceDuckThrow(duck, 1250), "Fast downward throw did not clear the bottom");
 spawn();
 assert.equal(duck.throwMotion, null);
-console.log("Release speed, reversal, side exits, continuous acceleration and throw reset passed.");
+console.log("Release speed, reversal, side exits, glide, return and late braking passed.");
