@@ -171,7 +171,11 @@ zufällig einen Abstand aus dem jeweiligen Bereich.
 | Was erscheint? | Aktive Zeit zwischen zwei Terminen | Durchschnitt |
 | --- | --- | --- |
 | Eine Sonderente | 30 bis 150 Sekunden | 90 Sekunden |
-| Eines von fünf Super-Events | 10 bis 30 Minuten | 20 Minuten |
+| Eines von sechs Super-Events | 10 bis 30 Minuten | 20 Minuten |
+
+Alle sechs Events sind gleich wahrscheinlich. Bei reduzierter Bewegung
+entfallen **Sturzflug** und **An der Scheibe**. Dann hat jedes der vier
+übrigen Events eine Chance von 25 %.
 
 Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der
@@ -213,15 +217,29 @@ Zehn Sekunden auf **Super-Events** starten eine zufällige Eventvorschau.
 Vorschauen bringen keine Funde. Auch beim Beenden der Vorschau bleiben
 ihre bereits sichtbaren Enten für den Rest ihres Falls vom Sammeln ausgenommen.
 
+### An der Scheibe
+
+Die Ente fliegt in rund 2,6 Sekunden aus dem Schwarm auf die Scheibe zu.
+Beim Aufprall drückt sie den Schnabel platt und kneift die Augen zu.
+Sie rutscht langsam nach unten und hinterlässt Wischspuren, die mit ihr
+verblassen. Die Szene dauert insgesamt etwa acht aktive Sekunden.
+Der Entenregen läuft weiter und lässt sich wie gewohnt bedienen.
+Die Ente an der Scheibe zählt nicht fürs Sammelbuch.
+
+Erst beim Start lädt die Seite `glass-event.js`. Das Modul zeichnet die
+Ente und ihre Spuren als Vektorgrafik, ohne weitere Dateien zu laden.
+Die Szene pausiert mit dem Regen. Escape bei geschlossenen Menüs,
+das Abschalten der Super-Events oder ein Wechsel zu reduzierter Bewegung
+beenden sie sofort.
+
 ### Weihnachten
 
 Weihnachten kann das ganze Jahr über als zufälliges Super-Event erscheinen.
-Die fünf Events sind gleich wahrscheinlich. Bei reduzierter Bewegung
-entfällt der Sturzflug und die vier übrigen teilen sich die Auswahl.
 Die Schneeflocken und die Bilder für den Weihnachtsregen laden erst bei
 Bedarf. Der Sturm dauert 45 aktive Sekunden. Der Schneefall nimmt 7 Sekunden
-lang zu, hält 30 Sekunden seine volle Stärke und klingt in 8 Sekunden ab. Böen treiben die Flocken in
-verschiedenen Tiefen durchs Bild. Natur, Pur und Comic haben jeweils eigene
+lang zu, hält 30 Sekunden seine volle Stärke und klingt in 8 Sekunden ab.
+Böen treiben die Flocken in verschiedenen Tiefen durchs Bild.
+Natur, Pur und Comic haben jeweils eigene
 Kristalle. Beim Pausieren, im Sammelbuch, im Suchspiel und in ausgeblendeten
 Tabs bleibt auch der Schnee stehen. Escape oder das Abschalten der
 Super-Events beendet neue Weihnachtsbesuche und lässt den Schnee ausklingen.
@@ -781,12 +799,14 @@ Für Bildprüfungen `sharp`, für die Browserprüfungen `playwright` und
 Chrome verwenden. Der Browserteil läuft in separaten Testprofilen.
 Dafür etwa `node tools/preview.cjs 8177` in einem zweiten Fenster starten.
 Der folgende Sammelaufruf prüft u. a. Katalog, Import in eine temporäre Kopie,
-Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel, Sturzflug
-und Werkstatt. Die aus der Werkstatt exportierte Testente wird im Testbrowser
+Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel,
+Sturzflug, Weihnachten, **An der Scheibe** und Werkstatt.
+Die aus der Werkstatt exportierte Testente wird im Testbrowser
 in den Regen gesetzt, eingesammelt und nach einem Seltenheitswechsel im
 Sammelbuch wiedergefunden. Der echte Katalog wird dabei nicht verändert.
 Ohne `--browser` entfällt der Browser, ohne `--art` entfallen die
-Bildprüfungen mit Sharp.
+Bildprüfungen mit Sharp. Für **An der Scheibe** allein genügt
+`node tools/check-glass.cjs 8177`.
 
 ```sh
 node tools/test.cjs --art --browser 8177

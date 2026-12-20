@@ -31,7 +31,7 @@ const DISTANT_SCALE = .4;
 const DAY_HAZE = [143, 206, 243];
 const NIGHT_HAZE = [54, 80, 135];
 const encounterClock = createEncounterClock();
-const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign", "fall", "christmas"];
+const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign", "fall", "christmas", "glass"];
 const GUARDIAN_EVENT_FAMILY_KEY = "real_duck";
 const GUARDIAN_EVENT_BLACK_FADE_MS = 4200;
 const GUARDIAN_EVENT_DUCK_FADE_MS = 3200;
@@ -164,7 +164,7 @@ let attentionPopupTriggered = false;
 let attentionPopupPending = false;
 let guardianEventActive = false;
 let fallEventActive = false;
-let christmasEvent = null;
+let skyEvent = null;
 const fallPreview = previewParams?.get("event") === "fall"
   ? document.createElement("button") : null;
 let guardianEventRunId = 0;
@@ -557,7 +557,7 @@ function getDuckSizeForMode(logicalSize, asset, familyKey, mode = "normal") {
 }
 
 function hasActiveSuperEvent() {
-  return !!christmasEvent || fallEventActive || guardianEventActive || visionEventActive || superSignDuck !== null;
+  return !!skyEvent || fallEventActive || guardianEventActive || visionEventActive || superSignDuck !== null;
 }
 
 function isVisionNumberDuckFamilyKey(familyKey) {
@@ -617,11 +617,13 @@ function startSuperEvent(preview = false, requestedType = null) {
       attentionPopup.open || (!previewFall && isAttentionPopupBlockingSuperEvents())) return false;
   eventPreviewActive = preview;
   if (preview) syncCollectionHint();
-  const choices = reducedMotion.matches ? SUPER_EVENT_TYPES.filter(type => type !== "fall") : SUPER_EVENT_TYPES;
+  const choices = reducedMotion.matches
+    ? SUPER_EVENT_TYPES.filter(type => type !== "fall" && type !== "glass")
+    : SUPER_EVENT_TYPES;
   const type = requestedType ?? choices[Math.floor(Math.random() * choices.length)];
   if (fallPreview) fallPreview.hidden = type !== "fall";
-  if (type === "christmas") {
-    void startChristmasEvent(preview);
+  if (type === "christmas" || type === "glass") {
+    void startSkyEvent(type, preview);
     return true;
   }
   if (type === "fall") {
@@ -650,40 +652,50 @@ function startSuperEvent(preview = false, requestedType = null) {
   return true;
 }
 
-async function startChristmasEvent(preview) {
+async function prepareSkyEvent(type, preview) {
+  if (type === "glass") return (await import("./glass-event.js?v=1")).startGlass;
+  const winter = await import("./winter.js?v=3");
+  const outfits = await winter.prepareChristmas();
+  return () => winter.startChristmas(preview, outfits);
+}
+
+async function startSkyEvent(type, preview) {
   // Reserve the slot during the download, without freezing the current rain.
-  const pending = {};
-  christmasEvent = pending;
+  const pending = { type };
+  skyEvent = pending;
   let timeout;
   try {
     const begin = await Promise.race([
-      import("./winter.js?v=3").then(async winter => {
-        const outfits = await winter.prepareChristmas();
-        return () => winter.startChristmas(preview, outfits);
+      prepareSkyEvent(type, preview),
+      new Promise(resolve => {
+        pending.destroy = resolve;
+        timeout = setTimeout(resolve, 12000);
       }),
-      new Promise(resolve => { timeout = setTimeout(resolve, 12000); }),
     ]);
-    if (christmasEvent !== pending) return;
-    if (!begin) throw Error("Christmas art timed out");
-    christmasEvent = begin();
+    if (skyEvent !== pending) return;
+    if (!begin) throw Error("Event timed out");
+    skyEvent = { type, ...begin() };
     requestDuckFrame();
   } catch (error) {
-    if (christmasEvent !== pending) return;
-    console.warn("CozySite: Christmas unavailable", error);
-    christmasEvent = null;
-    finishEvent();
+    if (skyEvent !== pending) return;
+    console.warn(`CozySite: ${type} unavailable`, error);
+    finishSkyEvent();
   } finally {
     clearTimeout(timeout);
   }
 }
 
-function stopChristmasEvent() {
-  if (!christmasEvent) return;
-  if (christmasEvent.stop) christmasEvent.stop();
-  else {
-    christmasEvent = null;
-    finishEvent();
-  }
+function finishSkyEvent() {
+  skyEvent = null;
+  finishEvent();
+}
+
+function stopSkyEvent() {
+  if (!skyEvent) return;
+  // Snow fades on the rain clock. Glass and pending downloads release the slot immediately.
+  if (skyEvent.stop) return skyEvent.stop();
+  skyEvent.destroy?.();
+  finishSkyEvent();
 }
 
 function addVisitor(family, preview, now) {
@@ -802,7 +814,7 @@ function createDuckMotionProfile(logicalSize, familyKey) {
   // Ordinary respawns cannot roll a rare motif or start an event. Only the
   // explicit long-press preview replaces the regular ducks in the pool.
   const numbers = numberedDuckRainMode && !familyKey;
-  const costume = !familyKey && christmasEvent?.outfit?.();
+  const costume = !familyKey && skyEvent?.outfit?.();
   const preview = numbers || costume ? eventPreviewActive : !familyKey && specialDucksOnlyMode;
   if (costume) familyKey = costume;
   else if (!numbers && preview && visibleSpecialDucks.length) {
@@ -2295,7 +2307,7 @@ function renderDucks(reset = false) {
 
 function pauseDuckAnimationClocks() {
   encounterClock.pause();
-  christmasEvent?.pause?.();
+  skyEvent?.pause?.();
   lastBlinkFrame = 0;
   syncCirrus(true);
   sampleStart = 0;
@@ -2729,9 +2741,8 @@ function drawDuckRainFrame(now = performance.now()) {
   const night = nightModeToggle.checked;
   if (!paused) measureRainCadence(now);
   advanceEncounters(now, paused);
-  if (christmasEvent?.update && !christmasEvent.update(now, paused, night, skySettings.skyStyle)) {
-    christmasEvent = null;
-    finishEvent();
+  if (skyEvent?.update && !skyEvent.update(now, paused, night, skySettings.skyStyle)) {
+    finishSkyEvent();
   }
   if (resizeRainSurface) prepareRainSurface();
   if (rainRenderer) {
@@ -2999,7 +3010,7 @@ document.addEventListener("keydown", (event) => {
     setPanelExpanded(false);
     panelToggle.focus();
   } else if (!glowDialog?.open) {
-    stopChristmasEvent();
+    stopSkyEvent();
   }
 });
 const tabs = document.querySelectorAll(".tabs button");
@@ -3061,7 +3072,10 @@ for (const radio of form.elements.wind) radio.addEventListener("change", syncWin
 for (const radio of form.elements.windStyle) radio.addEventListener("change", syncWind);
 pauseToggle.addEventListener("click", () => setRainPaused(!root.classList.contains("paused")));
 reducedMotion.addEventListener("change", () => {
-  if (reducedMotion.matches) blinkToggle.checked = false;
+  if (reducedMotion.matches) {
+    blinkToggle.checked = false;
+    if (skyEvent?.type === "glass") stopSkyEvent();
+  }
   setRainPaused(reducedMotion.matches);
 });
 
@@ -3175,7 +3189,7 @@ specialDucksToggle.addEventListener("click", (event) => {
 });
 
 superEventsToggle.addEventListener("change", () => {
-  if (!superEventsToggle.checked) stopChristmasEvent();
+  if (!superEventsToggle.checked) stopSkyEvent();
 });
 
 superEventsToggleRow.addEventListener("pointerdown", (event) => {

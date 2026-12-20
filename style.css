@@ -179,8 +179,9 @@ button:disabled { opacity: .6; cursor: default; }
 .wind canvas { position: absolute; inset: 0 auto auto 0; }
 .duck-rain { touch-action: none; }
 #duckBatch { pointer-events: none; }
-#winterSky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.playing #winterSky { visibility: hidden; }
+#winterSky, #glassEvent { position: fixed; pointer-events: none; }
+#winterSky { inset: 0; width: 100%; height: 100%; }
+.playing #winterSky, .playing #glassEvent { visibility: hidden; }
 /* The canvas stays interactive around and between the controls. */
 header {
   position: fixed;

@@ -29,7 +29,7 @@ async function check(browser, preview) {
     const { christmasVisits } = await import("./winter.js?v=3");
     const schedule = roll => christmasVisits(CHRISTMAS_DUCKS, () => roll)
       .map(visit => DUCK_BY_FAMILY.get(visit.family).rarity);
-    const event = christmasEvent;
+    const event = skyEvent;
     const night = nightModeToggle.checked;
     const before = duckPool.map(d => ({ familyKey: d.familyKey, normalFamilyKey: d.normalFamilyKey,
       asset: d.asset, startLeft: d.startLeft, startTop: d.startTop, animationStartedAt: d.animationStartedAt,
@@ -86,7 +86,7 @@ async function check(browser, preview) {
   await page.click("#pauseToggle");
   if (preview) await page.keyboard.press("Escape");
   const restored = await page.evaluate(preview => {
-    const now = performance.now(), event = christmasEvent;
+    const now = performance.now(), event = skyEvent;
     const night = nightModeToggle.checked;
     const inFlight = duckPool.map(d => d.familyKey);
     const chance = () => {
@@ -102,7 +102,7 @@ async function check(browser, preview) {
     // Keep the flight clock fixed while the weather clock advances. The
     // regular render loop owns the final tick, including canvas teardown.
     const update = event.update;
-    for (let t = 0; christmasEvent && t <= 38000; t += 250) {
+    for (let t = 0; skyEvent && t <= 38000; t += 250) {
       event.update = () => update(now + t, false, night, skySettings.skyStyle);
       cancelAnimationFrame(duckRenderLoopFrame);
       drawDuckRainFrame(now);

@@ -1,7 +1,7 @@
 // Loaded on demand by the loopback preview. Nothing here is published by Pages.
 const labels = {
   vision: "Sehtest", guardian: "Nachtwache", "super-sign": "Du bist toll", fall: "Sturzflug",
-  christmas: "Weihnachten",
+  christmas: "Weihnachten", glass: "An der Scheibe",
 };
 
 function showDuck(family) {
@@ -58,7 +58,6 @@ export function openPreview() {
   Object.assign(events.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", margin: "10px 0" });
   for (const type of SUPER_EVENT_TYPES) {
     const button = add("button", labels[type] || type, events);
-    if (type === "christmas") button.style.gridColumn = "1 / -1";
     button.style.backgroundColor = "var(--soft)";
     button.disabled = paused && type !== "fall";
     button.onclick = () => dialog.close(type);
