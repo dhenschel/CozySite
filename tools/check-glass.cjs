@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const home = "http://127.0.0.1:" + Number(process.argv[2] || 8178) + "/";
-const glassModule = home + "glass-event.js?v=3";
+const glassModule = home + "glass-event.js?v=4";
 
 function scene() {
   return {
@@ -97,13 +97,14 @@ async function play(page) {
   const start = Date.now();
   assert(await page.evaluate(() => {
     const random = Math.random;
-    Math.random = () => 0.88;
+    Math.random = () => 0.525;
     try { return startSuperEvent(); }
     finally { Math.random = random; }
   }));
   const layer = page.locator("canvas#glassEvent");
   await layer.waitFor();
   assert.deepEqual(loaded, [glassModule]);
+  assert.equal(await layer.evaluate(el => el.previousElementSibling.id), "weatherParticles");
   assert(await page.evaluate(() => skyEvent?.type === "glass" && !eventPreviewActive &&
     !isRainPaused() && !startSuperEvent()));
   assert.equal(await layer.evaluate(el => getComputedStyle(el).pointerEvents), "none");

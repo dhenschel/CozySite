@@ -135,7 +135,7 @@ button:disabled { opacity: .6; cursor: default; }
   --day-sky: #85d2ff;
   --night-sky: #101d49;
 }
-.sky, .sky::before, .duck-rain {
+.sky, .sky::before, .duck-rain, .atmosphere {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -178,7 +178,8 @@ button:disabled { opacity: .6; cursor: default; }
 .playing .wind { display: none; }
 .wind canvas { position: absolute; inset: 0 auto auto 0; }
 .duck-rain { touch-action: none; }
-#duckBatch { pointer-events: none; }
+#duckBatch, .atmosphere { pointer-events: none; }
+.playing .atmosphere { visibility: hidden; }
 #winterSky, #glassEvent { position: fixed; pointer-events: none; }
 #winterSky { inset: 0; width: 100%; height: 100%; }
 .playing #winterSky, .playing #glassEvent { visibility: hidden; }
@@ -317,12 +318,12 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
 .panel-head h2 { flex: 1; }
 #panelTitle button { width: 100%; padding: 0; justify-content: flex-start; font: inherit; }
 .panel-head .icon-button:last-child { margin-right: -6px; }
-.tabs { display: flex; background: var(--soft); padding: 4px; border-radius: 24px; margin: 10px 0 5px; }
+.tabs { display: flex; background: var(--soft); padding: 4px; border-radius: 24px; margin: 10px 0 5px; container-type: inline-size; }
 .tabs button {
   flex: 1 1 auto;
   min-height: 37px;
-  font-size: clamp(.82rem, 3.9vw, 1rem);
-  padding: 0 4px;
+  font-size: clamp(.79rem, 4.9cqw, .97rem);
+  padding: 0 3px;
 }
 .tabs button[aria-pressed="true"], .choice input:checked + span {
   background: var(--paper);
@@ -360,15 +361,68 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
 .sky-options .choice { margin-top: 4px; }
 #graphicsSettings > .choice { margin-top: 4px; }
 #windOptions .choice:first-child span { font-size: clamp(.8rem, 3.8vw, .93rem); }
-#graphicsSettings .setting { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
-#graphicsSettings output {
+:is(#graphicsSettings, #weatherSettings) .setting { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+:is(#graphicsSettings, #weatherSettings) output {
   color: var(--muted);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.weather-modes {
+  min-width: 0;
+  margin: 4px 0 0;
+  border: 0;
+  padding: 0;
+}
+.weather-modes > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  container-type: inline-size;
+}
+.weather-modes label { position: relative; }
+.weather-modes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.weather-modes label > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 68px;
+  border: 2px solid var(--track);
+  border-radius: 16px;
+  font: 550 clamp(.78rem, 4.8cqw, .97rem)/1.15 var(--font-display);
+  transition: background-color .16s, border-color .16s;
+}
+.weather-modes input:checked + span {
+  border-color: var(--text);
+  background-color: var(--soft);
+  box-shadow: inset 0 -3px var(--track);
+}
+.weather-modes input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 1px; }
+@media (hover: hover) {
+  .weather-modes input:hover + span { background-color: var(--soft); }
+}
+.weather-modes .icon { width: 27px; height: 27px; stroke-width: 1.8; }
+.weather-sun { fill: var(--accent); stroke: var(--ink); }
+.night-mode .weather-sun { stroke: var(--accent); }
+.weather-moon, .night-mode .weather-day { display: none; }
+.night-mode .weather-moon { display: block; fill: var(--accent); }
+.weather-cloud { fill: var(--track); }
+.weather-water { stroke: var(--blue); }
+#weatherHint { margin: 11px 0; }
+#weatherSettings .switch-row { min-height: 44px; border-top: 1px solid var(--track); }
+#weatherSettings .switch-row input { flex: none; }
+#weatherSettings input:is([type="checkbox"], [type="range"]):disabled { opacity: .55; cursor: default; }
 @media (max-height: 880px) {
-  #graphicsSettings .setting { min-height: 50px; margin: 0; line-height: 1.25; }
+  :is(#graphicsSettings, #weatherSettings) .setting { min-height: 50px; margin: 0; line-height: 1.25; }
   .sky-heading button { min-height: 44px; }
   .sky-options { padding: 0 0 4px; }
 }
@@ -378,7 +432,11 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
 }
 @media (max-height: 650px) {
   .tabs { margin-block: 2px; }
-  #graphicsSettings .setting { min-height: 44px; font-size: .925rem; line-height: 1.05; }
+  :is(#graphicsSettings, #weatherSettings) .setting { min-height: 44px; font-size: .925rem; line-height: 1.05; }
+  .weather-modes label > span { min-height: 54px; gap: 3px; }
+  .weather-modes .icon { width: 23px; height: 23px; }
+  #weatherHint { margin-block: 5px; }
+  #weatherSettings .switch-row { min-height: 42px; }
   #graphicsSettings > .choice { margin-block: 0 4px; }
   #graphicsSettings > .choice span { min-height: 32px; }
 }

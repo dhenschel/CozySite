@@ -20,6 +20,7 @@ const types = {
 const pages = new Set([
   "/tools/preview-menu.js",
   "/winter.js", "/glass-event.js",
+  "/weather.js", "/weather-motion.js", "/precipitation.js", "/weather-light.js",
   "/tools/glow.html", "/tools/glow.js",
   "/tools/flock.html", "/tools/flock.js",
   "/tools/logos.html", "/tools/logos.css", "/tools/logos.js",

@@ -361,7 +361,8 @@ export function startGlass(onImpact) {
   let elapsed = 0, last = null, unit, ratio, center, top;
   let width, height, screen, density;
   let trailNight = null;
-  duckBatch.after(canvas);
+  // The pane is closer to the viewer than the falling raindrops.
+  document.getElementById("weatherParticles").after(canvas);
 
   function resize(w, h) {
     screen = w;

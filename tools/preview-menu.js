@@ -2,6 +2,7 @@
 const labels = {
   vision: "Sehtest", guardian: "Nachtwache", "super-sign": "Du bist toll", fall: "Sturzflug",
   christmas: "Weihnachten", glass: "An der Scheibe",
+  rain: "Regen", thunder: "Gewitter", snow: "Schneefall", storm: "Sturm",
 };
 
 function showDuck(family) {

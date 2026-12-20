@@ -19,14 +19,14 @@ async function check(browser, preview) {
   } else {
     assert(await page.evaluate(() => {
       const original = Math.random;
-      Math.random = () => 0.7;
+      Math.random = () => 0.42;
       try { return startSuperEvent(); } finally { Math.random = original; }
     }));
   }
   await page.waitForSelector("#winterSky");
   assert.equal(await page.evaluate(() => eventPreviewActive), preview);
   const result = await page.evaluate(async () => {
-    const { christmasVisits } = await import("./winter.js?v=4");
+    const { christmasVisits } = await import("./winter.js?v=5");
     const schedule = roll => christmasVisits(CHRISTMAS_DUCKS, () => roll)
       .map(visit => DUCK_BY_FAMILY.get(visit.family).rarity);
     const event = skyEvent;

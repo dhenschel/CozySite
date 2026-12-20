@@ -273,8 +273,8 @@ function createCloudField(releaseImage) {
   let slices = [];
   const previous = {};
 
-  function update(now, width, height, count, night, paused, settings) {
-    const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 : 0;
+  function update(now, width, height, count, night, paused, settings, speedFactor = 1) {
+    const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 * speedFactor : 0;
     lastFrame = paused ? 0 : now;
     const key = settings.skyStyle + (night ? "-night" : "-day");
     // A stationary sky can reuse the same slices for drawing and hit tests.

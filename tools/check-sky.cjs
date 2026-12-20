@@ -168,6 +168,15 @@ assert.equal(released.size, 14);
 settings.cloudSpeed = 100;
 const x = sky(3)[0].x;
 assert.notEqual(sky(3)[0].x, x);
+// Disable shape changes to isolate storm travel from the moving cloud edges.
+settings.cloudShapeVariance = 0;
+const drift = (factor, paused = false) => clouds.update(t += 16, 1366, 768, 3, false, paused, settings, factor)[0].x;
+const start = drift(1);
+const normal = drift(1);
+const storm = drift(3);
+assert(normal > start && Math.abs(storm - normal - 3 * (normal - start)) < 1e-8);
+assert.equal(drift(3, true), storm);
+settings.cloudShapeVariance = 100;
 settings.skyStyle = "cotton";
 settings.cloudSpeed = 0;
 assert.equal(sky(3).length, 0);

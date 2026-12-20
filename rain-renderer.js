@@ -168,7 +168,11 @@ function createRainRenderer(canvas, onFailure, deferCompilation = false) {
           color += vec4(lightColor, 1.0) * alpha;
         }
         color *= opacity;
-        color.rgb = mix(color.rgb, hazeColor * color.a, haze);
+        // Negative haze is reserved for overcast clouds. Shade the
+        // underside without an extra texture or a second sprite pass.
+        if (haze < 0.0) {
+          color.rgb = mix(color.rgb, vec3(.141, .192, .318) * color.a, -haze * (.48 + .52 * uv.y));
+        } else color.rgb = mix(color.rgb, hazeColor * color.a, haze);
       }`);
     gl.linkProgram(program);
     canvas.addEventListener("webglcontextlost", fail);

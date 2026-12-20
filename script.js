@@ -33,10 +33,15 @@ const NIGHT_HAZE = [54, 80, 135];
 const encounterClock = createEncounterClock();
 // Relative chances per visit. Never tie the event clock to the size or
 // speed of the flock. In reduced motion the remaining weights rescale.
-const EVENT_WEIGHTS = { vision: 16.25, guardian: 16.25, "super-sign": 16.25, fall: 16.25, christmas: 10, glass: 25 };
+const EVENT_WEIGHTS = {
+  vision: 9.75, guardian: 9.75, "super-sign": 9.75, fall: 9.75, christmas: 6, glass: 15,
+  rain: 10, thunder: 10, snow: 10, storm: 10,
+};
+const WEATHER_TYPES = new Set(["rain", "thunder", "snow", "storm"]);
 const SUPER_EVENT_TYPES = Object.keys(EVENT_WEIGHTS);
-function drawSuperEvent(reduced, roll = Math.random()) {
-  const choices = reduced ? SUPER_EVENT_TYPES.filter(id => id !== "fall" && id !== "glass") : SUPER_EVENT_TYPES;
+function drawSuperEvent(reduced, roll = Math.random(), automatic = true) {
+  const choices = SUPER_EVENT_TYPES.filter(id =>
+    (!reduced || (id !== "fall" && id !== "glass")) && (automatic || !WEATHER_TYPES.has(id)));
   let ticket = roll * choices.reduce((sum, id) => sum + EVENT_WEIGHTS[id], 0);
   for (const id of choices) {
     ticket -= EVENT_WEIGHTS[id];
@@ -633,9 +638,9 @@ function startSuperEvent(preview = false, requestedType = null) {
       attentionPopup.open || (!previewFall && isAttentionPopupBlockingSuperEvents())) return false;
   eventPreviewActive = preview;
   if (preview) syncCollectionHint();
-  const type = requestedType ?? drawSuperEvent(reducedMotion.matches);
+  const type = requestedType ?? drawSuperEvent(reducedMotion.matches, Math.random(), weather.mode === "auto");
   if (fallPreview) fallPreview.hidden = type !== "fall";
-  if (type === "christmas" || type === "glass") {
+  if (type === "christmas" || type === "glass" || WEATHER_TYPES.has(type)) {
     void startSkyEvent(type, preview);
     return true;
   }
@@ -669,10 +674,14 @@ async function prepareSkyEvent(type, preview) {
   // Only award the photo once the visitor actually sees the scene.
   const seen = preview ? null : () => duckAlbum.rememberEvent(type);
   if (type === "glass") {
-    const { startGlass } = await import("./glass-event.js?v=3");
+    const { startGlass } = await import("./glass-event.js?v=4");
     return () => startGlass(seen);
   }
-  const winter = await import("./winter.js?v=4");
+  if (WEATHER_TYPES.has(type)) {
+    await weather.prepare(type);
+    return () => weather.visit(type, seen);
+  }
+  const winter = await import("./winter.js?v=5");
   const outfits = await winter.prepareChristmas();
   return () => winter.startChristmas(preview, outfits, seen);
 }
@@ -1526,9 +1535,9 @@ function restoreSkyQuality() {
   resizeDuckCanvas();
 }
 
-function measureRainCadence(now) {
+function measureRainCadence(now, weatherActive = false) {
   const smallFlock = duckPool.length < 150;
-  if ((smallFlock && !cloudToggle.checked) || !sampleStart || resizeRainSurface || now - lastRainFrame > 1000) {
+  if ((smallFlock && !cloudToggle.checked && !weatherActive && qualityLimit === 2) || !sampleStart || resizeRainSurface || now - lastRainFrame > 1000) {
     sampleStart = lastRainFrame = now;
     sampleDuration = 0;
     sampleFrames = 0;
@@ -1550,12 +1559,17 @@ function measureRainCadence(now) {
   if (!rainRenderer && !smallFlock && average > 30 && duckDevicePixelRatio <= .5) {
     cacheRotations = true;
   }
-  if (average > 23 && duckDevicePixelRatio > floor) {
+  // On high-DPI software canvas, a full second of missed 60 Hz
+  // deadlines during precipitation warrants one smaller step first.
+  const denseWeather = weatherActive && !rainRenderer && !smallFlock && duckDevicePixelRatio > 1;
+  if ((average > 23 || (denseWeather && average > 19)) && duckDevicePixelRatio > floor) {
     // Back off after an unsuccessful attempt, to avoid oscillating on a
     // device that can just keep up at the lower resolution.
     retryQualityAfter = now + (now - lastRecovery < 5000 ? 60000 : 8000);
     stableWindows = 0;
-    qualityLimit = Math.max(floor, Math.floor(duckDevicePixelRatio * 3) / 4);
+    qualityLimit = denseWeather && average <= 23
+      ? Math.max(1, (Math.ceil(duckDevicePixelRatio * 4) - 1) / 4)
+      : Math.max(floor, Math.floor(duckDevicePixelRatio * 3) / 4);
     resizeDuckCanvas();
   } else if (average <= 18.5 && qualityLimit < 2 && !cacheRotations) {
     if (++stableWindows < 6 || now < retryQualityAfter) return;
@@ -1785,14 +1799,16 @@ function getDuckSprite(asset, size, haze = 0, limit = 1229) {
   // Cache a few distances on the 2D path. Tint only the painted pixels,
   // keeping silhouettes opaque even where two distant ducks overlap.
   const night = haze && nightModeToggle.checked;
-  const key = width * 1000 + (night ? 100 : 0) + Math.round(haze * 100);
+  // A cloud has just one shaded buffer per size. Repaint it only when
+  // a transition crosses another step. Its original alpha stays intact.
+  const key = haze < 0 ? -width : width * 1000 + (night ? 100 : 0) + Math.round(haze * 100);
   const copies = spriteGroup(image).copies;
   let entry = copies.get(key);
   if (!entry) {
     const sprite = document.createElement("canvas");
     sprite.width = width;
     sprite.height = Math.round(getDuckDisplayHeight(width, asset));
-    const context = sprite.getContext("2d", {willReadFrequently: limit <= 128});
+    const context = sprite.getContext("2d", {willReadFrequently: limit <= 128 || haze < 0});
     if (!context) return image.body || image;
     context.imageSmoothingQuality = limit <= 128 ? "low" : "high";
     entry = { sprite, context, copies, key, frame: duckSpriteFrame, ready: false };
@@ -1800,7 +1816,7 @@ function getDuckSprite(asset, size, haze = 0, limit = 1229) {
     duckSprites.add(entry);
     duckSpriteBytes += sprite.width * sprite.height * 4;
   }
-  if (!entry.ready || entry.sprite.haloFill !== image.color) {
+  if (!entry.ready || entry.sprite.haloFill !== image.color || (haze < 0 && entry.shade !== haze)) {
     const { context, sprite } = entry;
     if (entry.ready) {
       context.globalAlpha = 1;
@@ -1813,8 +1829,14 @@ function getDuckSprite(asset, size, haze = 0, limit = 1229) {
     else context.drawImage(image, 0, 0, width, sprite.height);
     if (haze) {
       context.globalCompositeOperation = "source-atop";
-      context.fillStyle = "rgb(" + (night ? NIGHT_HAZE : DAY_HAZE).join(",") + ")";
-      context.globalAlpha = haze;
+      if (haze < 0) {
+        entry.shade = haze;
+        const shadow = context.createLinearGradient(0, 0, 0, sprite.height);
+        shadow.addColorStop(0, "rgba(36,49,81,.48)");
+        shadow.addColorStop(1, "rgb(36,49,81)");
+        context.fillStyle = shadow;
+      } else context.fillStyle = "rgb(" + (night ? NIGHT_HAZE : DAY_HAZE).join(",") + ")";
+      context.globalAlpha = Math.abs(haze);
       context.fillRect(0, 0, sprite.width, sprite.height);
     }
   }
@@ -1915,6 +1937,7 @@ function applyDuckMotionProfile(duck, profile) {
   duck.spawnMode = mode;
   // A pool slot can be reused for another fall of the very same motif.
   duck.collected = false;
+  weatherMotion.reset(duck, true);
   duck.preview = profile.preview;
   duck.scaleTransition = null;
   foregroundDucks.delete(duck);
@@ -2054,6 +2077,7 @@ function getDuckVisualState(duck, now, progress = getDuckAnimationProgress(duck,
     const start = interpolateValue(duck.rotateStart, duck.rotateMid, t);
     const end = interpolateValue(duck.rotateMid, duck.rotateEnd, t);
     visual.rotation = interpolateValue(start, end, t);
+    weatherMotion.apply(duck, visual);
   }
 
   if (duck.familyKey === "xmas_ice_duck") {
@@ -2098,6 +2122,7 @@ function continueDuckMotion(duck, left, top, rotation, now) {
 
   setDuckPath(duck, left - getDuckDrift(duck, 0), top, distance, duration);
   restartDuckAnimation(duck, now);
+  weatherMotion.reset(duck);
 }
 
 function refreshDuckMotion(duck, now) {
@@ -2329,6 +2354,7 @@ function renderDucks(reset = false) {
 function pauseDuckAnimationClocks() {
   encounterClock.pause();
   skyEvent?.pause?.();
+  weather.pause();
   lastBlinkFrame = 0;
   syncCirrus(true);
   sampleStart = 0;
@@ -2734,6 +2760,10 @@ function drawSkySprite(asset, x, y, width, height, opacity = 1) {
   }
 }
 
+function drawStar(asset, x, y, width, height, opacity) {
+  drawSkySprite(asset, x, y, width, height, opacity * weather.frame.starlight);
+}
+
 function drawCloud({ asset, x, y, width, height }) {
   if (x + width / 2 <= 0 || y + height / 2 <= 0 ||
       x - width / 2 >= duckCanvasWidth || y - height / 2 >= duckCanvasHeight) return;
@@ -2741,7 +2771,15 @@ function drawCloud({ asset, x, y, width, height }) {
   // avoids rebuilding expensive filters on the software canvas every frame.
   const switchFilter = !rainRenderer && duckPool.length < 150;
   if (switchFilter) duckContext.imageSmoothingQuality = "low";
-  drawSkySprite(asset, x, y, width, height);
+  const shade = weather.frame.shade;
+  if (shade && rainRenderer) {
+    rainRenderer.draw(asset, x, y, width, height, 0, 1, -shade);
+  } else if (shade) {
+    const ratio = duckDevicePixelRatio;
+    const sprite = getDuckSprite(asset, width, -Math.round(shade * 24) / 24, 512);
+    duckContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    duckContext.drawImage(sprite, x - width / 2, y - height / 2, width, height);
+  } else drawSkySprite(asset, x, y, width, height);
   if (switchFilter) duckContext.imageSmoothingQuality = "medium";
 }
 
@@ -2760,12 +2798,15 @@ function drawDuckRainFrame(now = performance.now()) {
   if (!paused && lastBlinkFrame) blinkClock += Math.min(100, now - lastBlinkFrame);
   lastBlinkFrame = paused ? 0 : now;
   const night = nightModeToggle.checked;
-  if (!paused) measureRainCadence(now);
+  if (!paused) measureRainCadence(now, weather.frame.wind > 0);
   advanceEncounters(now, paused);
   if (skyEvent?.update && !skyEvent.update(now, paused, night, skySettings.skyStyle)) {
     finishSkyEvent();
   }
   if (resizeRainSurface) prepareRainSurface();
+  weather.advance(now, paused, night, duckCanvasWidth, duckCanvasHeight,
+    qualityLimit < 1 || duckDevicePixelRatio < 1 ? 0 : qualityLimit < 2 || duckPool.length >= 400 ? 1 : 2);
+  weatherMotion.update(weather.frame);
   if (rainRenderer) {
     rainRenderer.begin(duckCanvasWidth, duckCanvasHeight, night ? NIGHT_HAZE : DAY_HAZE, lightRgb);
   } else {
@@ -2803,12 +2844,12 @@ function drawDuckRainFrame(now = performance.now()) {
   const first = checkCoverage ? markHiddenDucks(now) : 0;
   if (!first && night && starToggle.checked) {
     drawStars ??= createStarField(releaseRainImage);
-    drawStars(now, duckCanvasWidth, duckCanvasHeight, paused, drawSkySprite, skySettings);
+    drawStars(now, duckCanvasWidth, duckCanvasHeight, paused, drawStar, skySettings);
     if (!rainRenderer) duckContext.globalAlpha = 1;
   }
 
   visibleClouds = cloudToggle.checked
-    ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings)
+    ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings, weather.frame.cloudSpeed)
     : [];
   let cloudIndex = 0;
   while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before < first) cloudIndex++;
@@ -2874,6 +2915,7 @@ function drawDuckRainFrame(now = performance.now()) {
   }
 
   if (rainRenderer) rainRenderer.end();
+  weather.draw(now, visibleClouds);
   const compact = compactAfterPaint && !game.open;
   artStore.end(now, compact);
   if (compact) {
@@ -3019,6 +3061,7 @@ form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("reset", (event) => {
   event.preventDefault();
   resetToDefaults();
+  weather.reset();
   vibrationToggle.checked = vibrationToggle.defaultChecked;
   saveVibrationPreference();
 });
@@ -3331,6 +3374,8 @@ if (previewParams) {
     }
   }, true);
 }
+const weatherMotion = createWeatherMotion();
+const weather = createWeather();
 syncLanguage(language);
 setRainPaused(reducedMotion.matches);
 initializeThemeColorSync();
@@ -3342,4 +3387,5 @@ setUiHidden(false);
 setNightMode(glowTrial === "browser" || glowTrial === "file");
 setPanelExpanded(false);
 resetToDefaults();
+weather.restore();
 syncAttentionTimer();

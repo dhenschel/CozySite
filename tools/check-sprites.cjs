@@ -26,6 +26,8 @@ const scene = {
         canvas: this,
         drawImage(image) { assert.equal(image, body); },
         fillRect() { this.canvas.tint = this.fillStyle; },
+        createLinearGradient() { return { addColorStop() {} }; },
+        clearRect() {},
       };
     },
   }) },
@@ -35,6 +37,15 @@ runInNewContext(source.match(/^function getDuckDisplayHeight.*?\n}/ms)[0] + "\n"
   "\nthis.bytes = () => duckSpriteBytes; this.limit = () => duckSpriteLimit;" +
   "\nthis.angle = duck => rotations.get(duck).angle;" +
   "\nthis.angles = () => rotationBytes; this.enable = () => {cacheRotations = true};", scene);
+
+const cloud = { image: body, sourceWidth: 512, sourceHeight: 224 };
+const overcast = scene.getDuckSprite(cloud, 460, -.1, 512);
+assert.equal(overcast.width, 512);
+const used = scene.bytes();
+for (let step = 1; step <= 17; step++) {
+  assert.equal(scene.getDuckSprite(cloud, 460, -step / 24, 512), overcast);
+  assert.equal(scene.bytes(), used);
+}
 
 const asset = glow();
 assert.equal(scene.getDuckSprite(asset, 900).width, 1024);

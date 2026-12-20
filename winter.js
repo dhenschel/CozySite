@@ -8,7 +8,7 @@ function makeBrushes(night, style, density) {
   function brush(size, paint) {
     const image = document.createElement("canvas");
     image.width = image.height = size;
-    const ctx = image.getContext("2d");
+    const ctx = image.getContext("2d", { willReadFrequently: true });
     ctx.translate(size / 2, size / 2);
     ctx.scale(size / 100, size / 100);
     paint(ctx);
@@ -120,6 +120,8 @@ function flake(index, origin) {
     spin: (Math.random() - .5) * 1.05,
   };
 }
+
+export { makeBrushes as createSnowBrushes };
 
 export function createWinter(canvas) {
   const ctx = canvas.getContext("2d");

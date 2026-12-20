@@ -52,17 +52,19 @@
     <link rel="manifest" href="manifest.webmanifest?v=2026.12.18-14" />
     <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="images/ducks/web/256/duck.webp?v=2026.12.19-14" as="image" />
-    <link rel="stylesheet" href="style.css?v=2026.12.20-2" />
+    <link rel="stylesheet" href="style.css?v=2026.12.20-6" />
     <link rel="stylesheet" href="album.css?v=2026.12.20-5" />
     <link rel="stylesheet" href="glow-picker.css?v=2026.12.19-12" />
     <script defer src="catalog.js?v=duck-1797727017903"></script>
-    <script defer src="i18n.js?v=2026.12.20-5"></script>
-    <script defer src="clouds.js?v=2026.12.19-12"></script>
-    <script defer src="rain-renderer.js?v=2026.12.19-16"></script>
+    <script defer src="i18n.js?v=2026.12.20-6"></script>
+    <script defer src="clouds.js?v=2026.12.20-6"></script>
+    <script defer src="rain-renderer.js?v=2026.12.20-6"></script>
     <script defer src="duck-art.js?v=2026.12.19-12"></script>
     <script defer src="duck-blink.js?v=2026.12.19-12"></script>
     <script defer src="glow-picker.js?v=2026.12.19-12"></script>
-    <script defer src="script.js?v=2026.12.20-5"></script>
+    <script defer src="weather-motion.js?v=1"></script>
+    <script defer src="weather.js?v=1"></script>
+    <script defer src="script.js?v=2026.12.20-6"></script>
     <script defer src="album.js?v=2026.12.20-5"></script>
     <script defer src="game.js?v=2026.12.19-12"></script>
     <script type="application/ld+json">
@@ -101,8 +103,11 @@
       <div class="cirrus"></div>
       <div class="wind"></div>
     </div>
+    <canvas class="atmosphere" id="weatherSky" width="1" height="1" aria-hidden="true"></canvas>
     <canvas class="duck-rain" id="duckRain" aria-hidden="true"></canvas>
     <canvas class="duck-rain" id="duckBatch" aria-hidden="true" hidden></canvas>
+    <canvas class="atmosphere" id="weatherLightning" width="1" height="1" aria-hidden="true" hidden></canvas>
+    <canvas class="atmosphere" id="weatherParticles" width="1" height="1" aria-hidden="true" hidden></canvas>
     <header>
       <h1>
         <button id="wordmark" type="button" aria-label="CozySite" aria-describedby="classicHint">
@@ -157,6 +162,7 @@
           <button type="button" aria-controls="sceneSettings" aria-pressed="true" data-i18n="rain">Entenregen</button>
           <button type="button" aria-controls="motionSettings" aria-pressed="false" data-i18n="motion">Bewegung</button>
           <button type="button" aria-controls="graphicsSettings" aria-pressed="false" data-i18n="graphics">Grafik</button>
+          <button type="button" aria-controls="weatherSettings" aria-pressed="false" data-i18n="weather">Wetter</button>
         </div>
         <form id="duckControls" autocomplete="off">
           <div id="sceneSettings">
@@ -375,6 +381,88 @@
                 </div>
               </div>
             </div>
+          </div>
+          <div id="weatherSettings" hidden>
+            <fieldset class="weather-modes" aria-describedby="weatherHint">
+              <legend class="sr-only" data-i18n="weather"></legend>
+              <div>
+                <label>
+                  <input type="radio" name="weatherMode" value="auto" checked />
+                  <span>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 9a9.5 9.5 0 0 1 16-3l1.5 2m.5-5v5h-5M21 15a9.5 9.5 0 0 1-16 3l-1.5-2M3 21v-5h5"/>
+                      <path class="weather-sun" d="M12 7q.5 4.5 5 5-4.5.5-5 5-.5-4.5-5-5 4.5-.5 5-5Z"/>
+                    </svg>
+                    <span data-i18n="weatherAuto"></span>
+                  </span>
+                </label>
+                <label>
+                  <input type="radio" name="weatherMode" value="clear" />
+                  <span>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <g class="weather-day">
+                        <circle class="weather-sun" cx="12" cy="12" r="5.6"/>
+                        <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/>
+                      </g>
+                      <path class="weather-moon" d="M9 3a9.3 9.3 0 1 0 12 12A9.4 9.4 0 0 1 9 3Z"/>
+                    </svg>
+                    <span data-i18n="weatherClear"></span>
+                  </span>
+                </label>
+                <label>
+                  <input type="radio" name="weatherMode" value="rain" />
+                  <span>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path class="weather-cloud" d="M6 14h12a4.5 4.5 0 1 0-.8-8.9A6.2 6.2 0 0 0 5.7 6.4 3.8 3.8 0 0 0 6 14Z"/>
+                      <path class="weather-water" d="m7.5 17-1.4 3m6.3-3L10 22m7.8-5-1.4 3"/>
+                    </svg>
+                    <span data-i18n="weatherRain"></span>
+                  </span>
+                </label>
+                <label>
+                  <input type="radio" name="weatherMode" value="thunder" />
+                  <span>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path class="weather-cloud" d="M6 14h12a4.5 4.5 0 1 0-.8-8.9A6.2 6.2 0 0 0 5.7 6.4 3.8 3.8 0 0 0 6 14Z"/>
+                      <path class="weather-sun" d="M12 10h5l-3.5 5h3l-7 8 1.5-6H8Z"/>
+                    </svg>
+                    <span data-i18n="weatherThunder"></span>
+                  </span>
+                </label>
+                <label>
+                  <input type="radio" name="weatherMode" value="snow" />
+                  <span>
+                    <svg class="icon weather-water" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3.3 7l17.4 10M3.5 10.6l4.1-1.1-1.1-4.1M17.5 18.6l-1.1-4.1 4.1-1.1M3.3 17 20.7 7M3.5 13.4l4.1 1.1-1.1 4.1M17.5 5.4l-1.1 4.1 4.1 1.1"/>
+                    </svg>
+                    <span data-i18n="weatherSnow"></span>
+                  </span>
+                </label>
+                <label>
+                  <input type="radio" name="weatherMode" value="storm" />
+                  <span>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/>
+                    </svg>
+                    <span data-i18n="weatherStorm"></span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+            <p id="weatherHint" data-i18n="weatherHint"></p>
+            <div class="setting">
+              <label for="weatherIntensity" data-i18n="weatherIntensity"></label>
+              <output for="weatherIntensity" id="weatherIntensityValue">65 %</output>
+              <input id="weatherIntensity" type="range" min="10" max="100" step="5" value="65" data-sky="%" />
+            </div>
+            <label class="switch-row">
+              <span data-i18n="lightning"></span>
+              <input type="checkbox" id="lightningToggle" checked />
+            </label>
+            <label class="switch-row">
+              <span data-i18n="lightRays"></span>
+              <input type="checkbox" id="lightRaysToggle" checked />
+            </label>
           </div>
         </form>
       </section>

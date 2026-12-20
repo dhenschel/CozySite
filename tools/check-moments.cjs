@@ -4,13 +4,13 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const home = "http://127.0.0.1:" + Number(process.argv[2] || 8178) + "/";
-const spoiler = /Sehtest|Nachtwache|Du bist toll|Sturzflug|Weihnachten|An der Scheibe|images\/events\//i;
+const spoiler = /Sehtest|Nachtwache|Du bist toll|Sturzflug|Weihnachten|Schneesturm|An der Scheibe|Regen|Gewitter|Windsturm|Leichter Schneefall|images\/events\//i;
 
-function distribution(reduced) {
+function distribution({ reduced, automatic, samples = 1200 }) {
   const counts = {};
   // Midpoints give deterministic coverage without relying on random samples.
-  for (let i = 0; i < 1200; i++) {
-    const type = drawSuperEvent(reduced, (i + .5) / 1200);
+  for (let i = 0; i < samples; i++) {
+    const type = drawSuperEvent(reduced, (i + .5) / samples, automatic);
     counts[type] = (counts[type] || 0) + 1;
   }
   return counts;
@@ -23,11 +23,20 @@ function duckCounts() {
 async function openMoments(page, found) {
   await page.click("#albumToggle");
   await page.click("#albumEvents");
+  await checkPhotos(page, 6, found, found);
+  await page.click("#albumNext");
+  await checkPhotos(page, 4, 0, found);
+  assert(await page.isDisabled("#albumNext"));
+  await page.click("#albumPrev");
+  await page.waitForSelector(".turn-layer", { state: "detached" });
+}
+
+async function checkPhotos(page, cards, foundOnPage, found) {
   await page.waitForSelector(".turn-layer", { state: "detached" });
   assert.equal(await page.getAttribute("#albumEvents", "aria-pressed"), "true");
-  assert.equal(await page.textContent("#albumEvents .album-score"), found + " / 6");
-  assert.equal(await page.locator("#albumGrid button").count(), 6);
-  assert.equal(await page.locator("#albumGrid button.found").count(), found);
+  assert.equal(await page.textContent("#albumEvents .album-score"), found + " / 10");
+  assert.equal(await page.locator("#albumGrid button").count(), cards);
+  assert.equal(await page.locator("#albumGrid button.found").count(), foundOnPage);
   const locked = page.locator("#albumGrid button:not(.found)");
   for (const card of await locked.all()) {
     // Check accessible names and tooltips as well as visible text.
@@ -50,9 +59,17 @@ async function check(page) {
     if (path.startsWith("/images/events/")) photos.add(path);
   });
   await page.goto(home, { waitUntil: "networkidle" });
-  assert.deepEqual(await page.evaluate(distribution, false),
+  assert.deepEqual(await page.evaluate(distribution, { reduced: false }),
+    { vision: 117, guardian: 117, "super-sign": 117, fall: 117, christmas: 72, glass: 180,
+      rain: 120, thunder: 120, snow: 120, storm: 120 });
+  // With reduced motion the remaining 75.25 points are 301 quarter-points.
+  assert.deepEqual(await page.evaluate(distribution, { reduced: true, samples: 1204 }),
+    { vision: 156, guardian: 156, "super-sign": 156, christmas: 96,
+      rain: 160, thunder: 160, snow: 160, storm: 160 });
+  // Fixed weather keeps the original relative chances for the other events.
+  assert.deepEqual(await page.evaluate(distribution, { reduced: false, automatic: false }),
     { vision: 195, guardian: 195, "super-sign": 195, fall: 195, christmas: 120, glass: 300 });
-  assert.deepEqual(await page.evaluate(distribution, true),
+  assert.deepEqual(await page.evaluate(distribution, { reduced: true, automatic: false }),
     { vision: 332, guardian: 332, "super-sign": 332, christmas: 204 });
   assert(await page.evaluate(() => DUCK_CATALOG.every(entry =>
     !SUPER_EVENT_TYPES.includes(entry.id) && entry.collection !== "events")));
@@ -64,8 +81,11 @@ async function check(page) {
   const glass = page.locator("canvas#glassEvent");
   assert(await page.evaluate(() => startSuperEvent(true, "glass")));
   await glass.waitFor();
-  // Let the preview run past the point a normal visit would be saved.
-  await page.waitForTimeout(1000);
+  // Advance in small steps past the impact that saves a real visit.
+  await page.evaluate(() => {
+    const start = performance.now();
+    for (let t = 0; t <= 3000; t += 75) skyEvent.update(start + t, false, nightModeToggle.checked);
+  });
   assert(await page.evaluate(() => eventPreviewActive && skyEvent?.type === "glass"));
   await page.keyboard.press("Escape");
   await glass.waitFor({ state: "detached" });
@@ -75,7 +95,7 @@ async function check(page) {
   // Exercise the real random draw, restoring randomness before the next frame.
   assert(await page.evaluate(() => {
     const random = Math.random;
-    Math.random = () => .90;
+    Math.random = () => .525;
     try { return startSuperEvent(); }
     finally { Math.random = random; }
   }));
