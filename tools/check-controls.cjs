@@ -4,6 +4,57 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
+async function checkVibration(browser, home) {
+  const phone = await browser.newPage({ viewport: {width:390, height:844}, hasTouch:true, isMobile:true });
+  phone.setDefaultTimeout(6000);
+  const errors = [];
+  phone.on("pageerror", e => errors.push(e.message));
+  await phone.addInitScript(() => {
+    window.pulses = [];
+    const vibrate = location.hash === "#unsupported" ? undefined : pattern => window.pulses.push(pattern);
+    Object.defineProperty(navigator, "vibrate", { value:vibrate });
+    if (location.hash === "#blocked") {
+      Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } });
+    }
+  });
+  await phone.goto(home);
+  const open = () => phone.tap("#panelToggle");
+  const toggle = phone.locator("#vibrationToggle");
+  const pulse = () => phone.evaluate(() => {
+    triggerSuperEventVibration();
+    triggerSecretSpecialDucksVibration();
+    return window.pulses.splice(0);
+  });
+  const both = [[140, 70, 190, 90, 260], [90, 50, 90]];
+  await open();
+  assert(await toggle.isChecked());
+  assert.deepEqual(await pulse(), both);
+  await phone.tap("#vibrationToggleRow");
+  assert.deepEqual(await pulse(), [0], "Switching off should only cancel an existing pattern");
+  await phone.reload();
+  await open();
+  assert(!(await toggle.isChecked()));
+  assert.deepEqual(await pulse(), []);
+  await phone.tap('[type="reset"][form="duckControls"]');
+  assert(await toggle.isChecked());
+  assert.deepEqual(await pulse(), both);
+  await phone.reload();
+  assert(await toggle.isChecked());
+
+  await phone.goto(home + "?test=1#blocked");
+  await open();
+  await phone.tap("#vibrationToggleRow");
+  assert.deepEqual(await pulse(), [0]);
+  await phone.tap("#vibrationToggleRow");
+  assert.deepEqual(await pulse(), both);
+  await phone.goto(home + "?test=2#unsupported");
+  await open();
+  assert(await toggle.isHidden());
+  assert.deepEqual(await pulse(), []);
+  assert.deepEqual(errors, []);
+  await phone.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
@@ -48,6 +99,7 @@ const { chromium } = require("playwright");
     assert.deepEqual(await moves(), greeting);
 
     await page.locator("#panelToggle").click();
+    assert(await page.locator("#vibrationToggle").isHidden());
     assert.equal(await level.inputValue(), "0");
     const swatches = pal.locator('input[type="radio"]');
     assert.equal(await swatches.count(), 6);
@@ -125,6 +177,7 @@ const { chromium } = require("playwright");
     await link.hover();
     assert.deepEqual(await moves(), []);
     assert.deepEqual(errors, []);
-    console.log("Sechs Farben, eigene Farbe, Lichtstärke, vier Sprachen, Winken und reduzierte Bewegung geprüft.");
+    await checkVibration(browser, page.url());
+    console.log("Leuchtfarben, Lichtstärke, vier Sprachen, Winken, reduzierte Bewegung und Vibration geprüft.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

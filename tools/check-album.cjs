@@ -143,10 +143,24 @@ async function chapters(browser) {
   assert(!images.some(url => url.includes(ice.family)));
   assert(await page.isHidden("#albumVisibility"));
   await page.waitForTimeout(140);
-  assert(await page.evaluate(() => {
+  const reverse = await page.evaluate(() => {
     albumClassic.click();
-    return !!document.querySelector(".turn-layer.vertical .turn-face.back .specimen");
-  }));
+    const layer = document.querySelector(".turn-layer.vertical");
+    const sheet = layer.querySelector(".turn-face:not(.back)");
+    const oldTab = layer.querySelector(':scope > .album-list .album-progress [aria-pressed="true"]');
+    const { x, y, width, height } = oldTab.getBoundingClientRect();
+    // Test the landing position synchronously, before the turn layer is
+    // removed. Temporarily enable hit testing on the noninteractive copy.
+    layer.inert = false;
+    layer.style.pointerEvents = "auto";
+    sheet.hidden = false;
+    const covered = sheet.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    sheet.hidden = true;
+    layer.style.pointerEvents = "";
+    layer.inert = true;
+    return { portrait: !!layer.querySelector(".turn-face.back .specimen"), covered };
+  });
+  assert.deepEqual(reverse, { portrait: true, covered: true }, "The turning page must cover the old active tab");
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForSelector(".turn-layer", { state: "detached" });
   assert.equal(await page.getAttribute("#albumClassic", "aria-pressed"), "true");

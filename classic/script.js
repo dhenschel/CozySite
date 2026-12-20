@@ -555,6 +555,10 @@ function isAttentionPopupBlockingSuperEvents() {
 }
 
 function isMobileSuperEventVibrationEligible() {
+  // Honour the main site's opt-out without changing the historical controls.
+  try {
+    if (localStorage.getItem("cozysite.vibrationOff") === "1") return false;
+  } catch { /* Storage is optional. */ }
   return (
     document.visibilityState === "visible" &&
     typeof navigator !== "undefined" &&

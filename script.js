@@ -144,6 +144,10 @@ const specialDucksToggle = document.getElementById("specialDucksToggle");
 const duckDepthToggle = document.getElementById("duckDepthToggle");
 const superEventsToggle = document.getElementById("superEventsToggle");
 const superEventsToggleRow = document.getElementById("superEventsToggleRow");
+const vibrationToggle = document.getElementById("vibrationToggle");
+const vibrationToggleRow = document.getElementById("vibrationToggleRow");
+const vibrationOffKey = "cozysite.vibrationOff";
+const touchInput = window.matchMedia("(hover: none), (pointer: coarse)");
 const glassCard = document.getElementById("glassCard");
 const panelToggle = document.getElementById("panelToggle");
 const controlElements = Array.from(document.querySelectorAll("[data-setting]"));
@@ -568,36 +572,36 @@ function isAttentionPopupBlockingSuperEvents() {
   return attentionPopupPending || attentionPopup.open || isRainPaused();
 }
 
-function isMobileSuperEventVibrationEligible() {
-  return (
-    document.visibilityState === "visible" &&
-    typeof navigator !== "undefined" &&
-    typeof navigator.vibrate === "function" &&
-    (navigator.maxTouchPoints > 0 || window.matchMedia("(hover: none), (pointer: coarse)").matches)
-  );
+function syncVibrationAvailability() {
+  vibrationToggleRow.hidden = !(typeof navigator.vibrate === "function" &&
+    (navigator.maxTouchPoints > 0 || touchInput.matches));
+}
+
+function vibrate(pattern) {
+  if (vibrationToggleRow.hidden || document.visibilityState !== "visible") return;
+  if (pattern !== 0 && !vibrationToggle.checked) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // The browser can block vibration even when it exposes the API.
+  }
 }
 
 function triggerSuperEventVibration() {
-  if (!isMobileSuperEventVibrationEligible()) {
-    return;
-  }
-
-  try {
-    navigator.vibrate(SUPER_EVENT_VIBRATION_PATTERN);
-  } catch {
-    // Ignore unsupported or blocked vibration calls.
-  }
+  vibrate(SUPER_EVENT_VIBRATION_PATTERN);
 }
 
 function triggerSecretSpecialDucksVibration() {
-  if (!isMobileSuperEventVibrationEligible()) {
-    return;
-  }
+  vibrate(SECRET_SPECIAL_DUCKS_VIBRATION_PATTERN);
+}
 
+function saveVibrationPreference() {
+  if (!vibrationToggle.checked) vibrate(0); // Stop any pattern already in progress.
   try {
-    navigator.vibrate(SECRET_SPECIAL_DUCKS_VIBRATION_PATTERN);
+    if (vibrationToggle.checked) localStorage.removeItem(vibrationOffKey);
+    else localStorage.setItem(vibrationOffKey, "1");
   } catch {
-    // Ignore unsupported or blocked vibration calls.
+    // A blocked storage area should not prevent silencing this visit.
   }
 }
 
@@ -2991,7 +2995,18 @@ form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("reset", (event) => {
   event.preventDefault();
   resetToDefaults();
+  vibrationToggle.checked = vibrationToggle.defaultChecked;
+  saveVibrationPreference();
 });
+
+syncVibrationAvailability();
+touchInput.addEventListener("change", syncVibrationAvailability);
+try {
+  vibrationToggle.checked = localStorage.getItem(vibrationOffKey) !== "1";
+} catch {
+  // Keep the default if local storage is unavailable.
+}
+vibrationToggle.addEventListener("change", saveVibrationPreference);
 
 panelToggle.addEventListener("click", () => {
   const isExpanded = panelToggle.getAttribute("aria-expanded") === "true";

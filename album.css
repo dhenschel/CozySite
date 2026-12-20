@@ -172,6 +172,8 @@
 .night-mode .book { --cover: #14264c; --ring: #83a3d8; border-color: var(--edge); }
 .book-leaf {
   position: relative;
+  /* Keep the active tab beneath any sheet turning over this page. */
+  isolation: isolate;
   min-width: 0;
   padding: 0 32px 16px;
   background: var(--paper);
