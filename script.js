@@ -756,7 +756,7 @@ function fallSubject(seconds) {
   const future = now + seconds * 1000;
   for (let i = duckPool.length - 1; i >= 0; i--) {
     const duck = duckPool[i];
-    if (duck.familyKey !== "duck" || duck.isDragged || !duck.asset.image || !duck.visual.size) continue;
+    if (duck.familyKey !== "duck" || duck.isDragged || duck.throwMotion || !duck.asset.image || !duck.visual.size) continue;
     const pose = duck.visual;
     const progress = getDuckAnimationProgress(duck, future);
     const x = (duck.startLeft + getDuckDrift(duck, Math.min(1, progress)) + pose.size / 2) / duckCanvasWidth;
@@ -1902,6 +1902,7 @@ function createCanvasDuck() {
     animationStartedAt: 0,
     animationPausedAt: 0,
     isDragged: false,
+    throwMotion: null,
     collected: false,
     preview: false,
     scaleTransition: null,
@@ -1926,6 +1927,9 @@ function setDuckPath(duck, leftPx, topPx, fallDistance, duration, delay = 0) {
 }
 
 function restartDuckAnimation(duck, now = performance.now()) {
+  // A slider can retime the normal fall while a throw is paused. Preserve
+  // its freeze point until the throw hands back to the ordinary path.
+  if (duck.throwMotion) return;
   duck.animationStartedAt = now;
   duck.animationPausedAt = isRainPaused() ? now : 0;
 }
@@ -1963,6 +1967,7 @@ function applyDuckMotionProfile(duck, profile) {
   duck.spawnMode = mode;
   // A pool slot can be reused for another fall of the very same motif.
   duck.collected = false;
+  duck.throwMotion = null;
   weatherMotion.reset(duck, true);
   duck.preview = profile.preview;
   duck.scaleTransition = null;
@@ -2082,6 +2087,7 @@ function getDuckScale(duck, now) {
 function setDuckDragState(duck, isDragged, now) {
   // Start from the current scale even when releasing or grabbing again mid-zoom.
   duck.scaleTransition = isRainPaused() ? null : { from: getDuckScale(duck, now), startedAt: now };
+  if (isDragged) duck.throwMotion = null;
   duck.isDragged = isDragged;
 }
 
@@ -2094,6 +2100,8 @@ function getDuckVisualState(duck, now, progress = getDuckAnimationProgress(duck,
     visual.left = duck.dragLeft;
     visual.top = duck.dragTop;
     visual.rotation = duck.currentRotation;
+  } else if (duck.throwMotion) {
+    positionThrownDuck(duck, visual, now);
   } else {
     // A duck enlarged mid-fall may still be visible past the original endpoint.
     const t = Math.min(progress, 1);
@@ -2106,7 +2114,7 @@ function getDuckVisualState(duck, now, progress = getDuckAnimationProgress(duck,
     weatherMotion.apply(duck, visual);
   }
 
-  if (duck.familyKey === "xmas_ice_duck") {
+  if (duck.familyKey === "xmas_ice_duck" && !duck.throwMotion?.sideways) {
     // The cube's corners are within 51% of the image width from the centre.
     // Bound the shared drawing and hit-test pose, even when rotated.
     const radius = .51 * getDuckArtworkSize(duck.logicalSize, duck.familyKey) * getDuckScale(duck, now);
@@ -2152,7 +2160,7 @@ function continueDuckMotion(duck, left, top, rotation, now) {
 }
 
 function refreshDuckMotion(duck, now) {
-  if (duck.isDragged || duck.spawnMode === "super-sign") {
+  if (duck.isDragged || duck.throwMotion || duck.spawnMode === "super-sign") {
     return;
   }
 
@@ -2283,7 +2291,111 @@ function discardActiveDuckDrag() {
   requestDuckFrame();
 }
 
-function releaseDuck(pointerId, keepInFront = false) {
+// Measure the end of the gesture in CSS pixels. Keep one point before
+// the sampling window so slow delivery of pointer events still works.
+function sampleDuckPointer(samples, event) {
+  const x = event.clientX, y = event.clientY, time = event.timeStamp;
+  const last = samples[samples.length - 1];
+  if (last && last.x === x && last.y === y) return;
+  samples.push({ x, y, time });
+  while (samples.length > 2 && (samples[1].time < time - 85 || samples.length > 32)) samples.shift();
+}
+
+function duckReleaseVelocity(samples, time) {
+  if (samples.length < 2) return null;
+  const end = samples[samples.length - 1];
+  const rest = time - end.time;
+  if (rest >= 90) return null;
+
+  // Walk back to the last change of direction. Pulling back to wind up
+  // a throw should not cancel the flick that follows it.
+  let start = end;
+  for (let i = samples.length - 2; i >= 0; i--) {
+    const p = samples[i];
+    if (start !== end && end.time - p.time > 85) break;
+    const dx = end.x - start.x, dy = end.y - start.y;
+    if (dx * dx + dy * dy > 64 && dx * (start.x - p.x) + dy * (start.y - p.y) < 0) break;
+    start = p;
+  }
+  const dx = end.x - start.x, dy = end.y - start.y;
+  // Ignore hand tremor and soften releases just after the pointer stopped.
+  const rate = 1000 / clamp(end.time - start.time, 16, 85) * clamp((90 - rest) / 60, 0, 1);
+  const distance = Math.hypot(dx, dy);
+  if (distance < 12 || distance * rate < 320) return null;
+  return { x: dx * rate, y: dy * rate };
+}
+
+function startDuckThrow(duck, velocity, now) {
+  // Store centre and velocity in viewport units so rotation of a phone or
+  // a change in glow padding does not move the duck off its trajectory.
+  const x = (duck.dragLeft + duck.size / 2) / duckCanvasWidth;
+  const y = (duck.dragTop + duck.displayHeight / 2) / duckCanvasHeight;
+  const vx = clamp(velocity.x / duckCanvasWidth, -4.5, 4.5);
+  const vy = clamp(velocity.y / duckCanvasHeight, -2.95, 3.8);
+  const sideways = Math.abs(velocity.x) > Math.max(800, Math.abs(velocity.y) * 1.15);
+  // Drag slows horizontal travel to zero over 0.9 s. Brake earlier near
+  // the edge unless this was a deliberate sideways throw.
+  const room = Math.max(0, (vx < 0 ? x : 1 - x) - .04);
+  const coast = sideways || !vx ? .9 : Math.min(.9, 3 * room / Math.abs(vx));
+  const gravity = 3.65;
+  const rise = Math.max(0, -vy / gravity);
+  const lift = .5 * gravity * rise * rise;
+  // A strong upward toss must get back into grabbing range even at the
+  // slowest rain setting. Match acceleration at the apex, then ease out.
+  const drop = rise ? Math.max(.4 * lift, .25 - (y - lift)) : 0;
+  const settle = Math.max(1 - rise, Math.sqrt(6 * drop / gravity));
+  duck.throwMotion = {
+    startedAt: now, x, y, vx, vy, coast, sideways, rise, lift, drop, settle,
+    angle: duck.currentRotation,
+    speed: duck.fallDistance / duck.duration / duckCanvasHeight,
+  };
+}
+
+// A closed-form trajectory keeps picking, drawing and low frame rates in sync.
+// The integral of (1 - t/duration)^2 gives a push that dies away smoothly.
+function throwDistance(speed, t, duration) {
+  if (!duration) return 0;
+  const s = Math.min(1, t / duration);
+  return speed * duration * s * (1 - s + s * s / 3);
+}
+
+function positionThrownDuck(duck, visual, now) {
+  const m = duck.throwMotion;
+  const t = Math.max(0, ((duck.animationPausedAt || now) - m.startedAt) / 1000);
+  const x = m.x + throwDistance(m.vx, t, m.coast);
+  const down = Math.max(0, t - m.rise);
+  const s = Math.min(1, down / m.settle);
+  // Constant gravity on the way up. On the way down, air resistance
+  // brings the duck back to its ordinary fall speed without a hard stop.
+  const lift = t < m.rise ? -m.vy * t * (1 - .5 * t / m.rise) : m.lift;
+  const drop = m.drop * s * s * (3 - 2 * s);
+  const fall = m.speed * (down < m.settle ? down * s * .5 : down - m.settle * .5)
+    + throwDistance(Math.max(0, m.vy), down, m.settle);
+  visual.left = x * duckCanvasWidth - visual.size / 2;
+  visual.top = (m.y - lift + drop + fall) * duckCanvasHeight - visual.displayHeight / 2;
+  const tilt = Math.min(1, t / .9);
+  const lean = duck.spawnMode === "super-sign" ? 0 : clamp(m.vx * 12, -32, 32);
+  visual.rotation = m.angle + lean * 6.75 * tilt * (1 - tilt) ** 2;
+}
+
+// Only the animation loop may retire a throw, never a pointer hit test.
+function advanceDuckThrow(duck, now) {
+  const m = duck.throwMotion;
+  const pose = getDuckVisualState(duck, now);
+  if (duck.animationPausedAt) return false;
+  const clearance = duckClearance(duck);
+  if (pose.top > duckCanvasHeight + clearance ||
+      (m.sideways && (pose.left > duckCanvasWidth + clearance || pose.left + pose.size < -clearance))) {
+    return true;
+  }
+  if (now - m.startedAt >= 1000 * (m.rise + m.settle)) {
+    duck.throwMotion = null;
+    continueDuckMotion(duck, pose.left, pose.top, pose.rotation, now);
+  }
+  return false;
+}
+
+function releaseDuck(pointerId, keepInFront = false, velocity = null) {
   if (!activeDuckDrag || activeDuckDrag.pointerId !== pointerId) {
     return;
   }
@@ -2300,6 +2412,7 @@ function releaseDuck(pointerId, keepInFront = false) {
   setDuckDragState(duck, false, now);
   activeDuckDrag = null;
   continueDuckMotion(duck, lastX, lastY, currentRotation, now);
+  if (velocity && !isRainPaused()) startDuckThrow(duck, velocity, now);
   if (duck.refreshOnRelease) refreshDuckAssetVariant(duck);
   requestDuckFrame();
 }
@@ -2385,6 +2498,7 @@ function pauseDuckAnimationClocks() {
   syncCirrus(true);
   sampleStart = 0;
   const pausedAt = performance.now();
+  if (activeDuckDrag) activeDuckDrag.samples.length = 0;
   for (const duck of [...duckPool, ...visitors]) {
     duck.scaleTransition = null;
     if (!duck.animationPausedAt) {
@@ -2402,7 +2516,9 @@ function resumeDuckAnimationClocks() {
   const now = performance.now();
   for (const duck of [...duckPool, ...visitors]) {
     if (duck.animationPausedAt) {
-      duck.animationStartedAt += now - duck.animationPausedAt;
+      const pause = now - duck.animationPausedAt;
+      duck.animationStartedAt += pause;
+      if (duck.throwMotion) duck.throwMotion.startedAt += pause;
       duck.animationPausedAt = 0;
     }
   }
@@ -2552,6 +2668,7 @@ function handleDuckCanvasPointerDown(event) {
     duck: targetDuck,
     preview: isPreviewing() || targetDuck.preview,
     pointerId: event.pointerId,
+    samples: [],
     offsetX: pointer.x - visual.left,
     offsetY: pointer.y - visual.top,
     lastX: visual.left,
@@ -2559,6 +2676,7 @@ function handleDuckCanvasPointerDown(event) {
     currentRotation: visual.rotation,
   };
 
+  sampleDuckPointer(activeDuckDrag.samples, event);
   setDuckDragState(targetDuck, true, now);
   targetDuck.dragLeft = visual.left;
   targetDuck.dragTop = visual.top;
@@ -2577,6 +2695,7 @@ function handleDuckCanvasPointerMove(event) {
   }
 
   const pointer = getCanvasPointerPosition(event);
+  sampleDuckPointer(activeDuckDrag.samples, event);
   const nextLeft = pointer.x - activeDuckDrag.offsetX;
   const nextTop = pointer.y - activeDuckDrag.offsetY;
 
@@ -2591,7 +2710,13 @@ function handleDuckCanvasPointerMove(event) {
 function handleDuckCanvasPointerUp(event) {
   const drag = activeDuckDrag;
   const released = event.type === "pointerup";
-  releaseDuck(event.pointerId, released);
+  let velocity = null;
+  if (released && drag?.pointerId === event.pointerId) {
+    // Touch input can deliver its last position only on pointerup.
+    handleDuckCanvasPointerMove(event);
+    velocity = duckReleaseVelocity(drag.samples, event.timeStamp);
+  }
+  releaseDuck(event.pointerId, released, velocity);
   if (released && drag?.pointerId === event.pointerId && !drag.duck.collected &&
       !drag.preview && !isPreviewing()) {
     drag.duck.collected = true;
@@ -2878,6 +3003,14 @@ function drawDuckRainFrame(now = performance.now()) {
 
   for (const duck of duckPool) {
     if (duck.isDragged) continue;
+    if (duck.throwMotion) {
+      if (!advanceDuckThrow(duck, now)) {
+        artStore.retain(duck.asset, now);
+        continue;
+      }
+      configureFreshDuckSpawn(duck);
+      restartDuckAnimation(duck, now);
+    }
     let progress = getDuckAnimationProgress(duck, now);
     const top = duck.startTop + duck.fallDistance * progress;
     const overshoot = top - duckCanvasHeight - duckClearance(duck);
@@ -2943,8 +3076,10 @@ function drawDuckRainFrame(now = performance.now()) {
       restartDuckAnimation(duck, now);
       continue;
     }
-    const pose = getDuckVisualState(duck, now);
-    if (pose.top > duckCanvasHeight + duckClearance(duck)) {
+    const finished = duck.throwMotion
+      ? advanceDuckThrow(duck, now)
+      : getDuckVisualState(duck, now).top > duckCanvasHeight + duckClearance(duck);
+    if (finished) {
       visitors.splice(i--, 1);
       foregroundDucks.delete(duck);
       if (duck === superSignDuck) {

@@ -73,7 +73,14 @@ Verweise in `classic/` prüfen.
 ## Bedienung
 
 - Die Enten lassen sich mit der Maus oder einem Finger greifen und ziehen.
-  Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
+  Ein Klick, ein langsames Ablegen oder kurzes Stillhalten vor dem Loslassen
+  lässt die Ente normal weiterfallen. Lässt du sie mit Schwung los, fliegt
+  sie in Richtung der letzten Bewegung. Du kannst sie im Flug wieder fangen.
+  Auch oberhalb des Bildschirms kehrt dieselbe Ente zurück. Erst wenn sie
+  unten oder bei einem kräftigen seitlichen Wurf ganz zur Seite hinausfliegt,
+  endet ihr Fall. Eine Pause hält den Wurf an. In der Pause kannst du die
+  Ente verschieben, ohne sie zu werfen.
+- Der Regler steuert bis zu 150 Enten. Das Zahlenfeld erlaubt bis zu 400
   auf kleinen Bildschirmen und 1.000 ab 921 Pixeln Breite.
 - **Entenregen → Größe nach Tiefe** ist beim Start und nach dem
   Zurücksetzen eingeschaltet. Die hinterste Ente erscheint 60 % kleiner,
@@ -87,6 +94,8 @@ Verweise in `classic/` prüfen.
   Beim Loslassen behalten Schwingen und Drehung auch am unteren Rand
   dasselbe Tempo wie weiter oben. `node tools/check-motion.cjs` vergleicht
   die Flugbahn nach mehrmaligem Greifen in verschiedenen Höhen.
+  `node tools/check-throw.cjs 8177` prüft das Werfen und Fangen per Maus
+  und Touch auf dem lokalen Vorschau-Server.
 - Das Auge blendet die Bedienleisten aus. Ein weiteres Antippen oder Escape
   holt sie zurück. Bei reduzierter Bewegung startet der Regen pausiert.
 - **Entenregen → Leuchtkraft** bietet Aus, Sanft und Kräftig. Unter
@@ -1101,11 +1110,6 @@ im ersten Vergleich 12,75 MB in 33 Anfragen.
 - Zusätzliche Seltenheitsstufen wie „Legendär“ und „Mystisch“ für
   besonders seltene Motive erwägen. Anteile erst mit größerem Katalog
   anhand simulierter Besuche festlegen.
-- Wurfphysik beim Greifen ausprobieren. Die letzte Bewegung vor dem
-  Loslassen bestimmt die Richtung und Geschwindigkeit des Wurfs nach
-  oben oder unten. Nach oben geworfene
-  Enten sollen von selbst zurückfallen, auch wenn sie kurz über den oberen
-  Bildrand fliegen. Nur am unteren Rand endet der Fall.
 - Beim Hosting weitere HTTP-Header für den Schutz vor Einbettung prüfen.
 - Kleine Sammelbelohnungen ohne tägliche Aufgaben überlegen.
 - Statistiken haben niedrige Priorität.

@@ -114,3 +114,44 @@ close(scene.getDuckVisualState(duck, 1400).top - still.top, .4 * distance / prof
 motion.update({ ...frame, time: 4 });
 assert(motion.strike(duck, 1400));
 console.log("Gusts, picking, dragging, pause, sign protection, lightning and pool reuse passed.");
+
+// Drag distance alone must not trigger a throw. Direction comes from the
+// final flick, even when most of the drag was in the opposite direction.
+const gesture = [];
+for (const [time, y] of [[0, 100], [18, 220], [38, 195], [58, 170]]) {
+  scene.sampleDuckPointer(gesture, { timeStamp: time, clientX: 100, clientY: y });
+}
+assert(scene.duckReleaseVelocity(gesture, 58).y < -1000);
+assert.equal(scene.duckReleaseVelocity(gesture, 158), null);
+for (const [duration, dx] of [[8, 4], [80, 19]]) {
+  const samples = [{ time: 0, x: 0, y: 0 }, { time: duration, x: dx, y: 0 }];
+  assert.equal(scene.duckReleaseVelocity(samples, duration), null);
+}
+
+scene.duckCanvasWidth = 1280;
+function launch(vx, vy) {
+  spawn();
+  duck.dragLeft = 640 - duck.size / 2;
+  duck.dragTop = 320 - duck.displayHeight / 2;
+  duck.duration = .6; // The ordinary path ends long before this throw.
+  scene.startDuckThrow(duck, { x: vx, y: vy }, 1000);
+  const { left, top } = scene.getDuckVisualState(duck, 1000);
+  close(left, duck.dragLeft);
+  close(top, duck.dragTop);
+}
+for (const side of [-1, 1]) {
+  launch(side * 4000, 0);
+  assert(scene.advanceDuckThrow(duck, 1580), "Strong horizontal throw did not exit");
+  launch(side * 1700, -3000);
+  assert(!scene.advanceDuckThrow(duck, 1800) && duck.visual.top < -duck.size);
+  assert(!scene.advanceDuckThrow(duck, 2400), "Recycled a returning duck");
+  assert(duck.visual.left > -duck.size && duck.visual.left < scene.duckCanvasWidth);
+}
+launch(0, -2400);
+const apex = 1000 + duck.throwMotion.rise * 1000;
+const high = scene.getDuckVisualState(duck, apex).top;
+assert(scene.getDuckVisualState(duck, apex - 50).top > high);
+assert(scene.getDuckVisualState(duck, apex + 50).top > high);
+spawn();
+assert.equal(duck.throwMotion, null);
+console.log("Release speed, reversal, side exits, apex and throw reset passed.");
