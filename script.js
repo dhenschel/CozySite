@@ -1927,8 +1927,7 @@ function setDuckPath(duck, leftPx, topPx, fallDistance, duration, delay = 0) {
 }
 
 function restartDuckAnimation(duck, now = performance.now()) {
-  // A slider can retime the normal fall while a throw is paused. Preserve
-  // its freeze point until the throw hands back to the ordinary path.
+  // Retiming ordinary rain must not change a paused throw's freeze point.
   if (duck.throwMotion) return;
   duck.animationStartedAt = now;
   duck.animationPausedAt = isRainPaused() ? now : 0;
@@ -2337,23 +2336,15 @@ function startDuckThrow(duck, velocity, now) {
   // the edge unless this was a deliberate sideways throw.
   const room = Math.max(0, (vx < 0 ? x : 1 - x) - .04);
   const coast = sideways || !vx ? .9 : Math.min(.9, 3 * room / Math.abs(vx));
-  const gravity = 3.65;
-  const rise = Math.max(0, -vy / gravity);
-  const lift = .5 * gravity * rise * rise;
-  // A strong upward toss must get back into grabbing range even at the
-  // slowest rain setting. Match acceleration at the apex, then ease out.
-  const drop = rise ? Math.max(.4 * lift, .25 - (y - lift)) : 0;
-  const settle = Math.max(1 - rise, Math.sqrt(6 * drop / gravity));
   duck.throwMotion = {
-    startedAt: now, x, y, vx, vy, coast, sideways, rise, lift, drop, settle,
+    startedAt: now, x, y, vx, vy, coast, sideways,
     angle: duck.currentRotation,
-    speed: duck.fallDistance / duck.duration / duckCanvasHeight,
   };
 }
 
 // A closed-form trajectory keeps picking, drawing and low frame rates in sync.
 // The integral of (1 - t/duration)^2 gives a push that dies away smoothly.
-function throwDistance(speed, t, duration) {
+function horizontalThrowDistance(speed, t, duration) {
   if (!duration) return 0;
   const s = Math.min(1, t / duration);
   return speed * duration * s * (1 - s + s * s / 3);
@@ -2362,17 +2353,12 @@ function throwDistance(speed, t, duration) {
 function positionThrownDuck(duck, visual, now) {
   const m = duck.throwMotion;
   const t = Math.max(0, ((duck.animationPausedAt || now) - m.startedAt) / 1000);
-  const x = m.x + throwDistance(m.vx, t, m.coast);
-  const down = Math.max(0, t - m.rise);
-  const s = Math.min(1, down / m.settle);
-  // Constant gravity on the way up. On the way down, air resistance
-  // brings the duck back to its ordinary fall speed without a hard stop.
-  const lift = t < m.rise ? -m.vy * t * (1 - .5 * t / m.rise) : m.lift;
-  const drop = m.drop * s * s * (3 - 2 * s);
-  const fall = m.speed * (down < m.settle ? down * s * .5 : down - m.settle * .5)
-    + throwDistance(Math.max(0, m.vy), down, m.settle);
+  const x = m.x + horizontalThrowDistance(m.vx, t, m.coast);
+  // Use one arc through the apex and past the release height, independent of rain speed.
+  const gravity = 3.65; // viewport heights per second squared
+  const y = m.y + (m.vy + .5 * gravity * t) * t;
   visual.left = x * duckCanvasWidth - visual.size / 2;
-  visual.top = (m.y - lift + drop + fall) * duckCanvasHeight - visual.displayHeight / 2;
+  visual.top = y * duckCanvasHeight - visual.displayHeight / 2;
   const tilt = Math.min(1, t / .9);
   const lean = duck.spawnMode === "super-sign" ? 0 : clamp(m.vx * 12, -32, 32);
   visual.rotation = m.angle + lean * 6.75 * tilt * (1 - tilt) ** 2;
@@ -2384,15 +2370,8 @@ function advanceDuckThrow(duck, now) {
   const pose = getDuckVisualState(duck, now);
   if (duck.animationPausedAt) return false;
   const clearance = duckClearance(duck);
-  if (pose.top > duckCanvasHeight + clearance ||
-      (m.sideways && (pose.left > duckCanvasWidth + clearance || pose.left + pose.size < -clearance))) {
-    return true;
-  }
-  if (now - m.startedAt >= 1000 * (m.rise + m.settle)) {
-    duck.throwMotion = null;
-    continueDuckMotion(duck, pose.left, pose.top, pose.rotation, now);
-  }
-  return false;
+  return pose.top > duckCanvasHeight + clearance ||
+    (m.sideways && (pose.left > duckCanvasWidth + clearance || pose.left + pose.size < -clearance));
 }
 
 function releaseDuck(pointerId, keepInFront = false, velocity = null) {

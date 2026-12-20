@@ -129,11 +129,11 @@ for (const [duration, dx] of [[8, 4], [80, 19]]) {
 }
 
 scene.duckCanvasWidth = 1280;
-function launch(vx, vy) {
+function launch(vx, vy, duration = .6) {
   spawn();
   duck.dragLeft = 640 - duck.size / 2;
   duck.dragTop = 320 - duck.displayHeight / 2;
-  duck.duration = .6; // The ordinary path ends long before this throw.
+  duck.duration = duration;
   scene.startDuckThrow(duck, { x: vx, y: vy }, 1000);
   const { left, top } = scene.getDuckVisualState(duck, 1000);
   close(left, duck.dragLeft);
@@ -147,11 +147,27 @@ for (const side of [-1, 1]) {
   assert(!scene.advanceDuckThrow(duck, 2400), "Recycled a returning duck");
   assert(duck.visual.left > -duck.size && duck.visual.left < scene.duckCanvasWidth);
 }
-launch(0, -2400);
-const apex = 1000 + duck.throwMotion.rise * 1000;
-const high = scene.getDuckVisualState(duck, apex).top;
-assert(scene.getDuckVisualState(duck, apex - 50).top > high);
-assert(scene.getDuckVisualState(duck, apex + 50).top > high);
+// The same throw must cross its release height at the same speed on the
+// way back, regardless of the rain speed or whether the apex was visible.
+const gravity = 3.65 * scene.duckCanvasHeight;
+const topAt = time => scene.getDuckVisualState(duck, time).top;
+for (const speed of [900, 2400]) {
+  for (const duration of [.6, 14]) {
+    launch(0, -speed, duration);
+    const start = topAt(1000);
+    const apex = 1000 + 1000 * speed / gravity;
+    const crossing = 1000 + 2000 * speed / gravity;
+    assert(!scene.advanceDuckThrow(duck, apex));
+    const high = topAt(apex);
+    assert(topAt(apex - 50) > high && topAt(apex + 50) > high);
+    assert(!scene.advanceDuckThrow(duck, crossing));
+    close(topAt(crossing), start);
+    close((topAt(crossing + 50) - topAt(crossing - 50)) / .1, speed);
+    assert(topAt(crossing + 100) - start > start - topAt(crossing - 100));
+    assert(!scene.advanceDuckThrow(duck, crossing + 150) && duck.throwMotion);
+    assert(scene.advanceDuckThrow(duck, crossing + 500), "Did not exit below the screen");
+  }
+}
 spawn();
 assert.equal(duck.throwMotion, null);
-console.log("Release speed, reversal, side exits, apex and throw reset passed.");
+console.log("Release speed, reversal, side exits, continuous acceleration and throw reset passed.");
