@@ -116,7 +116,7 @@ function createRainRenderer(canvas, onFailure, deferCompilation = false) {
       out vec3 uv;
       out float opacity;
       out float haze;
-      out vec3 halo;
+      out vec4 halo;
       void main() {
         float c = cos(angleLayerAlphaHaze.x);
         float s = sin(angleLayerAlphaHaze.x);
@@ -124,16 +124,16 @@ function createRainRenderer(canvas, onFailure, deferCompilation = false) {
         vec2 point = rect.xy + mat2(c, s, -s, c) * local;
         gl_Position = vec4(point / viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
         uv = vec3(corner, angleLayerAlphaHaze.y);
-        halo = vec3(0.0, 0.0, -1.0);
+        halo = vec4(0.0, 0.0, -1.0, 0.0);
         if (light > 0.0) {
           // Sample just the unlit body, with the original Photoshop offset.
           vec2 pos = corner * 1229.0;
-          vec2 inset = light > 2.0 ? vec2(136.0, 129.0) : vec2(139.0);
+          vec2 inset = light == 3.0 || light == 4.0 ? vec2(136.0, 129.0) : vec2(139.0);
           uv.xy = (pos - inset) / 950.0;
-          bool strong = light == 2.0 || light == 4.0;
+          bool strong = light == 2.0 || light == 4.0 || light == 6.0;
           vec2 center = strong ? vec2(632.5, 618.5) : vec2(623.5, 606.5);
           float radius = strong ? 416.5 : 547.0;
-          halo = vec3((pos - center) / radius, strong ? 193.5 / radius : 0.0);
+          halo = vec4((pos - center) / radius, strong ? 193.5 / radius : 0.0, light > 4.0 ? radius : 0.0);
         }
         opacity = angleLayerAlphaHaze.z;
         haze = angleLayerAlphaHaze.w;
@@ -143,7 +143,7 @@ function createRainRenderer(canvas, onFailure, deferCompilation = false) {
       ${banks.map(bank => `uniform highp sampler2DArray ${bank.sampler};`).join("\n")}
       uniform vec3 hazeColor;
       uniform vec3 lightColor;
-      in vec3 halo;
+      in vec4 halo;
       in vec3 uv;
       in float opacity;
       in float haze;
@@ -160,8 +160,11 @@ function createRainRenderer(canvas, onFailure, deferCompilation = false) {
         if (halo.z >= 0.0) {
           // Clamp-to-edge must not streak a wing into the light.
           if (any(greaterThan(abs(uv.xy - 0.5), vec2(0.5)))) color = vec4(0.0);
-          float t = clamp(length(halo.xy) - halo.z, 0.0, 1.0);
+          float r = length(halo.xy);
+          float t = clamp(r - halo.z, 0.0, 1.0);
           float alpha = (1.0 - t * (0.5 + t * (1.5 - t))) * (1.0 - color.a);
+          // Leave the sky visible through the ice. Only its rim catches the light.
+          if (halo.w > 0.0) alpha *= smoothstep(350.0, 455.0, r * halo.w);
           color += vec4(lightColor, 1.0) * alpha;
         }
         color *= opacity;
@@ -481,8 +484,8 @@ function createRainGlow(maxMaskSize = 512) {
   ];
   const halos = new Map();
 
-  function halo(level, size, color) {
-    const key = size * 2 + level;
+  function halo(level, size, color, rim) {
+    const key = size * 4 + level + (rim ? 2 : 0);
     const cached = halos.get(key);
     if (cached) {
       if (cached.color !== color) {
@@ -512,7 +515,8 @@ function createRainGlow(maxMaskSize = 512) {
         data[i] = rgb >> 16;
         data[i + 1] = (rgb >> 8) & 255;
         data[i + 2] = rgb & 255;
-        data[i + 3] = 255 * (1 - t * (.5 + t * (1.5 - t)));
+        const edge = rim ? Math.max(0, Math.min(1, (r - 350) / 105)) : 1;
+        data[i + 3] = 255 * (1 - t * (.5 + t * (1.5 - t))) * edge * edge * (3 - 2 * edge);
       }
     }
     ctx.putImageData(layer, 0, 0);
@@ -521,21 +525,22 @@ function createRainGlow(maxMaskSize = 512) {
   }
 
   return function glowingImage(body, level, family, color = "#e8c93c") {
+    const rim = family === "xmas_ice_duck";
     const x = (family === "shaker_duck" ? 136 : 139) / 1229;
     const y = (family === "shaker_duck" ? 129 : 139) / 1229;
     const span = 950 / 1229;
     return {
       body, x, y, span, color,
-      light: level + (family === "shaker_duck" ? 2 : 0),
+      light: level + (rim ? 4 : family === "shaker_duck" ? 2 : 0),
       paintSprite(ctx, size) {
         // Only the smooth gradient needs scaling. Avoid keeping separate
         // 1024 and 1229 px masks of each strength for a few close-ups.
         if (size > maxMaskSize) {
           const quality = ctx.imageSmoothingQuality;
           ctx.imageSmoothingQuality = "low";
-          ctx.drawImage(halo(level, maxMaskSize, this.color), 0, 0, size, size);
+          ctx.drawImage(halo(level, maxMaskSize, this.color, rim), 0, 0, size, size);
           ctx.imageSmoothingQuality = quality;
-        } else ctx.drawImage(halo(level, size, this.color), 0, 0);
+        } else ctx.drawImage(halo(level, size, this.color, rim), 0, 0);
         ctx.drawImage(body, x * size, y * size, span * size, span * size);
       },
     };

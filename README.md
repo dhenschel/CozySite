@@ -28,10 +28,12 @@ Die drei verlinkten HTML-Dateien können jeweils einzeln geöffnet werden.
 
 **Verstecktes Testmenü**
 
-Auf der [lokalen Startseite](http://127.0.0.1:8173/) **Strg + Alt + P**
-drücken oder in den Einstellungen dreimal zügig auf die Überschrift tippen.
-Das Menü lädt erst dann. Es listet die Sonderenten aus dem Katalog auf
-und bietet für jedes Super-Event eine eigene Taste. Escape schließt es.
+Auf der [lokalen Startseite](http://127.0.0.1:8173/) innerhalb von vier
+Sekunden **achtmal auf den Einstellungen-Knopf** in der unteren Leiste
+drücken. Alternativ die Einstellungen öffnen und achtmal auf die Überschrift
+tippen. Bei einem Wechsel des Ziels beginnt die Zählung von vorn.
+Das Menü lädt erst dann. Es enthält die normalen und weihnachtlichen
+Sonderenten und eine Taste für jedes Super-Event. Escape schließt es.
 
 Mit **Ente zeigen** erscheint ein einzelnes Motiv im oberen Bilddrittel.
 Zum Prüfen von Details den Regen vorher pausieren. Die Vorschauente lässt
@@ -169,7 +171,7 @@ zufällig einen Abstand aus dem jeweiligen Bereich.
 | Was erscheint? | Aktive Zeit zwischen zwei Terminen | Durchschnitt |
 | --- | --- | --- |
 | Eine Sonderente | 30 bis 150 Sekunden | 90 Sekunden |
-| Eines von vier Super-Events | 10 bis 30 Minuten | 20 Minuten |
+| Eines von fünf Super-Events | 10 bis 30 Minuten | 20 Minuten |
 
 Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der
@@ -210,6 +212,43 @@ Zehn Sekunden auf **Besondere Enten** schalten die Vorschau ein oder aus.
 Zehn Sekunden auf **Super-Events** starten eine zufällige Eventvorschau.
 Vorschauen bringen keine Funde. Auch beim Beenden der Vorschau bleiben
 ihre bereits sichtbaren Enten für den Rest ihres Falls vom Sammeln ausgenommen.
+
+### Weihnachten
+
+Weihnachten kann das ganze Jahr über als zufälliges Super-Event erscheinen.
+Die fünf Events sind gleich wahrscheinlich. Bei reduzierter Bewegung
+entfällt der Sturzflug und die vier übrigen teilen sich die Auswahl.
+Die Schneeflocken und die Bilder für den Weihnachtsregen laden erst bei
+Bedarf. Das Event dauert rund 63 Sekunden aktive Zeit. Beim Pausieren, im
+Sammelbuch, im Suchspiel und in ausgeblendeten Tabs bleibt auch der Schnee
+stehen. Escape oder das Abschalten der Super-Events lässt ihn ausklingen.
+
+Die drei Seltenheiten bestimmen, wie ein Weihnachtsmotiv ins Bild kommt.
+
+| Seltenheit | Bisherige Motive | Ablauf pro Weihnachtsevent |
+| --- | --- | --- |
+| Ungewöhnlich | Weihnachtsmütze, Zuckerstange, Weihnachtspulli | Der Schneefall verwandelt den normalen Schwarm schrittweise. Bis zu acht unterschiedliche Motive werden für den jeweiligen Durchlauf ausgelost. |
+| Selten | Winterkleidung, Schneemann | Drei einzelne Besuche nach 9, 23 und 38 Sekunden. Erst wenn alle Motive einmal gezogen wurden, beginnt die Auswahl von vorn. |
+| Sehr selten | Eiswürfel | Eine einzige Auslosung mit einer Chance von 1 zu 3. Bei Erfolg kommt genau eine Ente zwischen Sekunde 15 und 33. Weitere Motive dieser Stufe teilen sich die Chance. |
+
+Der Schalter **Besondere Enten** gilt weiterhin für den normalen Regen.
+Größe, Anzahl, Tempo und Zurücksetzen lösen keine neue Weihnachtsziehung
+aus. Gegriffene Enten behalten ihr Motiv bis zum Ende ihres Falls. Im
+Testmenü kann man den Eiswürfel auch einzeln aufrufen. Testenten zählen
+selbst nach dem Ende der Vorschau nicht im Sammelbuch.
+
+Für den Eiswürfel dient eine Ansicht leicht von oben mit zwei sichtbaren
+Seitenflächen und einer vorderen senkrechten Kante als Vorlage. Wichtig
+sind echte halbtransparente Pixel in den freien Eisflächen. Die Ente selbst
+bleibt deckend. Die vier WebP-Größen übernehmen den Alphakanal des PNG.
+Für `xmas_ice_duck` begrenzen beide Renderer den Glow auf den Rand.
+Dadurch kann man auch nachts noch andere Enten hinter dem Eis erkennen.
+
+Für die erste Auswahl wurden `christmas_duck.png`, `candy_cane_beak_duck.png`,
+`christmas_sweater_duck_v3.png`, `winter_duck.png` und
+`snowman_carrot_duck_v3.png` sowie eine neue Eiszeichnung verwendet.
+Die eigenständigen Vorlagen der Website heißen `xmas_*_duck.png`.
+Die alten Entwürfe müssen für die Website nicht mitgeliefert werden.
 
 ### Sturzflug
 
@@ -252,8 +291,10 @@ Im Suchspiel gibt es keine Sammelfunde. Über das Buchsymbol in der unteren
 Leiste lassen sich die Motive ansehen. Die Farbe der Nummer entspricht
 der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Seite,
 Escape schließt das Buch. Währenddessen pausiert der Regen. Ein neuer Fund
-erscheint zuerst groß und fliegt anschließend zum Buch. Dessen Seiten
-wechseln auf einer gleichbleibenden Fläche. Bei schnellem Blättern laden
+erscheint zuerst groß und fliegt anschließend zum Buch. Die Reiter
+**Klassik** und **Weihnachten** zeigen jeweils den Fortschritt ihrer
+Kollektion. Beim Umblättern dreht sich ein ganzes Blatt mit Vorder- und
+Rückseite um die Bindung. Bei schnellem Blättern laden
 die Bilder der Zielseite erst nach einer kurzen Pause. Mit reduzierter
 Bewegung entfallen Flug und Drehung.
 
@@ -338,6 +379,17 @@ zunächst eine Vorschau. `--write` führt den Import aus.
 
 ```sh
 node tools/ducks.cjs add "mond.png" --de "Mondente" --en "Moon duck" --fr "Canard lunaire" --es "Pato lunar" --id mond --family mond_duck --rarity rare --blink 5
+```
+
+Für die Weihnachtskollektion in der Werkstatt **Weihnachten** auswählen
+oder beim Import eines einzelnen PNG oder Pakets `--collection christmas`
+ergänzen. Der Katalog steuert Buch, Testmenü und Event gemeinsam. Die
+Sammel-ID bleibt auch bei späteren Änderungen am Bild oder der Seltenheit
+gleich. Als Beispiel eignet sich die folgende Vorschau für eine weitere
+ungewöhnliche Ente.
+
+```sh
+node tools/ducks.cjs add "rentier.png" --collection christmas --rarity uncommon --id xmas-rentier --family xmas_rentier_duck --de "Rentierente" --en "Reindeer duck" --fr "Canard renne" --es "Pato reno"
 ```
 
 - Der Import legt das PNG unter `images/ducks/non_glowing_version/` und

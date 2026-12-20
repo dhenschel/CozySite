@@ -31,7 +31,7 @@ const DISTANT_SCALE = .4;
 const DAY_HAZE = [143, 206, 243];
 const NIGHT_HAZE = [54, 80, 135];
 const encounterClock = createEncounterClock();
-const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign", "fall"];
+const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign", "fall", "christmas"];
 const GUARDIAN_EVENT_FAMILY_KEY = "real_duck";
 const GUARDIAN_EVENT_BLACK_FADE_MS = 4200;
 const GUARDIAN_EVENT_DUCK_FADE_MS = 3200;
@@ -164,6 +164,7 @@ let attentionPopupTriggered = false;
 let attentionPopupPending = false;
 let guardianEventActive = false;
 let fallEventActive = false;
+let christmasEvent = null;
 const fallPreview = previewParams?.get("event") === "fall"
   ? document.createElement("button") : null;
 let guardianEventRunId = 0;
@@ -244,7 +245,7 @@ function createDuckAssetSet(folder, suffix = "") {
     return createDuckAsset(`${folder}/${key}${suffix}`, suffix ? 1229 : 950);
   };
   const base = assetFor("duck");
-  const specials = SPECIAL_DUCKS.map(({ family }) => [family, assetFor(family)]);
+  const specials = [...SPECIAL_DUCKS, ...CHRISTMAS_DUCKS].map(({ family }) => [family, assetFor(family)]);
   return {
     baseKey: "duck",
     base,
@@ -480,6 +481,8 @@ function saveDuckVisibility() {
 }
 
 function visibleRainFamily(family) {
+  // Seasonal outfits and visitors belong to Super-Events, with their own clock.
+  if (DUCK_BY_FAMILY.get(family)?.collection === "christmas") return family;
   if (family === "duck" || !areSpecialDucksEnabled()) return "duck";
   return isDuckHidden(DUCK_BY_FAMILY.get(family)) ? "duck" : family;
 }
@@ -548,7 +551,7 @@ function getDuckSizeForMode(logicalSize, asset, familyKey, mode = "normal") {
 }
 
 function hasActiveSuperEvent() {
-  return fallEventActive || guardianEventActive || visionEventActive || superSignDuck !== null;
+  return !!christmasEvent || fallEventActive || guardianEventActive || visionEventActive || superSignDuck !== null;
 }
 
 function isVisionNumberDuckFamilyKey(familyKey) {
@@ -595,6 +598,7 @@ function triggerSecretSpecialDucksVibration() {
 function finishEvent() {
   if (eventPreviewActive) {
     eventPreviewActive = false;
+    if (fallPreview) fallPreview.hidden = false;
     syncCollectionHint();
   }
   flushDeferredAttentionPopup();
@@ -609,6 +613,11 @@ function startSuperEvent(preview = false, requestedType = null) {
   if (preview) syncCollectionHint();
   const choices = reducedMotion.matches ? SUPER_EVENT_TYPES.filter(type => type !== "fall") : SUPER_EVENT_TYPES;
   const type = requestedType ?? choices[Math.floor(Math.random() * choices.length)];
+  if (fallPreview) fallPreview.hidden = type !== "fall";
+  if (type === "christmas") {
+    void startChristmasEvent(preview);
+    return true;
+  }
   if (type === "fall") {
     void triggerFallEvent(previewFall).finally(finishEvent);
     return true;
@@ -635,6 +644,50 @@ function startSuperEvent(preview = false, requestedType = null) {
   return true;
 }
 
+async function startChristmasEvent(preview) {
+  // Reserve the slot during the download, without freezing the current rain.
+  const pending = {};
+  christmasEvent = pending;
+  let timeout;
+  try {
+    const begin = await Promise.race([
+      import("./winter.js?v=1").then(async winter => {
+        const outfits = await winter.prepareChristmas();
+        return () => winter.startChristmas(preview, outfits);
+      }),
+      new Promise(resolve => { timeout = setTimeout(resolve, 12000); }),
+    ]);
+    if (christmasEvent !== pending) return;
+    if (!begin) throw Error("Christmas art timed out");
+    christmasEvent = begin();
+    requestDuckFrame();
+  } catch (error) {
+    if (christmasEvent !== pending) return;
+    console.warn("CozySite: Christmas unavailable", error);
+    christmasEvent = null;
+    finishEvent();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function stopChristmasEvent() {
+  if (!christmasEvent) return;
+  if (christmasEvent.stop) christmasEvent.stop();
+  else {
+    christmasEvent = null;
+    finishEvent();
+  }
+}
+
+function addVisitor(family, preview, now) {
+  const duck = createCanvasDuck();
+  configureFreshDuckSpawn(duck, null, 0, family);
+  duck.preview = preview;
+  restartDuckAnimation(duck, now);
+  visitors.push(duck);
+}
+
 function advanceEncounters(now, paused) {
   if (paused || fallPreview || glowDialog?.open || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
     encounterClock.pause();
@@ -646,10 +699,7 @@ function advanceEncounters(now, paused) {
   } else if (due === "special") {
     const entry = pickSpecialEntry();
     if (!entry || isDuckHidden(entry)) return;
-    const duck = createCanvasDuck();
-    configureFreshDuckSpawn(duck, null, 0, entry.family);
-    restartDuckAnimation(duck, now);
-    visitors.push(duck);
+    addVisitor(entry.family, false, now);
   }
 }
 
@@ -746,8 +796,10 @@ function createDuckMotionProfile(logicalSize, familyKey) {
   // Ordinary respawns cannot roll a rare motif or start an event. Only the
   // explicit long-press preview replaces the regular ducks in the pool.
   const numbers = numberedDuckRainMode && !familyKey;
-  const preview = numbers ? eventPreviewActive : !familyKey && specialDucksOnlyMode;
-  if (!numbers && preview && visibleSpecialDucks.length) {
+  const costume = !familyKey && christmasEvent?.outfit?.();
+  const preview = numbers || costume ? eventPreviewActive : !familyKey && specialDucksOnlyMode;
+  if (costume) familyKey = costume;
+  else if (!numbers && preview && visibleSpecialDucks.length) {
     familyKey = visibleSpecialDucks[Math.floor(Math.random() * visibleSpecialDucks.length)].family;
   }
   const normalFamilyKey = familyKey || "duck";
@@ -1823,6 +1875,7 @@ function applyDuckMotionProfile(duck, profile) {
   // A pool slot can be reused for another fall of the very same motif.
   duck.collected = false;
   duck.preview = profile.preview;
+  duck.costumeChange = null;
   duck.scaleTransition = null;
   foregroundDucks.delete(duck);
   setDuckDepth(duck, mode === "super-sign" ? 1 : duck.slotScale);
@@ -2225,6 +2278,7 @@ function renderDucks(reset = false) {
 
 function pauseDuckAnimationClocks() {
   encounterClock.pause();
+  christmasEvent?.pause?.();
   lastBlinkFrame = 0;
   syncCirrus(true);
   sampleStart = 0;
@@ -2469,7 +2523,7 @@ function markHiddenDucks(now) {
     const duck = duckPool[i];
     duck.occluded = false;
     duck.clipWidth = 0;
-    if (duck.isDragged || foregroundDucks.has(duck) || duck.spawnMode === "super-sign" || !duck.asset.image) continue;
+    if (duck.isDragged || duck.costumeChange || foregroundDucks.has(duck) || duck.spawnMode === "super-sign" || !duck.asset.image) continue;
     const pose = duck.visual;
     const x = (pose.left + pose.size / 2) / tile;
     const y = (pose.top + pose.displayHeight / 2) / tile;
@@ -2577,8 +2631,16 @@ function drawBlink(duck, x, y, size, angle, haze) {
   blink(drawLid, eyes, (blinkClock - duck.nextBlink) / duration, x, y, size, angle, haze, style, duck.winkRight);
 }
 
-function drawDuckToCanvas(duck, now, favorite = false) {
-
+function drawDuckToCanvas(duck, now, favorite = false, layer = null, opacity = 1) {
+  // Only the handful of birds crossing the snow front need a second sprite.
+  if (duck.costumeChange && !layer) {
+    const { from, to, mix } = duck.costumeChange;
+    const assets = getActiveDuckAssetSet().byKey;
+    drawDuckToCanvas(duck, now, favorite, assets[from], 1 - mix * mix);
+    drawDuckToCanvas(duck, now, favorite, assets[to], mix * (2 - mix));
+    return;
+  }
+  const asset = layer || duck.asset;
   const pose = duck.visual;
   const x = pose.left + pose.size / 2;
   const y = pose.top + pose.displayHeight / 2;
@@ -2597,16 +2659,16 @@ function drawDuckToCanvas(duck, now, favorite = false) {
   const priority = favorite || duck.isDragged || duck.spawnMode === "super-sign";
   const front = priority || foregroundDucks.has(duck);
   const ratio = duckDevicePixelRatio;
-  const body = duck.asset.body || duck.asset;
-  const bodySize = pose.size * scale * 950 / duck.asset.sourceWidth;
+  const body = asset.body || asset;
+  const bodySize = pose.size * scale * 950 / asset.sourceWidth;
   if (body.glows) artStore.need(body, bodySize * ratio, priority);
-  if (!duck.asset.image) return;
-  const mayBlink = blinkToggle.checked && blinkClock >= duck.nextBlink;
+  if (!asset.image) return;
+  const mayBlink = !layer && blinkToggle.checked && blinkClock >= duck.nextBlink;
   if (rainRenderer) {
-    rainRenderer.draw(duck.asset, x, y, pose.size * scale, pose.displayHeight * scale, angle, 1, haze, priority);
+    rainRenderer.draw(asset, x, y, pose.size * scale, pose.displayHeight * scale, angle, opacity, haze, priority);
   } else {
-    const image = getDuckSprite(duck.asset, pose.size * scale, haze, priority ? 1229 : duckSpriteLimit);
-    if (cacheRotations && !front && pose.size === pose.displayHeight &&
+    const image = getDuckSprite(asset, pose.size * scale, haze, priority ? 1229 : duckSpriteLimit);
+    if (!layer && cacheRotations && !front && pose.size === pose.displayHeight &&
         drawCachedRotation(duck, image, x * ratio, y * ratio, pose.size * scale * ratio, angle)) {
       if (mayBlink) drawBlink(duck, x, y, bodySize, angle, haze);
       return;
@@ -2614,7 +2676,9 @@ function drawDuckToCanvas(duck, now, favorite = false) {
     const cos = Math.cos(angle) * ratio * scale;
     const sin = Math.sin(angle) * ratio * scale;
     duckContext.setTransform(cos, sin, -sin, cos, x * ratio, y * ratio);
+    if (layer) duckContext.globalAlpha = opacity;
     duckContext.drawImage(image, -pose.size / 2, -pose.displayHeight / 2, pose.size, pose.displayHeight);
+    if (layer) duckContext.globalAlpha = 1;
   }
   if (mayBlink) drawBlink(duck, x, y, bodySize, angle, haze);
 }
@@ -2658,6 +2722,10 @@ function drawDuckRainFrame(now = performance.now()) {
   const night = nightModeToggle.checked;
   if (!paused) measureRainCadence(now);
   advanceEncounters(now, paused);
+  if (christmasEvent?.update && !christmasEvent.update(now, paused, night, skySettings.skyStyle)) {
+    christmasEvent = null;
+    finishEvent();
+  }
   if (resizeRainSurface) prepareRainSurface();
   if (rainRenderer) {
     rainRenderer.begin(duckCanvasWidth, duckCanvasHeight, night ? NIGHT_HAZE : DAY_HAZE, lightRgb);
@@ -2923,6 +2991,8 @@ document.addEventListener("keydown", (event) => {
   } else if (!glassCard.inert) {
     setPanelExpanded(false);
     panelToggle.focus();
+  } else if (!glowDialog?.open) {
+    stopChristmasEvent();
   }
 });
 const tabs = document.querySelectorAll(".tabs button");
@@ -3097,6 +3167,10 @@ specialDucksToggle.addEventListener("click", (event) => {
   event.stopPropagation();
 });
 
+superEventsToggle.addEventListener("change", () => {
+  if (!superEventsToggle.checked) stopChristmasEvent();
+});
+
 superEventsToggleRow.addEventListener("pointerdown", (event) => {
   if ((event.pointerType === "mouse" && event.button !== 0) || superEventsHoldTimeoutId) {
     return;
@@ -3168,16 +3242,34 @@ if (fallPreview) {
 }
 if (previewParams) {
   const openPreview = () => import("./tools/preview-menu.js").then(menu => menu.openPreview());
-  let taps = 0, lastTap = 0;
-  document.getElementById("panelTitle").addEventListener("click", () => {
+  // Keep the heading and use native button clicks for touch, mouse and keyboard.
+  const title = document.getElementById("panelTitle");
+  const titleButton = document.createElement("button");
+  titleButton.type = "button";
+  titleButton.dataset.i18n = title.dataset.i18n;
+  delete title.dataset.i18n;
+  title.replaceChildren(titleButton);
+  for (const button of [panelToggle, titleButton]) {
+    button.setAttribute("aria-description", "Achtmal in vier Sekunden für die lokale Vorschau drücken.");
+    button.addEventListener("keydown", event => {
+      if (event.repeat && event.key === "Enter") event.preventDefault();
+    });
+  }
+
+  let previousTarget = null, taps = [];
+  document.addEventListener("click", event => {
+    const target = event.target.closest("#panelToggle, #panelTitle");
+    if (target !== previousTarget) taps = [];
+    previousTarget = target;
+    if (!target) return;
     const now = performance.now();
-    taps = now - lastTap < 600 ? taps + 1 : 1;
-    lastTap = now;
-    if (taps === 3) openPreview();
-  });
-  document.addEventListener("keydown", event => {
-    if (!event.repeat && event.ctrlKey && event.altKey && event.code === "KeyP") openPreview();
-  });
+    taps = taps.filter(time => now - time <= 4000);
+    taps.push(now);
+    if (taps.length === 8) {
+      taps = [];
+      openPreview();
+    }
+  }, true);
 }
 syncLanguage(language);
 setRainPaused(reducedMotion.matches);

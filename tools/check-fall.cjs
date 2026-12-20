@@ -141,12 +141,27 @@ async function localMenu(browser) {
   const page = await browser.newPage({ reducedMotion: "reduce", hasTouch: true, viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(7500);
   const menu = page.getByRole("dialog", { name: "Lokale Vorschau" });
+  const toggle = page.locator("#panelToggle"), title = page.locator("#panelTitle");
   await page.goto(home, { waitUntil: "networkidle" });
-  await page.tap("#panelToggle");
-  await page.locator("#panelTitle").click({ clickCount: 3 });
+  // The tap opening settings must not count towards the heading gesture.
+  await toggle.tap();
+  for (let i = 0; i < 7; i++) await title.tap();
+  assert.equal(await menu.count(), 0);
+  await title.tap();
+  await menu.waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+
+  // Holding a key is a single press, even when the OS auto-repeats it.
+  await toggle.focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await menu.count(), 0);
+  for (let i = 0; i < 8; i++) await title.locator("button").press("Space");
   await menu.waitFor();
   assert.deepEqual(await menu.locator("select option").evaluateAll(opts => opts.map(o => o.value)),
-    await page.evaluate(() => SPECIAL_DUCKS.map(d => d.family)));
+    await page.evaluate(() => [...SPECIAL_DUCKS, ...CHRISTMAS_DUCKS].map(d => d.family)));
   await menu.locator("select").selectOption("back_duck");
   await menu.getByText("Ente zeigen").tap();
   await page.waitForFunction(() => visitors[0]?.visual.size && visitors[0].asset.image);
@@ -155,7 +170,9 @@ async function localMenu(browser) {
   assert(await page.evaluate(() => isRainPaused() && foregroundDucks.has(visitors[0]) &&
     visitors[0].familyKey === "back_duck" && !localStorage.getItem("cozysite.ducks.ruecken")));
   await page.click("#pauseToggle");
-  await page.keyboard.press("Control+Alt+p");
+  for (let i = 0; i < 7; i++) await toggle.tap();
+  assert.equal(await menu.count(), 0);
+  await toggle.tap();
   await menu.getByText("Du bist toll").click();
   await page.waitForFunction(() => eventPreviewActive && superSignDuck?.preview);
 
@@ -165,7 +182,10 @@ async function localMenu(browser) {
     await route.fulfill({ response: await page.request.get(home + path.slice(1)) });
   });
   await page.goto("https://cozy.invalid/?event=fall&glow=file", { waitUntil: "networkidle" });
-  await page.keyboard.press("Control+Alt+p");
+  await toggle.click({ clickCount: 8 });
+  await toggle.click();
+  await title.click({ clickCount: 8 });
+  assert.equal(await title.locator("button").count(), 0);
   assert(await page.evaluate(() => !fallPreview && !glowTrial && !startSuperEvent(true, "fall") &&
     !performance.getEntriesByType("resource").some(r => r.name.includes("preview-menu.js"))));
   assert.equal(await menu.count(), 0);

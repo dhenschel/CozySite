@@ -109,6 +109,21 @@ async function run(browser) {
         report.push({family, level, delta, shader, tint});
       }
     }
+    // Sample the top facet inside the transparent cube. The rim may glow,
+    // but changing strength must not fill in the sky behind that facet.
+    const ice = await read("512/xmas_ice_duck");
+    const iceReports = [];
+    for (const level of [1, 2]) {
+      const sprite = glow(ice, level, "xmas_ice_duck");
+      const cpu = pixels(sprite);
+      const shader = gl && difference(cpu, gpu(sprite), true);
+      const alpha = cpu[(128 * side + side / 2) * 4 + 3];
+      iceReports.push({alpha, shader});
+    }
+    if (iceReports[0].alpha !== iceReports[1].alpha || iceReports.some(({ alpha, shader }) =>
+      alpha < 20 || alpha > 220 || (shader && shader.some(value => value > 2)))) {
+      throw Error("Ice transparency or GPU mismatch: " + JSON.stringify(iceReports));
+    }
     renderer?.dispose();
     return report;
   });

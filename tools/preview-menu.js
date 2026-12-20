@@ -1,9 +1,13 @@
 // Loaded on demand by the loopback preview. Nothing here is published by Pages.
 const labels = {
   vision: "Sehtest", guardian: "Nachtwache", "super-sign": "Du bist toll", fall: "Sturzflug",
+  christmas: "Weihnachten",
 };
 
 function showDuck(family) {
+  // An old ?event=fall tab otherwise covers the selected artwork with its
+  // central button. The flight is still available in this menu.
+  if (fallPreview) fallPreview.hidden = true;
   const duck = createCanvasDuck();
   configureFreshDuckSpawn(duck, null, 0, family);
   duck.preview = true;
@@ -35,7 +39,11 @@ export function openPreview() {
   select.setAttribute("aria-label", "Besondere Ente");
   Object.assign(select.style, { width: "100%", padding: "10px", background: "var(--soft)",
     border: "2px solid var(--edge)", borderRadius: "16px" });
-  for (const duck of SPECIAL_DUCKS) select.add(new Option(duck.names.de, duck.family));
+  for (const [label, entries] of [["Klassik", SPECIAL_DUCKS], ["Weihnachten", CHRISTMAS_DUCKS]]) {
+    const group = add("optgroup", "", select);
+    group.label = label;
+    for (const duck of entries) group.append(new Option(duck.names.de, duck.family));
+  }
   const spawn = add("button", "Ente zeigen");
   spawn.className = "primary";
   spawn.style.marginBlock = "12px 24px";
@@ -47,6 +55,7 @@ export function openPreview() {
   Object.assign(events.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", margin: "10px 0" });
   for (const type of SUPER_EVENT_TYPES) {
     const button = add("button", labels[type] || type, events);
+    if (type === "christmas") button.style.gridColumn = "1 / -1";
     button.style.backgroundColor = "var(--soft)";
     button.disabled = paused && type !== "fall";
     button.onclick = () => dialog.close(type);
