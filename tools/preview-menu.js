@@ -12,7 +12,10 @@ function showDuck(family) {
   configureFreshDuckSpawn(duck, null, 0, family);
   duck.preview = true;
   // Start inside the frame so the artwork can also be inspected while paused.
-  setDuckPath(duck, (duckCanvasWidth - duck.size) / 2, duckCanvasHeight * .3 - duck.displayHeight / 2,
+  const ice = family === "xmas_ice_duck";
+  const x = duckCanvasWidth / 2 - (ice ? getDuckDrift(duck, 0) : 0);
+  const y = duckCanvasHeight * (ice ? .5 : .3);
+  setDuckPath(duck, x - duck.size / 2, y - duck.displayHeight / 2,
     duckCanvasHeight + duck.size, duck.duration);
   restartDuckAnimation(duck);
   visitors.push(duck);

@@ -3,6 +3,55 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const port = Number(process.argv[2] || 8177);
+
+async function checkIceSize(page) {
+  await page.evaluate(() => {
+    setRainPaused(true);
+    Object.assign(state, { count: 2, size: 82, sizeVariance: 0, rotation: 0, rotationVariance: 0 });
+    renderDucks(true);
+  });
+  await page.locator("#panelToggle").click({clickCount: 8});
+  await page.locator('select[aria-label="Besondere Ente"]').selectOption("xmas_ice_duck");
+  await page.getByRole("button", {name: "Ente zeigen"}).click();
+  await page.waitForFunction(() => visitors.at(-1)?.asset.image);
+  const check = async (side, level) => {
+    const result = await page.evaluate(level => {
+      if (level !== undefined) {
+        glowLevelInput.value = String(level);
+        glowLevelInput.dispatchEvent(new Event("input"));
+      }
+      const duck = visitors.at(-1), now = performance.now();
+      const pose = getDuckVisualState(duck, now);
+      const x = pose.left + pose.size / 2, y = pose.top + pose.displayHeight / 2;
+      const side = pose.size * getDuckScale(duck, now) * 950 / duck.asset.sourceWidth;
+      const hits = [0, .41, .49].map(u => isDuckPointHit(duck, x + u * side, y, now));
+      return { x, y, side, hits };
+    }, level);
+    const {width, height} = page.viewportSize();
+    assert(Math.abs(result.x - width / 2) < .01 && Math.abs(result.y - height / 2) < .01);
+    assert(Math.abs(result.side - side) < .01);
+    assert.deepEqual(result.hits, [true, true, false], "Cube edge must be clickable, halo must not");
+    return result;
+  };
+  // Match the width of the duck itself, excluding ice and glow.
+  const first = await check(82 * 1.34, 0);
+  assert(Math.abs(first.side * 651 / 950 - 82 * 872 / 950) < .1);
+  await check(first.side, 1);
+  await check(first.side, 2);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await check(first.side * 2);
+  await page.mouse.up();
+  await check(first.side * 1.75);
+  await page.evaluate(() => { state.size = 420; renderDucks(); });
+  for (const [width, height] of [[320, 568], [568, 320]]) {
+    await page.setViewportSize({width, height});
+    await page.waitForFunction(() => duckCanvasWidth === innerWidth && duckCanvasHeight === innerHeight);
+    await check(320 * .96);
+  }
+  console.log("Ice duck body, hit mask, lift and phone rotation");
+}
+
 async function run(browser) {
   const page = await browser.newPage({ viewport: {width: 1366, height: 768}, locale: "de-DE" });
   const errors = [], files = [];
@@ -219,6 +268,7 @@ async function run(browser) {
   });
   console.log("Cached rotation bounds", bounds);
   assert.equal(bounds.clipped, 0);
+  await checkIceSize(page);
   assert.deepEqual(errors, []);
   await page.close();
 }
