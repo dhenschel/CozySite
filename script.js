@@ -2790,7 +2790,18 @@ function drawStar(asset, x, y, width, height, opacity) {
   drawSkySprite(asset, x, y, width, height, opacity * weather.frame.starlight);
 }
 
-function drawCloud({ asset, x, y, width, height }) {
+// The channel is behind its own bank, the scattered light on top of it.
+// Several banks may share a duck index, especially with very few ducks.
+function drawCloud(slice) {
+  const source = weather.frame.source;
+  if (source && slice === source.first) drawBolt(source);
+  drawCloudSlice(slice);
+  if (source && slice === source.last) {
+    drawLightMap(source, source.dx, source.dy, duckCanvasWidth, duckCanvasHeight, weather.frame.flash);
+  }
+}
+
+function drawCloudSlice({ asset, x, y, width, height }) {
   if (x + width / 2 <= 0 || y + height / 2 <= 0 ||
       x - width / 2 >= duckCanvasWidth || y - height / 2 >= duckCanvasHeight) return;
   // The cloud textures already have cached size levels. Bilinear filtering
@@ -2809,21 +2820,21 @@ function drawCloud({ asset, x, y, width, height }) {
   if (switchFilter) duckContext.imageSmoothingQuality = "medium";
 }
 
-function drawCloudLight(source) {
-  const width = duckCanvasWidth, height = duckCanvasHeight;
-  const flash = weather.frame.flash;
+function drawBolt(source) {
+  if (source.opacity > .01) {
+    drawLightMap(source.bolt, source.x + source.dx, source.y + source.dy, source.w, source.h, source.opacity, true);
+  }
+}
+
+function drawLightMap(asset, x, y, w, h, opacity, priority = false) {
   if (rainRenderer) {
-    rainRenderer.draw(source, width / 2, height / 2, width, height, 0, flash);
+    rainRenderer.draw(asset, x + w / 2, y + h / 2, w, h, 0, opacity, 0, priority);
     return;
   }
   const ratio = duckDevicePixelRatio;
   duckContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-  duckContext.globalAlpha = flash;
-  duckContext.drawImage(source.image, 0, 0, width, height);
-  if (source.channel.hidden && source.opacity > .01) {
-    duckContext.globalAlpha = source.opacity;
-    duckContext.drawImage(source.channel, source.x, source.y, source.w, source.h);
-  }
+  duckContext.globalAlpha = opacity;
+  duckContext.drawImage(asset.image, x, y, w, h);
   duckContext.globalAlpha = 1;
 }
 
@@ -2900,14 +2911,13 @@ function drawDuckRainFrame(now = performance.now()) {
     : [];
   weather.draw(now, visibleClouds);
   const source = weather.frame.source;
-  const lightIndex = source ? Math.min(duckPool.length, source.before) : -1;
+  if (source && !source.first && !first) drawBolt(source);
   let cloudIndex = 0;
   while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before < first) cloudIndex++;
   for (let index = first; index < duckPool.length; index++) {
     while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before === index) {
       drawCloud(visibleClouds[cloudIndex++]);
     }
-    if (index === lightIndex) drawCloudLight(source);
     const duck = duckPool[index];
     if (duck.isDragged || foregroundDucks.has(duck)) continue;
     if (checkCoverage && duck.occluded) continue;
@@ -2923,7 +2933,6 @@ function drawDuckRainFrame(now = performance.now()) {
   }
 
   while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
-  if (lightIndex === duckPool.length) drawCloudLight(source);
   for (let i = 0; i < visitors.length; i++) {
     const duck = visitors[i];
     if (duck.isDragged) continue;

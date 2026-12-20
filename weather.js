@@ -24,7 +24,7 @@ function createWeather() {
   async function prepare(type) {
     const [water, electric] = await Promise.all([
       precipitation ? null : import("./precipitation.js?v=2"),
-      type === "thunder" && !light ? import("./weather-light.js?v=2") : null,
+      type === "thunder" && !light ? import("./weather-light.js?v=3") : null,
     ]);
     precipitation ??= water.createPrecipitation(particles);
     if (electric) light ??= electric.createLightning(bolts, cloudMask);
@@ -82,11 +82,11 @@ function createWeather() {
 
   function save() {
     try {
-      if (mode === "auto" && intensity.value === intensity.defaultValue && rays.checked) {
+      if (mode === "auto" && intensity.value === intensity.defaultValue && !rays.checked) {
         localStorage.removeItem(key);
       } else {
         localStorage.setItem(key, JSON.stringify({
-          mode, intensity: intensity.valueAsNumber, rays: rays.checked,
+          mode, intensity: intensity.valueAsNumber, gapLight: rays.checked,
         }));
       }
     } catch { /* Private sessions can still use every weather control. */ }
@@ -99,13 +99,15 @@ function createWeather() {
     if (WEATHER_TYPES.has(saved.mode) || saved.mode === "clear") modes.value = saved.mode;
     if (Number.isFinite(saved.intensity)) intensity.value = saved.intensity;
     updateSkyValue(intensity);
-    rays.checked = saved.rays !== false;
+    // Older versions saved "rays: true" even when only the rain setting
+    // changed. Only restore deliberate opt-ins to the new gap lighting.
+    rays.checked = saved.gapLight === true;
     choose();
   }
 
   function reset() {
     modes.value = "auto";
-    rays.checked = true;
+    rays.checked = false;
     choose();
     save();
   }
@@ -199,93 +201,72 @@ function createCloudMask() {
   };
 }
 
-// A virtual light above the frame looks through the upper cloud deck.
-// Measure the opacity along each ray. Several hundred directions are
-// sufficient, even on a large display. A gap widens with distance from
-// the source, so a moving bank can split one shaft into several.
+// Only a break in the visible upper cloud deck can admit light. Walk
+// down the small opacity map, carrying that light diagonally into the
+// next row. No light is injected above the clouds or on an empty sky.
 function createSunlight() {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  const count = 384;
-  const visibility = new Float32Array(count);
-  const energy = new Float32Array(count);
-  let field;
-  const lobes = [
-    // Offset, width and relative flux through thin gaps above the frame.
-    [-.72,.085,.52], [-.55,.026,.44], [-.44,.093,.88], [-.32,.036,.69],
-    [-.22,.014,.43], [-.11,.064,1], [.006,.029,.63], [.21,.095,.85],
-    [.36,.023,.55], [.47,.077,.69], [.66,.04,.45], [.76,.073,.28],
-  ];
+  let field, cover, left, flux;
 
-  return (mask, time) => {
+  return mask => {
     if (!ctx || !mask) return null;
     const { width: w, height: h, pixels } = mask;
     if (!field || field.width !== w || field.height !== h) {
       canvas.width = w;
       canvas.height = h;
       field = ctx.createImageData(w, h);
-    }
-    const source = w * (.565 + .038 * Math.sin(time * .048));
-    const slope = Math.min(1, w / h * 1.14);
-    const center = -.096 + .025 * Math.sin(time * .064);
-    const bottom = .54 * h;
-    for (let i = 0; i < count; i++) {
-      const u = 2 * i / (count - 1) - 1;
-      const dx = (u * .63 + center) * slope;
-      let obstruction = 0, opticalDepth = 0;
-      for (let y = 0; y < bottom; y++) {
-        const x = source + (y + .48 * h) * dx;
-        const ix = Math.floor(x);
-        if (ix < 0 || ix + 1 >= w) continue;
-        const index = (ix + y * w) * 4 + 3;
-        const alpha = (pixels[index] + (pixels[index + 4] - pixels[index]) * (x - ix)) / 255;
-        const depth = alpha * Math.min(1, (bottom - y) / (.22 * h));
-        obstruction = Math.max(obstruction, depth);
-        opticalDepth += depth;
-      }
-      visibility[i] = Math.max(0, 1 - .84 * obstruction - opticalDepth * 1.7 / h);
-    }
-    // Soft penumbra, narrow highlights and a broader glow. Small
-    // variations in the hidden high cloud layer drift independently.
-    energy.fill(0);
-    for (let j = 0; j < lobes.length; j++) {
-      const [x, width, gain] = lobes[j];
-      const pos = x + .036 * Math.sin(time * .081 + j);
-      const mid = (pos + 1) * (count - 1) * .5;
-      const spread = width * count;
-      for (let i = Math.max(0, Math.floor(mid - spread)); i < Math.min(count, mid + spread); i++) {
-        const d = (i - mid) / spread;
-        energy[i] += gain * (1 - d * d) ** 4;
-      }
-    }
-    for (let i = 4; i < count - 4; i++) {
-      const v = (visibility[i - 4] + 2 * visibility[i - 2] + 3 * visibility[i] +
-        2 * visibility[i + 2] + visibility[i + 4]) / 9;
-      const x = 2 * i / (count - 1) - 1;
-      energy[i] = (.83 * energy[i] + .25 * (1 - x * x)) * (.215 + .785 * v);
+      cover = new Float32Array(w);
+      left = new Float32Array(w);
+      flux = new Float32Array(w + 1);
     }
     const out = field.data;
-    let offset = 0;
-    for (let y = 0; y < h; y++) {
+    const span = Math.min(.21 * h, .28 * w);
+    const across = Math.exp(-1 / span);
+    const above = Math.exp(-1 / (.046 * h));
+    const scatter = Math.exp(-1 / (.52 * h));
+    const slant = Math.min(1, w / h);
+    const gain = 1 / (.035 * h);
+    cover.fill(0);
+    flux.fill(0);
+
+    for (let y = 0, offset = 0; y < h; y++) {
       const t = y / h;
-      const half = .63 * slope * (y + h * .48);
-      const axis = source + center * slope * (y + h * .48);
-      const taper = Math.min(1, (t + .018) / .325) * (1 - t ** 4) * (1 - .25 * t);
-      const tint = Math.round(205 + 50 * t);
-      const scale = (count - 1) / (2 * half);
+      const upper = Math.max(0, Math.min(1, (.58 - t) / .24));
+      if (upper) {
+        // Find both shoulders of each gap, allowing a small height
+        // difference. Wider openings lose contrast continuously.
+        let shoulder = 0;
+        for (let x = 0; x < w; x++) {
+          const a = pixels[offset + 4 * x + 3] / 255;
+          cover[x] = Math.max(a, cover[x] * above);
+          left[x] = shoulder;
+          shoulder = Math.max(cover[x], shoulder * across);
+        }
+        shoulder = 0;
+        for (let x = w - 1; x >= 0; x--) {
+          const gap = 1 - cover[x];
+          const opening = Math.max(0, left[x] * shoulder - cover[x] - .09);
+          left[x] = upper * gap * gap * opening;
+          shoulder = Math.max(cover[x], shoulder * across);
+        }
+      }
+
+      // Interpolating two neighbours widens the penumbra with distance.
+      // Read the previous row left to right so the same buffer can hold
+      // both rows. Lower clouds interrupt the transmitted light.
+      const taper = 1 - t ** 4;
       for (let x = 0; x < w; x++, offset += 4) {
-        const ray = (x - axis + half) * scale;
-        const i = Math.floor(ray);
-        if (i < 4 || i >= count - 5) { out[offset + 3] = 0; continue; }
-        const flux = energy[i] + (ray - i) * (energy[i + 1] - energy[i]);
-        // Backlight the feathered edges. The full-resolution clouds and
-        // ducks are drawn in front of this map and keep their own detail.
-        const rim = pixels[offset + 3] / 255 * (1 - t) * (1 - Math.abs(2 * ray / count - 1));
-        const sourceGlow = (1 - Math.abs(2 * ray / count - 1)) ** 2 * Math.max(0, 1 - t * 1.7);
+        const dx = slant * (.46 - .24 * x / w);
+        const incoming = flux[x] + dx * (flux[x + 1] - flux[x]);
+        const transmission = 1 - .38 * pixels[offset + 3] / 255;
+        const beam = incoming * scatter * transmission;
+        const light = upper ? left[x] : 0;
+        flux[x] = beam + (1 - beam) * Math.min(1, light * gain);
         out[offset] = 255;
         out[offset + 1] = 249;
-        out[offset + 2] = tint;
-        out[offset + 3] = 255 * (flux * taper + rim * 1.24 + sourceGlow * .19);
+        out[offset + 2] = 199 + 52 * t;
+        out[offset + 3] = 255 * taper * (.77 * flux[x] + .34 * light);
       }
     }
     ctx.putImageData(field, 0, 0);
@@ -321,7 +302,7 @@ function createWeatherSky(canvas, cloudMask) {
         amounts.rain === last.rain && amounts.thunder === last.thunder &&
         amounts.snow === last.snow && amounts.storm === last.storm) return;
     if (refresh) {
-      rays = sunlight(cloudMask(frame, clouds), time);
+      rays = clouds.length ? sunlight(cloudMask(frame, clouds)) : null;
       next = time + (quality === 0 ? .17 : .1);
     }
     lastWidth = width;

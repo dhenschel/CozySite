@@ -1,16 +1,19 @@
 // The cloud lights up first. A much shorter, branching channel then breaks
-// out below it. Both maps are painted once and only their opacity animates.
+// out below it. Both maps are painted once and follow the emitting bank.
 export function createLightning(canvas, cloudMask) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return { draw: () => 0 };
   const glow = document.createElement("canvas");
-  const source = { image: glow, before: 0, channel: canvas, opacity: 0 };
+  const source = { image: glow, bolt: { image: canvas }, opacity: 0 };
   const light = glow.getContext("2d", { willReadFrequently: true });
-  let next, start, lastWidth, lastHeight, strength, pending;
+  let next, start, lastWidth, lastHeight, strength, pending, previous;
 
   function clear(release) {
     canvas.hidden = true;
-    if (start !== undefined) releaseRainImage(glow);
+    if (start !== undefined) {
+      releaseRainImage(glow);
+      releaseRainImage(canvas);
+    }
     start = pending = undefined;
     if (release && canvas.width > 1) canvas.width = canvas.height = 1;
   }
@@ -35,44 +38,44 @@ export function createLightning(canvas, cloudMask) {
         lastWidth = width;
         lastHeight = height;
         strength = Math.min(1, .6 + .75 * thunder);
-        const mask = cloudMask(frame, clouds);
-        const origin = findOrigin(frame, mask);
-        // Draw the light at the depth of the source. A duck in front
-        // keeps its outline, while a distant one can catch the glow.
-        source.before = 0;
-        for (const c of clouds) {
-          if (Math.abs(origin.x - c.x) < .44 * c.width && Math.abs(origin.y - c.y) < .46 * c.height) {
-            source.before = c.before;
-          }
-        }
-        if (light && mask) illuminate(light, mask, frame, origin);
+        let origin = findOrigin(frame, cloudMask(frame, clouds), previous);
+        const bank = emittingBank(clouds, origin);
+        // Sampling at low resolution can place a pixel in a transparent
+        // fringe. Never leave a leader hanging in open sky.
+        if (!bank.length && origin.size) origin = findOrigin(frame, null);
+        previous = bank.length ? { x: origin.x / width, y: origin.y / height } : null;
+        source.first = bank[0];
+        source.last = bank[bank.length - 1];
+        source.anchorX = source.first?.x ?? 0;
+        source.anchorY = source.first?.y ?? 0;
+        source.depth = source.first?.cloudDepth ?? source.first?.depth ?? .36;
+        // Most upper clouds are at depths .04–.43. Give that range enough
+        // perspective without letting the rare nearest bank fill the screen.
+        origin.near = Math.min(1, source.depth / .62);
+        if (light && bank.length) illuminate(light, cloudMask(frame, bank), frame, origin);
         // Use the short build-up to split the CPU work across frames.
-        pending = { mask, origin };
+        pending = origin;
       }
     }
     if (start === undefined) return 0;
     const age = time - start;
-    if (age >= .88 || width !== lastWidth || height !== lastHeight) {
+    if (age >= .88 || width !== lastWidth || height !== lastHeight ||
+        (source.first && !clouds.includes(source.first))) {
       clear(!frame.bolts);
       return 0;
     }
     if (pending && age >= .024 && !frame.paused) {
-      const { mask, origin } = pending;
-      const hit = paint(ctx, frame, mask, origin, now, source);
-      // Keep contact with a struck duck visible. In a dense WebGL flock
-      // preserve the narrow core at screen resolution, outside the atlas.
-      canvas.hidden = !(hit || rainRenderer || !light || !mask);
+      paint(ctx, frame, pending, now, source);
       pending = undefined;
     }
     const flash = strength * Math.min(1, age / .093) * Math.exp(-4.65 * Math.max(0, age - .13)) *
       Math.min(1, (.88 - age) * 7);
     const channel = strength * Math.max(0, Math.min(1, (age - .055) / .037)) *
       Math.exp(-10.2 * Math.max(0, age - .142));
-    if (!canvas.hidden) canvas.style.opacity = String(channel);
-    if (light && glow.width > 0) {
-      source.opacity = pending ? 0 : channel;
-      frame.source = source;
-    }
+    source.dx = (source.first?.x ?? 0) - source.anchorX;
+    source.dy = (source.first?.y ?? 0) - source.anchorY;
+    source.opacity = pending ? 0 : channel * (.68 + .32 * Math.min(1, source.depth / .48));
+    frame.source = source;
     return flash;
   }
   return { draw };
@@ -80,7 +83,7 @@ export function createLightning(canvas, cloudMask) {
 
 // Search for a substantial, painted cloud column with open air beneath.
 // A sprite's bounding-box centre can be in a completely transparent region.
-function findOrigin(frame, mask) {
+function findOrigin(frame, mask, previous) {
   const { width, height } = frame;
   let best = 0, root;
   if (mask) {
@@ -104,7 +107,11 @@ function findOrigin(frame, mask) {
           const density = (pixels[center] + pixels[center - pad] + pixels[center + pad]) / 765;
           const room = 1 - pixels[((y + clearance) * w + x) * 4 + 3] / 255;
           const proximity = 1 / (1 + Math.abs(x - preferred) * 5 / w);
-          const score = Math.min(1, span / (.1 * h)) * density * (.23 + .77 * room) *
+          // Give other banks a chance even when the same broad, high
+          // cloud offers the clearest path for several discharges in a row.
+          const variety = previous ? Math.min(1, .17 + 3.4 * Math.hypot(
+            x / w - previous.x, inside / h - previous.y)) : 1;
+          const score = variety * Math.min(1, span / (.1 * h)) * density * (.23 + .77 * room) *
             (.3 + .7 * proximity) * (1 - y / h) * (.83 + Math.random() * .17);
           if (score > best) {
             best = score;
@@ -120,8 +127,28 @@ function findOrigin(frame, mask) {
   return root || { x: width * (.23 + .54 * Math.random()), y: -.06 * height, base: 0, size: 0 };
 }
 
-// Scatter light through the surrounding cloud volume. Dense interiors,
-// translucent fringes and the surrounding air receive different amounts.
+// Locate the visible bank at the exit, ignoring transparent sprite padding.
+// A rounded duck index can't distinguish two banks on a sparsely populated sky.
+function emittingBank(clouds, origin) {
+  if (!origin.size) return [];
+  let transmission = 1;
+  for (let i = clouds.length - 1; i >= 0; i--) {
+    const part = clouds[i];
+    const u = (origin.x - part.x) / part.width + .5;
+    const v = (origin.y - part.y) / part.height + .5;
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+    const image = part.asset.image;
+    const alpha = image.getContext("2d").getImageData(u * image.width, v * image.height, 1, 1).data[3];
+    transmission *= 1 - alpha / 255;
+    if (transmission < .55) {
+      return part.cloudDepth == null ? [part] : clouds.filter(c => c.cloudDepth === part.cloudDepth);
+    }
+  }
+  return [];
+}
+
+// The whole bank scatters light. Measure its thickness and local centre
+// line before laying a broken, buried discharge across the actual lobes.
 function illuminate(ctx, mask, frame, origin) {
   const { width: w, height: h, pixels } = mask;
   const canvas = ctx.canvas;
@@ -132,37 +159,52 @@ function illuminate(ctx, mask, frame, origin) {
   const image = ctx.createImageData(w, h);
   const out = image.data;
   const cx = origin.x * w / frame.width;
-  const cy = (origin.y + .46 * (origin.base - origin.y)) * h / frame.height;
-  const radius = Math.max(1, Math.min(.51 * w, .29 * h, (.145 * frame.height + origin.size * .9) * h / frame.height));
-  const warm = frame.night ? 0 : 10;
-  const left = Math.max(0, Math.floor(cx - 2 * radius));
-  const right = Math.min(w, Math.ceil(cx + 2 * radius));
-  const start = Math.max(0, Math.floor(cy - radius));
-  const end = Math.min(h, Math.ceil(cy + 1.25 * radius));
-  const side = Math.random() > .5 ? 1 : -1;
-  for (let x = left; x < right; x++) {
-    const dx = (x - cx) / radius;
-    const bend = .029 * Math.sin(dx * 14 + side) + .015 * Math.sin(dx * 29);
-    for (let y = start; y < end; y++) {
-      const dy = (y - cy) / radius;
+  let left = w, right = 0, top = h, bottom = 0;
+  const mass = new Float32Array(w);
+  const moment = new Float32Array(w);
+  for (let y = 0, i = 3; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      const alpha = pixels[i] / 255;
+      if (alpha < .025) continue;
+      mass[x] += alpha;
+      moment[x] += y * alpha;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  const span = Math.max(1, right - left);
+  const blur = Math.max(2, Math.floor(span * .035));
+  const phase = Math.random() * Math.PI * 2;
+  for (let x = left; x <= right; x++) {
+    if (!mass[x]) continue;
+    let column = 0, total = 0;
+    for (let k = Math.max(left, x - blur); k <= Math.min(right, x + blur); k++) {
+      column += mass[k];
+      total += moment[k];
+    }
+    const thickness = Math.max(2, column / (2 * blur + 1));
+    const dx = (x - cx) / span;
+    const offset = .1 * Math.sin(dx * 14 + phase) + .048 * Math.sin(dx * 33 - phase);
+    const path = total / column + thickness * (.04 + offset);
+    const lateral = 1 / (1 + 4.8 * dx * dx);
+    const branch = (.54 + .46 * Math.cos(phase + dx * 17)) * lateral;
+    for (let y = top; y <= bottom; y++) {
       const i = (y * w + x) * 4;
-      const cloud = pixels[i + 3] / 255;
-      // Keep variation from the painted cotton even in the brightest area.
-      // An uneven lateral glow follows the cloud, with a tighter hot core
-      // at the exit. Avoid clipping a whole disk to white.
-      const v = dy + bend;
-      const core = Math.max(0, 1 - 10 * dx * dx - 22 * v * v);
-      const spill = Math.max(0, 1 - 1.4 * dx * dx - 3 * dy * dy);
-      const bank = Math.max(0, 1 - .52 * dx * dx - 2.4 * v * v);
-      const lobe = Math.max(0, 1 - 2.4 * (dx - side * .56) ** 2 - 7 * (dy + .12) ** 2);
-      const texture = .7 + .30 * pixels[i] / 255;
-      const scattered = (.54 * bank * bank + .2 * lobe * lobe + .25 * core) * cloud * texture;
-      const haze = .095 * spill * spill + .12 * core * core * core;
-      const brightness = Math.min(1, .57 * core + .61 * scattered);
-      out[i] = 132 + warm + 122 * brightness;
-      out[i + 1] = 166 + warm + 92 * brightness;
+      const alpha = pixels[i + 3] / 255;
+      if (!alpha) continue;
+      const dy = (y - path) / thickness;
+      const sheet = lateral / (1 + 2.8 * dy * dy);
+      const vein = branch / (1 + 18 * dy * dy);
+      const texture = pixels[i + 1] / 255;
+      // Preserve the cloud's own highlights instead of clipping the centre
+      // to white. The lighter blue edges fade with the original coverage.
+      const light = (.15 + .63 * sheet + .22 * vein) * (.66 + .4 * texture);
+      out[i] = 124 + light * 120;
+      out[i + 1] = 154 + light * 95;
       out[i + 2] = 255;
-      out[i + 3] = 255 * Math.min(.83, scattered + haze);
+      out[i + 3] = 255 * alpha * (.19 + .63 * light) * (.80 + .2 * origin.near);
     }
   }
   ctx.putImageData(image, 0, 0);
@@ -170,7 +212,7 @@ function illuminate(ctx, mask, frame, origin) {
 
 // Sample front to back so a discharge never singles out a duck hidden by
 // another one. The ordinary pick test also knows the opacity of each cloud.
-function findTarget(frame, origin, now) {
+function findTarget(frame, origin, now, reach) {
   if (Math.random() > .34) return;
   const { width, height } = frame;
   let checks = 0;
@@ -179,27 +221,29 @@ function findTarget(frame, origin, now) {
     if (duck.isDragged || !duck.asset.image || foregroundDucks.has(duck) || duck.lightningAt >= 0) continue;
     const pose = getDuckVisualState(duck, now);
     const x = pose.left + pose.size * .5, y = pose.top + pose.displayHeight * .5;
-    if (x < .1 * width || x > .9 * width || Math.abs(x - origin.x) > height * .44 ||
-        y < origin.base + .2 * height || y > .83 * height) continue;
+    if (x < .1 * width || x > .9 * width || Math.abs(x - origin.x) > .53 * reach ||
+        y < origin.base + .35 * reach || y > Math.min(.86 * height, origin.base + reach)) continue;
     if (findDuckAtPoint(x, y, now) === duck && weatherMotion.strike(duck, now)) return { x, y };
     if (++checks === 5) break;
   }
 }
 
-function paint(ctx, frame, mask, origin, now, box) {
+function paint(ctx, frame, origin, now, box) {
   const { width, height, style } = frame;
-  const unit = Math.min(1.65, Math.max(.74, Math.min(width, height) / 760));
+  const perspective = .46 + 1.28 * origin.near;
+  const unit = Math.min(1.65, Math.max(.82, Math.min(width, height) / 760)) * perspective;
+  const reach = (.28 + .84 * origin.near) * (height - origin.base);
   const comic = style === "comic", natural = style === "cotton";
-  const target = findTarget(frame, origin, now);
+  const target = findTarget(frame, origin, now, reach);
   const end = target || {
-    x: Math.min(width * .93, Math.max(width * .07, origin.x + (Math.random() - .5) * height * .74)),
-    y: origin.base + (.54 + Math.random() * .51) * (height - origin.base),
+    x: Math.min(width * .93, Math.max(width * .07, origin.x + (Math.random() - .5) * reach * .79)),
+    y: origin.base + (.78 + Math.random() * .34) * reach,
   };
   const root = { x: origin.x, y: origin.y + .34 * (origin.base - origin.y) };
   const path = fracture(root, end, comic ? 3 : natural ? 7 : 4);
   const span = end.y - origin.y;
   const strokes = [];
-  const forks = comic ? 2 : natural ? 6 : 1;
+  const forks = comic ? 2 : natural ? 3 + Math.round(5 * origin.near) : 1;
   let side = Math.random() > .5 ? 1 : -1;
   for (let i = 0; i < forks; i++) {
     const fork = path[Math.floor(path.length * (.11 + (i + Math.random()) * .68 / forks))];
@@ -237,21 +281,10 @@ function paint(ctx, frame, mask, origin, now, box) {
   const canvas = ctx.canvas;
   canvas.width = Math.ceil(box.w * scale);
   canvas.height = Math.ceil(box.h * scale);
-  Object.assign(canvas.style, {
-    left: box.x + "px", top: box.y + "px", width: box.w + "px", height: box.h + "px",
-  });
   ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
   for (const args of strokes) stroke(ctx, ...args);
 
-  // The actual painted edge cuts the channel, including holes in a bank.
-  // Leave the far end legible through thinner clouds along the path.
-  if (mask && origin.size) {
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.drawImage(mask.canvas, 0, 0, width, height);
-    ctx.globalCompositeOperation = "source-over";
-  }
   if (target) halo(ctx, target.x, target.y, 52 * unit, .87);
-  return !!target;
 }
 
 function halo(ctx, x, y, radius, alpha) {
@@ -288,9 +321,10 @@ function stroke(ctx, points, width, fadeEnd, branch) {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   // A diffuse sheath surrounds a fine, nearly white channel.
-  const passes = branch ? [[5, "157,183,255,.19"], [1, "233,243,255,.91"]] :
-    [[21, "138,157,255,.04"], [10, "138,167,255,.095"], [4, "155,188,255,.22"],
-      [2, "178,216,255,.48"], [1, "254,255,255,1"]];
+  const passes = branch ? [[6, "157,183,255,.06"], [3, "167,190,255,.14"], [1, "233,243,255,.91"]] :
+    [[21, "138,157,255,.018"], [15, "138,160,255,.025"], [10, "138,167,255,.047"],
+      [7, "149,179,255,.064"], [5, "155,188,255,.09"], [3.5, "160,198,255,.165"],
+      [2.4, "178,216,255,.24"], [1.6, "203,221,255,.36"], [1, "254,255,255,1"]];
   for (const [size, color] of passes) {
     const ink = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
     ink.addColorStop(0, "rgba(" + color + ")");

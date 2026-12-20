@@ -170,6 +170,8 @@ function orderClouds(clouds, count) {
     const start = Math.max(cloud.depth - .12, i === 0 ? 0 : (ordered[i - 1].depth + cloud.depth) / 2);
     const end = Math.min(cloud.depth + .12, i === count - 1 ? 1 : (cloud.depth + ordered[i + 1].depth) / 2);
     cloud.parts.forEach((part, j) => {
+      // The bank keeps one distance even when ducks pass between slices.
+      part.cloudDepth = cloud.depth;
       part.depth = start + (end - start) * (j + .5) / cloud.parts.length;
     });
     return cloud.parts;

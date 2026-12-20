@@ -114,8 +114,10 @@ Verweise in `classic/` prüfen.
   zu. **Klar** schließt sie aus. **Regen**, **Gewitter**, **Schnee** und
   **Sturm** bleiben auch ohne aktivierte Super-Events bestehen. Nur die
   automatische Ziehung schaltet Wetterfotos frei. Die Intensität reicht von
-  10 bis 100 %, der Startwert ist 65 %. Lichtstrahlen lassen sich am Tag
-  zuschalten. Blitze gehören zum Gewitter und bleiben bei reduzierter
+  10 bis 100 %, der Startwert ist 65 %. Lichtstrahlen sind standardmäßig
+  aus. Nach dem Einschalten erscheinen sie tagsüber nur an passenden
+  Wolkenlücken. Die frühere Vorauswahl der Strahlen wird beim Umstieg
+  verworfen. Blitze gehören zum Gewitter und bleiben bei reduzierter
   Bewegung im Betriebssystem aus. Der Browser speichert Änderungen unter
   `cozysite.weather.v1`. Zurücksetzen löscht den Eintrag.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
@@ -262,9 +264,11 @@ eigenen Enten. Währenddessen setzt das Dauerwetter aus.
   Animationsloop. Die Farbe des Himmels wird bei Wetterwechseln in jedem
   Bild neu gemischt. Eine getrennt aktualisierte Maske aus den sichtbaren
   Wolkengrafiken liefert die Deckkraft für Sonne und Blitze. Die längere
-  Kante misst 384 Pixel, bei hoher Last 240. Für die Sonne werden 384
-  Richtungen von einem Punkt über dem Bild geprüft. So fächert sich das
-  Licht unter den Wolkenlücken auf. Die Idee der Abschattung
+  Kante misst 384 Pixel, bei hoher Last 240. Zwischen zwei erhöhten
+  Wolkenrändern kann Licht schräg nach links unten durchbrechen. Das
+  Programm berechnet die Lichtmenge von Zeile zu Zeile. Mit zunehmender
+  Entfernung werden die Ränder weicher. Weitere Wolken fangen das Licht
+  ab. Die Idee der Abschattung
   stammt aus [GPU Gems 3, Kapitel 13](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process).
 - `weather-motion.js` und `precipitation.js` teilen sich eine wandernde
   Böe. Kleine, pro Ente versetzte Wirbel lockern die Bewegung auf.
@@ -285,7 +289,12 @@ eigenen Enten. Währenddessen setzt das Dauerwetter aus.
   geeignete Stelle mit dichter Wolke und Platz darunter gesucht. Erst
   leuchtet die Wolke von innen, dann tritt der verzweigte Blitz durch
   die Unterkante. Ohne passende Wolke kommt er vom oberen Bildrand.
-  Die Wolkenkonturen maskieren Licht und Blitz, angelehnt an die
+  Alle Teile derselben Wolke teilen sich einen Tiefenwert. Er bestimmt
+  Reichweite, Dicke und Helligkeit sowie im natürlichen Stil die Zahl der
+  Verästelungen. Der Blitz liegt hinter der auslösenden Wolke. Der
+  Lichtschein liegt direkt davor und folgt ihrer Form und Bewegung.
+  Helligkeit und Streuung variieren mit der Dicke und Textur der
+  Wolke. Eine visuelle Referenz ist die
   [Beschreibung der Wolkenblitze durch NOAA](https://www.nssl.noaa.gov/education/svrwx101/lightning/types/).
   Zwischen zwei Entladungen liegen 5,3 bis 10 aktive Sekunden. Bei
   reduzierter Bewegung bleiben die Blitze auch nach manuellem Fortsetzen
@@ -940,7 +949,7 @@ die normale Entenzahl. Ohne diesen Zusatz gilt das Maximum der Ansicht.
 Bei mindestens 300 Enten ohne WebGL startet die Zeichenfläche mit höchstens
 einem Pixel pro CSS-Pixel und kann bei anhaltender Last weiter schrumpfen.
 
-Lokale Stichprobe in Chrome bei 65 % Intensität mit `--switch`. Für die
+Lokale Stichprobe für Stand `7366c0c` in Chrome bei 65 % Intensität mit `--switch`. Für die
 Tabelle zählen die ersten beiden Messfenster, also der Einstieg ins
 Gewitter und der Wechsel zu Schnee. Die Werte sind jeweils die längsten
 Abstände zwischen zwei Animationsbildern. Ein noch ausklingender Blitz

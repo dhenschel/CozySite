@@ -27,19 +27,20 @@ async function checkControls(page) {
     document.getElementById("weatherIntensity").valueAsNumber,
     document.getElementById("lightRaysToggle").checked,
   ]);
-  const defaults = ["auto", "auto", 65, true];
+  const defaults = ["auto", "auto", 65, false];
   assert.deepEqual(await state(), defaults);
-  await page.waitForFunction(painted, "weatherSky");
+  assert.equal(await page.evaluate(painted, "weatherSky"), false);
   await open();
   await select("rain");
   await page.press("#weatherIntensity", "End");
-  await page.uncheck("#lightRaysToggle");
+  await page.check("#lightRaysToggle");
   await page.waitForFunction(() => weather.frame.rain > .2);
   await page.waitForFunction(painted, "weatherParticles");
   assert(await page.evaluate(() => !!localStorage.getItem("cozysite.weather.v1")));
   await page.reload();
-  assert.deepEqual(await state(), ["rain", "rain", 100, false]);
+  assert.deepEqual(await state(), ["rain", "rain", 100, true]);
   await open();
+  await page.uncheck("#lightRaysToggle");
   await page.waitForFunction(() => weather.frame.rain > .2);
   const pausedAt = await page.evaluate(() => { setRainPaused(true); return weather.frame.time; });
   await select("clear");
@@ -159,21 +160,27 @@ function checkOptics() {
   const render = createWeatherSky(canvas, mask);
   const ctx = canvas.getContext("2d");
   const amounts = { rain: 0, thunder: 0, storm: 0, snow: 0 };
-  const alphaRow = () => ctx.getImageData(0, Math.floor(canvas.height * .6), canvas.width, 1).data
-    .filter((_, i) => i % 4 === 3);
-  render(frame, [], amounts, true);
-  const open = alphaRow();
+  function beam(clouds, y = .6) {
+    render(frame, clouds, amounts, true);
+    const row = ctx.getImageData(0, Math.floor(canvas.height * y), canvas.width, 1).data;
+    let mass = 0, moment = 0;
+    for (let x = 0; x < canvas.width; x++) {
+      const alpha = row[x * 4 + 3];
+      moment += x * alpha;
+      mass += alpha;
+    }
+    return { mass, center: mass ? moment / mass * width / canvas.width : 0 };
+  }
   const bank = document.createElement("canvas");
   bank.width = 100;
   bank.height = 40;
   bank.getContext("2d").fillRect(0, 0, 100, 40);
-  const cloud = { asset: { image: bank }, x: 320, y: 80, width: 140, height: 45 };
-  render(frame, [cloud], amounts, true);
-  const shaded = alphaRow();
-  cloud.x = 50;
-  render(frame, [cloud], amounts, true);
-  const clearAgain = alphaRow();
-  const darkened = open.filter((a, i) => a > shaded[i] + 45 && clearAgain[i] >= a - 1).length;
+  const cloud = (x, y = 80) => ({ asset: { image: bank }, x, y, width: 140, height: 45 });
+  const gap = [cloud(185), cloud(357)];
+  const empty = beam([]).mass + beam([cloud(320)]).mass + beam(gap, .1).mass;
+  const closed = beam([...gap, cloud(270)]).mass + beam([...gap, cloud(234, 150)]).mass;
+  const left = beam(gap);
+  const right = beam([cloud(325), cloud(497)]);
   // Project the same sky onto a tiny opaque background, independent of
   // the implementation's backing size and alpha.
   const tile = document.createElement("canvas");
@@ -195,12 +202,12 @@ function checkOptics() {
     }
     last = value;
   }
-  return { maxStep, changes, darkened };
+  return { maxStep, changes, left, right, empty, closed };
 }
 
 async function checkCloudStrike(page) {
   const result = await page.evaluate(async () => {
-    const { createLightning } = await import("./weather-light.js?v=2");
+    const { createLightning } = await import("./weather-light.js?v=3");
     const canvas = document.createElement("canvas");
     const light = createLightning(canvas, createCloudMask());
     const frame = { width: 640, height: 360, style: "cotton", night: false, time: 0,
@@ -210,7 +217,10 @@ async function checkCloudStrike(page) {
     image.width = 400;
     image.height = 100;
     image.getContext("2d").fillRect(40, 10, 112, 80);
-    const clouds = [{ asset: { image }, width: 400, height: 100, x: 320, y: 80, before: 3 }];
+    const cloud = { asset: { image }, width: 400, height: 100, x: 320, y: 80, before: 3, cloudDepth: .6 };
+    const transparent = document.createElement("canvas");
+    const clouds = [{ ...cloud, cloudDepth: .08 }, cloud,
+      { ...cloud, asset: { image: transparent }, cloudDepth: .82 }];
     const random = Math.random;
     Math.random = () => .65;
     try {
@@ -223,7 +233,7 @@ async function checkCloudStrike(page) {
       const early = advance(2.535);
       const firstCore = frame.source.opacity;
       const peak = advance(2.61);
-      const { image: glow, before, opacity } = frame.source;
+      const { image: glow, first, last, opacity, h: nearHeight } = frame.source;
       const rgba = glow.getContext("2d").getImageData(0, 0, glow.width, glow.height).data;
       let index = 3;
       for (let i = 3; i < rgba.length; i += 4) if (rgba[i] > rgba[index]) index = i;
@@ -231,11 +241,24 @@ async function checkCloudStrike(page) {
       const y = Math.floor((index >> 2) / glow.width) * 360 / glow.height;
       frame.bolts = false;
       const tail = advance(2.72);
-      return { x, y, early, firstCore, peak, opacity, before, tail, end: advance(3.5) };
+      const end = advance(3.5);
+      const bright = rgba.filter((value, i) => i % 4 === 3 && value >= 55).length;
+      clouds.splice(1);
+      frame.bolts = true;
+      advance(4);
+      advance(6.5);
+      advance(6.61);
+      return { x, y, early, firstCore, peak, opacity, tail, end,
+        correctBank: first === cloud && last === cloud && frame.source.first === clouds[0],
+        brightFraction: bright / (glow.width * glow.height * (112 * 80) / (640 * 360)),
+        nearHeight, farHeight: frame.source.h, farOpacity: frame.source.opacity };
     } finally { Math.random = random; }
   });
   assert(result.x >= 160 && result.x <= 272 && result.y >= 40 && result.y <= 120, "Missing cloud anchor");
-  assert.equal(result.before, 3);
+  assert(result.correctBank, "Wrong bank behind transparent padding at the same duck index");
+  assert(result.brightFraction > .55, "Only a small point of the source lit up");
+  assert(result.nearHeight > 1.65 * result.farHeight && result.opacity > result.farOpacity,
+    "The same shape should throw a longer, brighter bolt when nearby");
   assert(result.early > 0 && result.firstCore === 0 && result.opacity > .9);
   assert(result.peak > result.tail && result.tail > 0 && !result.end, "Abrupt lightning cutoff");
 }
@@ -275,7 +298,9 @@ async function checkLightning(page) {
     await page.goto(home);
     assert(!assets.some(a => /precipitation|weather-light|winter\.js|images\/events/.test(a)));
     const optics = await page.evaluate(checkOptics);
-    assert(optics.darkened > 12, "Moving the cloud should unblock the rays");
+    assert.equal(optics.empty + optics.closed, 0, "Shaft without an open gap");
+    assert(optics.left.mass > 0 && optics.right.mass > 0 && optics.left.center < 260 &&
+      optics.right.center - optics.left.center > 120, "Light must travel with the cloud gap");
     assert(optics.changes > 30 && optics.maxStep <= 6, "Visible steps in the sky during weather changes");
     assert.equal(await page.locator("#lightningToggle").count(), 0);
     await checkControls(page);
