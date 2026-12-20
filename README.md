@@ -1,21 +1,5 @@
 # CozySite
 
-Lokale Stichprobe in Chrome bei 65 % Intensität mit automatischer
-Auflösungsanpassung. Angegeben sind die mittleren Animationsframes pro
-Sekunde. Die Messfenster im Gewitter enthalten den ersten Blitz.
-
-| Ansicht | Klar | Lichtstrahlen | Regen | Schnee | Sturm | Gewitter |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1366 × 768, WebGL, 1.000 Enten | 99,9 | 99,9 | 99,9 | 99,9 | 99,9 | 99,9 |
-| 390 × 844, DPR 2, GPU aus, 400 Enten | 58,7 | 58,3 | 59,6 | 60,0 | 60,0 | 58,3 |
-
-Der Zeichentakt war in diesem Lauf auf rund 100 bzw. 60 Hz begrenzt.
-Bei 1.000 Enten stieg der 95%-Wert der synchronen Zeichenzeit von
-0,7 ms bei klarem Himmel auf 1,9 ms bei Gewitter. Die 400-Enten-Messung
-nutzte für die bewegten Wetterarten intern einen Pixel je CSS-Pixel.
-Kleine Unterschiede zwischen den Spalten können durch die automatische
-Anpassung und die kurzen Messfenster entstehen.
-
 Eine statische Spielwiese mit Entenregen, Sammelbuch und einem Suchspiel gegen die Zeit.
 Die Oberfläche unterstützt Deutsch, Englisch, Französisch und Spanisch.
 Die Sprache folgt beim Laden der Browsereinstellung. Die manuelle Sprachwahl
@@ -130,8 +114,9 @@ Verweise in `classic/` prüfen.
   zu. **Klar** schließt sie aus. **Regen**, **Gewitter**, **Schnee** und
   **Sturm** bleiben auch ohne aktivierte Super-Events bestehen. Nur die
   automatische Ziehung schaltet Wetterfotos frei. Die Intensität reicht von
-  10 bis 100 %, der Startwert ist 65 %. Blitze und die Lichtstrahlen am Tag
-  lassen sich unabhängig schalten. Der Browser speichert Änderungen unter
+  10 bis 100 %, der Startwert ist 65 %. Lichtstrahlen lassen sich am Tag
+  zuschalten. Blitze gehören zum Gewitter und bleiben bei reduzierter
+  Bewegung im Betriebssystem aus. Der Browser speichert Änderungen unter
   `cozysite.weather.v1`. Zurücksetzen löscht den Eintrag.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
@@ -274,26 +259,33 @@ eigenen Enten. Währenddessen setzt das Dauerwetter aus.
 **Gestaltung und Aufwand**
 
 - `weather.js` nutzt den Takt des Entenregens. Es gibt keinen zweiten
-  Animationsloop. Die Lichtstrahlen kommen aus einem gemeinsamen Punkt
-  oberhalb des Bilds. Hohe Wolken schwächen einzelne Strahlen ab. Tagsüber
-  genügt ein vorgezeichneter, perspektivisch verbreiterter Streifen auf einer
-  Fläche mit höchstens 420 Pixeln Kantenlänge. Die Idee der Abschattung
+  Animationsloop. Die Farbe des Himmels wird bei Wetterwechseln in jedem
+  Bild neu gemischt. Eine getrennt aktualisierte Maske aus den sichtbaren
+  Wolkengrafiken liefert die Deckkraft für Sonne und Blitze. Die längere
+  Kante misst 384 Pixel, bei hoher Last 240. Für die Sonne werden 384
+  Richtungen von einem Punkt über dem Bild geprüft. So fächert sich das
+  Licht unter den Wolkenlücken auf. Die Idee der Abschattung
   stammt aus [GPU Gems 3, Kapitel 13](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process).
 - `weather-motion.js` und `precipitation.js` teilen sich eine wandernde
   Böe. Kleine, pro Ente versetzte Wirbel lockern die Bewegung auf.
   Der gleiche Versatz gilt für Darstellung und Trefferprüfung. Gehaltene
-  Enten bleiben am Zeiger. Vorbild für die räumlich zusammenhängende
+  Enten bleiben am Zeiger. Die Wolken folgen einer ruhigeren Strömung.
+  Nur ihre horizontale Bewegung wird beschleunigt. Vorbild für die
+  räumlich zusammenhängende
   Bewegung ist das [Windfeld in GPU Gems 3, Kapitel 6](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees).
 - Vier Tiefenebenen verwenden kleine wiederverwendbare Regenpinsel mit
-  unterschiedlichen Glanzstellen, Größen und Geschwindigkeiten. Die
+  unterschiedlichen Glanzstellen, Größen und Geschwindigkeiten. Beim
+  Wechsel blenden Tropfen und Flocken einzeln ein und aus. Die
   [Regenstudien von Garg und Nayar](https://www.cs.columbia.edu/CAVE/databases/rain_streak_db/rain_database.html)
   dienten als visuelle Referenz. Die Flocken nutzen die Kristalle aus
   `winter.js`. Die Pinsel werden nach [MDNs Canvas-Empfehlungen](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas)
   vorgezeichnet. Die Niederschlagsfläche liegt je nach Last bei höchstens
   0,54, 0,86 oder 1,52 Millionen Pixeln.
 - `weather-light.js` lädt erst fürs Gewitter. Pro Blitz wird einmal eine
-  verzweigte Linie mit lokalem Lichtschein gezeichnet. Die tatsächlichen
-  Wolkenkonturen maskieren die Aufhellung, angelehnt an die
+  geeignete Stelle mit dichter Wolke und Platz darunter gesucht. Erst
+  leuchtet die Wolke von innen, dann tritt der verzweigte Blitz durch
+  die Unterkante. Ohne passende Wolke kommt er vom oberen Bildrand.
+  Die Wolkenkonturen maskieren Licht und Blitz, angelehnt an die
   [Beschreibung der Wolkenblitze durch NOAA](https://www.nssl.noaa.gov/education/svrwx101/lightning/types/).
   Zwischen zwei Entladungen liegen 5,3 bis 10 aktive Sekunden. Bei
   reduzierter Bewegung bleiben die Blitze auch nach manuellem Fortsetzen
@@ -929,7 +921,8 @@ Leistungsmessung nacheinander ausführen.
 
 ```sh
 node tools/benchmark-weather.cjs 8177
-node tools/benchmark-weather.cjs 8177 --phone --cpu
+node tools/benchmark-weather.cjs 8177 --switch
+node tools/benchmark-weather.cjs 8177 --switch --phone --cpu
 ```
 
 Der Test wechselt nacheinander zwischen klarem Himmel, Lichtstrahlen,
@@ -939,6 +932,28 @@ werden nach einer Einlaufzeit 2,3 Sekunden ausgewertet. `gapP95` ist das
 `submitP95` misst nur den synchronen Aufruf der Zeichenfunktion. Beide
 Werte beschreiben den lokalen Testbrowser. Das Handyformat simuliert
 Bildfläche und Pixeldichte, die Rechenleistung stammt weiterhin vom PC.
+
+Mit `--switch` erfasst der Test auch den Moment der Umschaltung. Er wechselt
+zweimal von Gewitter zu Schnee, dann auf Sturm und Klar. Die Spalte `peak`
+zeigt den längsten Bildabstand im jeweiligen Abschnitt. `--default` nutzt
+die normale Entenzahl. Ohne diesen Zusatz gilt das Maximum der Ansicht.
+Bei mindestens 300 Enten ohne WebGL startet die Zeichenfläche mit höchstens
+einem Pixel pro CSS-Pixel und kann bei anhaltender Last weiter schrumpfen.
+
+Lokale Stichprobe in Chrome bei 65 % Intensität mit `--switch`. Für die
+Tabelle zählen die ersten beiden Messfenster, also der Einstieg ins
+Gewitter und der Wechsel zu Schnee. Die Werte sind jeweils die längsten
+Abstände zwischen zwei Animationsbildern. Ein noch ausklingender Blitz
+kann im Schneefenster als `flash` erscheinen.
+
+| Ansicht | Erstes Gewitter | Wechsel zu Schnee |
+| --- | ---: | ---: |
+| 1366 × 768, WebGL, 1.000 Enten | 10,2 ms | 10,2 ms |
+| 390 × 844, DPR 2, GPU aus, 400 Enten | 33,4 ms | 33,4 ms |
+
+Im zweiten Lauf sank die interne Auflösung auf 0,75 Pixel pro CSS-Pixel.
+Beim Übergang von Sturm zu klarem Himmel trat dort auch ein Abstand
+von 50 ms auf. Diese Einzelmessungen hängen von Gerät und Auslastung ab.
 
 Für eine vergleichbare Messung immer nur einen Leistungstest gleichzeitig
 laufen lassen. `--previous` liest den vorigen Stand per Git, ohne Dateien
