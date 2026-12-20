@@ -26,7 +26,7 @@ async function check(browser, preview) {
   await page.waitForSelector("#winterSky");
   assert.equal(await page.evaluate(() => eventPreviewActive), preview);
   const result = await page.evaluate(async () => {
-    const { christmasVisits } = await import("./winter.js?v=2");
+    const { christmasVisits } = await import("./winter.js?v=3");
     const schedule = roll => christmasVisits(CHRISTMAS_DUCKS, () => roll)
       .map(visit => DUCK_BY_FAMILY.get(visit.family).rarity);
     const event = christmasEvent;
@@ -41,11 +41,11 @@ async function check(browser, preview) {
     const now = performance.now();
     const weather = [];
     let first;
-    for (let t = 0; t <= 14500; t += 250) {
+    for (let t = 0; t <= 7250; t += 250) {
       drawn = 0;
       event.update(now + t, false, night, skySettings.skyStyle);
-      if (t === 2000) first = event.outfit();
-      if ([2000, 7000, 14500].includes(t)) weather.push(drawn);
+      if (t === 1000) first = event.outfit();
+      if ([1000, 3500, 7250].includes(t)) weather.push(drawn);
     }
     ctx.drawImage = draw;
     const same = duckPool.every((d, i) => Object.entries(before[i]).every(([k, v]) => d[k] === v));
@@ -102,11 +102,11 @@ async function check(browser, preview) {
     // Keep the flight clock fixed while the weather clock advances. The
     // regular render loop owns the final tick, including canvas teardown.
     const update = event.update;
-    for (let t = 0; christmasEvent && t <= 78000; t += 250) {
+    for (let t = 0; christmasEvent && t <= 38000; t += 250) {
       event.update = () => update(now + t, false, night, skySettings.skyStyle);
       cancelAnimationFrame(duckRenderLoopFrame);
       drawDuckRainFrame(now);
-      if ([0, 57000, 65000, 73000].includes(t)) phases.push(chance());
+      if ([0, 27000, 32000, 36000].includes(t)) phases.push(chance());
     }
     event.update = update;
     const finished = !hasActiveSuperEvent() && !eventPreviewActive && !document.querySelector("#winterSky");

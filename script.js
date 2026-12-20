@@ -657,7 +657,7 @@ async function startChristmasEvent(preview) {
   let timeout;
   try {
     const begin = await Promise.race([
-      import("./winter.js?v=2").then(async winter => {
+      import("./winter.js?v=3").then(async winter => {
         const outfits = await winter.prepareChristmas();
         return () => winter.startChristmas(preview, outfits);
       }),

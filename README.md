@@ -219,8 +219,8 @@ Weihnachten kann das ganze Jahr über als zufälliges Super-Event erscheinen.
 Die fünf Events sind gleich wahrscheinlich. Bei reduzierter Bewegung
 entfällt der Sturzflug und die vier übrigen teilen sich die Auswahl.
 Die Schneeflocken und die Bilder für den Weihnachtsregen laden erst bei
-Bedarf. Der Schneefall nimmt 14 Sekunden lang zu, hält eine Minute seine
-volle Stärke und klingt in 16 Sekunden ab. Böen treiben die Flocken in
+Bedarf. Der Sturm dauert 45 aktive Sekunden. Der Schneefall nimmt 7 Sekunden
+lang zu, hält 30 Sekunden seine volle Stärke und klingt in 8 Sekunden ab. Böen treiben die Flocken in
 verschiedenen Tiefen durchs Bild. Natur, Pur und Comic haben jeweils eigene
 Kristalle. Beim Pausieren, im Sammelbuch, im Suchspiel und in ausgeblendeten
 Tabs bleibt auch der Schnee stehen. Escape oder das Abschalten der
@@ -230,9 +230,9 @@ Die drei Seltenheiten bestimmen, wie ein Weihnachtsmotiv ins Bild kommt.
 
 | Seltenheit | Bisherige Motive | Ablauf pro Weihnachtsevent |
 | --- | --- | --- |
-| Ungewöhnlich | Weihnachtsmütze, Zuckerstange, Weihnachtspulli | Von Sekunde 3,5 bis 14 steigt der Anteil der Weihnachtsmotive bei neuen Flügen auf 100 %. Von Sekunde 74 bis 86 sinkt er auf null. Pro Durchlauf gibt es bis zu acht verschiedene Motive. |
-| Selten | Winterkleidung, Schneemann | Drei einzelne Besuche nach 16, 39 und 62 Sekunden. Erst wenn alle Motive einmal gezogen wurden, beginnt die Auswahl von vorn. |
-| Sehr selten | Eiswürfel | Eine einzige Auslosung mit einer Chance von 1 zu 3. Bei Erfolg kommt genau eine Ente zwischen Sekunde 26 und 56. Weitere Motive dieser Stufe teilen sich die Chance. |
+| Ungewöhnlich | Weihnachtsmütze, Zuckerstange, Weihnachtspulli | Von Sekunde 2 bis 7 steigt der Anteil der Weihnachtsmotive bei neuen Flügen auf 100 %. Von Sekunde 37 bis 43 sinkt er auf null. Pro Durchlauf gibt es bis zu acht verschiedene Motive. |
+| Selten | Winterkleidung, Schneemann | Drei einzelne Besuche nach 9, 20 und 31 Sekunden. Erst wenn alle Motive einmal gezogen wurden, beginnt die Auswahl von vorn. |
+| Sehr selten | Eiswürfel | Eine einzige Auslosung mit einer Chance von 1 zu 3. Bei Erfolg kommt genau eine Ente zwischen Sekunde 13 und 27. Weitere Motive dieser Stufe teilen sich die Chance. |
 
 Der Schalter **Besondere Enten** gilt weiterhin für den normalen Regen.
 Größe, Anzahl, Tempo und Zurücksetzen lösen keine neue Weihnachtsziehung

@@ -254,13 +254,13 @@ export function christmasVisits(entries, random = Math.random) {
   const epic = entries.filter(d => d.rarity === "epic");
   const visits = [];
   const bag = [];
-  for (const at of [16000, 39000, 62000]) {
+  for (const at of [9000, 20000, 31000]) {
     if (!rare.length) break;
     if (!bag.length) bag.push(...rare);
     visits.push({ at, family: bag.splice(Math.floor(random() * bag.length), 1)[0].family });
   }
   if (epic.length && random() < 1 / 3) {
-    visits.push({ at: 26000 + random() * 30000, family: epic[Math.floor(random() * epic.length)].family });
+    visits.push({ at: 13000 + random() * 14000, family: epic[Math.floor(random() * epic.length)].family });
   }
   return visits.sort((a, b) => a.at - b.at);
 }
@@ -279,9 +279,9 @@ export function startChristmas(preview, outfits) {
   const visits = christmasVisits(CHRISTMAS_DUCKS);
   // Active time only. Snow arrives before the first seasonal birds and
   // lingers a little after the last ones have entered the frame.
-  const peak = 14000;
-  const thaw = peak + 60000;
-  const end = thaw + 16000;
+  const peak = 7000;
+  const thaw = peak + 30000;
+  const end = thaw + 8000;
   let elapsed = 0, last = null, stoppedAt = null;
   let outfitChance = 0;
 
@@ -297,7 +297,7 @@ export function startChristmas(preview, outfits) {
     }
     const intensity = ease(time / peak) * (1 - ease((time - thaw) / (end - thaw)));
     outfitChance = stoppedAt === null
-      ? ease((time - 3500) / (peak - 3500)) * (1 - ease((time - thaw) / 12000))
+      ? ease((time - 2000) / (peak - 2000)) * (1 - ease((time - thaw) / 6000))
       : 0;
     if (visits.length && elapsed >= visits[0].at) {
       addVisitor(visits.shift().family, preview, now);
