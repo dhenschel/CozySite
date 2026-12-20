@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const home = "http://127.0.0.1:" + Number(process.argv[2] || 8178) + "/";
-const glassModule = home + "glass-event.js?v=1";
+const glassModule = home + "glass-event.js?v=2";
 
 function scene() {
   return {
@@ -15,6 +15,73 @@ function scene() {
 
 function finished() {
   return !hasActiveSuperEvent() && !eventPreviewActive && !document.querySelector("#glassEvent");
+}
+
+// Drive a separate instance with a fixed clock and centered flight. Only the
+// duck has dark outlines; the translucent marks can outlive it on the canvas.
+async function sampleSlide(url) {
+  const { startGlass } = await import(url);
+  const sample = document.createElement("canvas");
+  const size = sample.width = sample.height = 192;
+  const ctx = sample.getContext("2d", { willReadFrequently: true });
+  const frames = [];
+  const random = Math.random;
+  let event;
+  try {
+    Math.random = () => .5;
+    event = startGlass();
+    const canvas = document.querySelector("#glassEvent");
+    for (let ms = 0; ms <= 12000 && event.update(ms, false, false); ms += 50) {
+      // Sample every 250 ms from impact, then every step around the exit.
+      if (ms < 2950 || (ms < 6200 && (ms - 2950) % 250)) continue;
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(canvas, 0, 0, size, size);
+      const pixels = ctx.getImageData(0, 0, size, size).data;
+      let left = size, right = -1, top = size, ink = 0, alpha = 0, edge = 0, pink = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
+        alpha += a;
+        if (i >= pixels.length - 4 * size && a > 12) edge++;
+        if (a < 32) continue;
+        const x = (i / 4) % size;
+        if (Math.max(r, g, b) < 70) {
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, Math.floor(i / 4 / size));
+          ink = Math.max(ink, a);
+        }
+        // The original face has no pink tongue or cheek patches.
+        if (r > 225 && g < 185 && b > 105) pink++;
+      }
+      const opacity = Number(canvas.style.opacity || 1);
+      const width = ink ? (right - left + 1) / size * canvas.clientWidth / innerWidth : 0;
+      frames.push({ ms, width, top: top / size, ink, opacity, pink, edge, alpha: alpha * opacity });
+    }
+    return frames;
+  } finally {
+    Math.random = random;
+    event?.destroy();
+  }
+}
+
+async function checkSlide(page, width, height, minWidth) {
+  await page.setViewportSize({ width, height });
+  const frames = await page.evaluate(sampleSlide, glassModule);
+  assert(frames[0]?.width >= minWidth, `${width}px: duck too small at impact (${frames[0]?.width})`);
+  const blush = frames.find(f => f.pink >= 5);
+  assert(!blush, `${width}px: unexpected pink facial features at ${blush?.ms} ms`);
+  const exit = frames.findIndex(f => !f.ink);
+  const duck = frames.slice(0, exit);
+  assert(exit > 0 && duck.some(f => f.top > .9 && f.ink >= 250),
+    `${width}px: duck disappeared before reaching the bottom edge`);
+  const faded = duck.find(f => f.opacity < 1 || (f.ink < 250 && f.top <= .98));
+  assert(!faded, `${width}px: duck faded during the slide at ${faded?.ms} ms`);
+  const marks = frames.slice(exit);
+  assert(marks.every(f => !f.ink) && marks[0].alpha > 0 && marks[0].opacity > .95,
+    `${width}px: expected visible streaks alone after the duck left`);
+  assert(marks[0].edge > 5, `${width}px: streaks stopped before reaching the bottom`);
+  assert(marks.some(f => f.alpha > 0 && f.alpha < marks[0].alpha * .25),
+    `${width}px: streaks did not fade after the slide`);
 }
 
 async function play(page) {
@@ -92,6 +159,9 @@ async function play(page) {
   assert(await page.evaluate(finished));
   assert.deepEqual(await page.evaluate(scene), before);
   assert.equal(loaded.length, 1);
+
+  await checkSlide(page, 1280, 720, .52);
+  await checkSlide(page, 390, 844, .84);
 }
 
 async function interrupted(page) {
@@ -138,6 +208,6 @@ async function interrupted(page) {
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log("An der Scheibe, Vorschau, Pause, Größenwechsel, Abbruch und Ladefehler geprüft.");
+    console.log("Aufprall, Rutschen, Schlieren, Vorschau, Pause, Größenwechsel, Abbruch und Ladefehler geprüft.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

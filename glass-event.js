@@ -1,11 +1,12 @@
 // The glass is stationary. Project a falling duck towards it, then pose the
 // bill, cheeks, wings and feet separately around their points of contact.
 const HIT = 2.58;
-const END = 8.25;
+const EXIT = 7.15;
+const END = 9.15;
 const TAU = Math.PI * 2;
 const ink = "#09090b";
-const sun = { coat: "#fffcf8", shade: "#ede4d8", shine: "#fff", beak: "#ffb20e", feet: "#f39708" };
-const moon = { coat: "#fffdfb", shade: "#e1dded", shine: "#fff", beak: "#ffb927", feet: "#fb990b" };
+const sun = { coat: "#fffcf8", shade: "#ede4d8", beak: "#ffb20e", feet: "#f39708" };
+const moon = { coat: "#fffdfb", shade: "#e1dded", beak: "#ffb927", feet: "#fb990b" };
 
 function smooth(a, b, t) {
   const x = Math.max(0, Math.min(1, (t - a) / (b - a)));
@@ -46,12 +47,12 @@ function line(c, color, width, x, y, a, b, u, v) {
 const paddle = new Path2D("M-42 28 C-53 3 -32 -44 -7 -50 Q8 -55 16 -41 C28 -54 54 -46 52 -22 C50 2 0 52 -25 45 Q-39 42 -42 28Z");
 const toe = new Path2D("M-40 23 C-36 -18 -2 -47 16 -31 C34 -51 57 -27 43 -7 L55 -47 L-7 -67 L-50 -40Z");
 function foot(c, palette, time, side, spread, drop) {
-  const flat = press(time - .05);
+  const flat = press(time - .032);
   const kick = Math.sin(time * 17 + side * 1.4) * (spread + .7 * smooth(.25, .48, time)) *
     (1 - smooth(.62, 1.6, time));
   c.save();
   c.scale(side, 1);
-  c.translate(166 + 35 * flat + 10 * kick, 165 - 58 * flat + 88 * drop + 15 * kick);
+  c.translate(166 + 35 * flat + 10 * kick, 165 - (58 - 9 * side) * flat + 43 * drop + 15 * kick);
   c.rotate(.05 + flat * .65 + kick * .26 - .56 * drop);
   c.scale(1 + .1 * flat, 1 - .16 * flat + .14 * drop);
   c.fillStyle = palette.feet;
@@ -74,12 +75,12 @@ function wing(c, palette, time, side, spread, drop) {
   const flap = Math.sin(9 * time + spread * 4.5 + .17 * side);
   // A last attempt at braking, then the tips catch and trail up the glass.
   const beat = (.12 + spread * .68) * flap * (1 - smooth(-.12, .04, time));
-  const reach = 97 + spread * 39 + 45 * flat;
+  const reach = 97 + spread * 39 + 28 * flat;
   c.save();
   c.scale(side, 1);
   c.translate(146 + 65 * flat - 24 * drop, -14 - 24 * flat + 19 * drop);
-  c.rotate(-.43 + beat - .33 * flat - drop * (.25 + .07 * side));
-  c.scale(1 + .12 * drop, 1 + .49 * flat);
+  c.rotate(-.43 + beat + .05 * flat - drop * (.33 + .07 * side));
+  c.scale(1 + .12 * drop, 1 + .37 * flat);
   c.beginPath();
   c.moveTo(-33, -36);
   c.bezierCurveTo(32, -40, reach - 6, -52, reach, -13);
@@ -95,231 +96,176 @@ function wing(c, palette, time, side, spread, drop) {
   c.restore();
 }
 
-// The lower half is free to sag even while the forehead stays put.
+// The nearer cheek is pushed out and up against the pane. The forehead
+// stays compressed as the weight of the body pulls the feet down.
 function body(c, palette, flat, drop) {
-  const cheek = 211 + 54 * flat - 43 * drop;
-  const brow = 175 + 55 * flat - 30 * drop;
-  const top = -204 + 40 * flat - 38 * drop;
-  const base = 205 - 49 * flat + 85 * drop;
-  const waist = 30 - 17 * flat + drop * 47;
+  const cheek = 211 + 57 * flat - 19 * drop;
+  const brow = 175 + 54 * flat - 14 * drop;
+  const top = -204 + 50 * flat - 20 * drop;
+  const base = 205 - 57 * flat + 41 * drop;
+  const waist = 28 - 20 * flat + 18 * drop;
   const outline = new Path2D();
-  outline.moveTo(0, top);
-  outline.bezierCurveTo(brow * .72, top, brow - 6, -97, brow + 20, -32);
-  outline.bezierCurveTo(cheek + 16, waist, cheek + 18, base, 0, base);
-  outline.bezierCurveTo(-cheek - 18, base, -cheek - 16, waist, -brow - 20, -32);
-  outline.bezierCurveTo(-brow + 6, -97, -brow * .72, top, 0, top);
+  outline.moveTo(-26 * flat, top);
+  outline.bezierCurveTo(brow * .72, top, brow - 6, -104 + 24 * flat, brow + 16, -32 + 28 * flat);
+  outline.bezierCurveTo(cheek + 26, waist + 23 * flat, cheek + 15, base, 14 * flat, base);
+  outline.bezierCurveTo(-cheek - 24, base, -cheek - 53 * flat - 19, waist - 25 * flat,
+    -brow - 20, -32 - 24 * flat);
+  outline.bezierCurveTo(-brow + 6, -97 - 17 * flat, -brow * .74, top, -26 * flat, top);
   outline.closePath();
   c.fillStyle = palette.coat;
   c.fill(outline);
   c.save();
   c.clip(outline);
   c.beginPath();
-  c.moveTo(-cheek - 18, waist);
+  c.moveTo(-cheek - 30, waist);
   c.bezierCurveTo(-cheek + 20, base + 14, cheek * .42, base - 4, cheek * .61, base - 63);
   c.bezierCurveTo(cheek + 21, base - 115, cheek - 21, -98, brow * .44, top);
   c.lineTo(cheek + 70, top);
   c.lineTo(cheek + 70, base + 40);
-  c.lineTo(-cheek - 30, base + 40);
+  c.lineTo(-cheek - 70, base + 40);
   fill(c, palette.shade);
-  line(c, palette.shine, 13, -brow * .7, top + 64, -brow * .49, top + 19, -31, top + 19);
   c.restore();
-  // Stroke once after the clipped shading, including the region by the wings.
   c.strokeStyle = ink;
   c.lineWidth = 9;
   c.stroke(outline);
 }
 
-// Eye creases use the same inward pinch as the squinting duck. The lower
-// lids cling to the glass for a beat, then open out of sync as it slips.
-function eye(c, side, time, panic, flat, drop, palette) {
-  const close = smooth(-.075, .012, time) - smooth(1.02 + side * .2, 1.42 + side * .2, time);
+// One catchlight per eye, just like duck.webp. The eye on the side
+// bearing the pressure stays pinched while the other one reopens.
+function eye(c, side, time, flat, drop) {
   const blink = smooth(-1.59, -1.51, time) - smooth(-1.51, -1.43, time);
-  const tired = smooth(.97, 1.34, time);
+  const peek = smooth(.73, 1.04, time) - smooth(2.83, 3.08, time);
+  const close = smooth(-.075, .012, time) - (side > 0 ? peek : 0);
   const squeeze = Math.max(close, blink);
-  const x = 83 + 46 * flat - 13 * drop;
-  const y = -65 - 6 * flat - 25 * drop;
+  const x = 83 + (side < 0 ? 72 : 39) * flat - 6 * drop;
+  const y = -65 + (side < 0 ? -19 : 26) * flat - 20 * drop;
   c.save();
   c.scale(side, 1);
   c.translate(x, y);
-  c.rotate(-.05 - flat * .09 + drop * .35);
-  if (flat > 0) {
-    c.save();
-    c.globalAlpha *= Math.min(flat, 1);
-    // Warm flush pressed into two broad, shiny contact patches.
-    oval(c, 35, 54 + drop * 9, 49, 21 + drop * 12, "#ffa79e91", .08);
-    oval(c, 35, 53 + drop * 9, 42, 16 + drop * 8, "#ff998c53", .08);
-    oval(c, 51, 45, 13, 4, "#ffffffdc", .08);
-    oval(c, 29, 45, 4, 3.5, "#ffffffdc");
-    c.restore();
-  }
+  c.rotate(-.05 + (side < 0 ? .11 * flat : .23 * flat + .07 * drop));
   if (squeeze < .96) {
-    const rx = 22 + 7 * panic + tired;
-    const ry = (23 + 9 * panic + 9 * drop) * (1 - squeeze);
     c.save();
-    c.scale(1, ry / 23);
-    oval(c, 0, 0, rx, 23, ink);
-    oval(c, -2 * side, -10 + 3 * tired, 6.1, 6.1, "#fffef8");
-    if (panic > 0) {
-      c.globalAlpha *= panic;
-      oval(c, 11 * side, 7, 3.8, 3.8, "#fffef8");
-    }
+    c.scale(1 + .26 * flat, (1 - .34 * flat + .14 * drop) * (1 - squeeze));
+    oval(c, 0, 0, 22, 23, ink);
+    oval(c, 2 * side, -10, 6.1, 6.1, "#fffef8");
     c.restore();
-    if (tired > 0) {
-      // Heavy upper lids droop independently; the stare is slightly askew.
-      const level = -ry - 8 + tired * (18 + 5 * side + 3 * Math.sin(time * 4));
-      c.beginPath();
-      c.moveTo(-rx - 5, level + 2);
-      c.quadraticCurveTo(0, level - 6, rx + 6, level + 3);
-      c.lineTo(rx + 6, -ry - 3);
-      c.lineTo(-rx - 5, -ry - 3);
-      fill(c, palette.coat);
-      line(c, ink, 5, -rx - 5, level + 2, 0, level - 6, rx + 6, level + 3);
-    }
   }
   if (squeeze > 0) {
-    c.save();
     c.globalAlpha *= smooth(.28, .85, squeeze);
-    const spread = 22 + flat * 11;
-    line(c, ink, 8, spread, -13 * close, 3, -13 * close, -spread, 1);
-    line(c, ink, 8, -spread, 1, 2, 1, spread - 3, 10 * close);
-    if (flat) line(c, "#6a4132", 3, spread - 8, 17, spread, 17, spread + 7, 22);
-    c.restore();
-  }
-  if (panic + flat > 0) {
-    c.globalAlpha *= Math.min(1, panic + flat);
-    const lift = -38 - 9 * panic - 9 * drop + 13 * close;
-    line(c, "#5a3524", 5, -24, lift, -6, lift - 6 - 9 * panic, 13, lift - 10 * close);
+    const spread = 22 + flat * 10;
+    line(c, ink, 7, spread, -7 * close, 3, -9 * close, -spread, 1);
+    line(c, ink, 7, -spread, 1, 2, 1, spread - 3, 6 * close);
   }
   c.restore();
 }
 
-function bill(c, time, panic, drop) {
-  const flat = press(time + .022);
-  const slack = smooth(.64, 1.22, time);
-  const wide = 55 + 42 * flat - 21 * drop - 13 * panic;
-  const top = -34 + 11 * flat - 35 * drop;
-  const depth = 25 + 8 * flat + 29 * panic + 7 * slack + 12 * drop;
+// Keep the original closed, three-lobed bill. The left corner catches
+// first, folding the ridge upwards as the lower edge slips sideways.
+function bill(c, time, drop) {
+  const p = press(time + .022);
+  const left = -54 - 44 * p + 9 * drop;
+  const right = 54 + 47 * p - 9 * drop;
+  const tip = -3 - 12 * p;
+  const ridge = -13 - 6 * p;
+  const base = 25 + 3 * p + 8 * drop;
   c.save();
-  c.translate(0, top);
-  c.scale(wide / 55, 1);
-  // The upper bill sticks while gravity tugs at the softer lower edge.
+  c.translate(-14 * p, -34 + 8 * p - 25 * drop);
+  c.rotate(.12 * p + .09 * drop);
   const outline = new Path2D();
-  outline.moveTo(-54, -3);
-  outline.quadraticCurveTo(-54, -16, -26, -13);
-  outline.bezierCurveTo(-14, -30, 11, -32, 27, -14);
-  outline.quadraticCurveTo(53, -18, 54, -5);
-  outline.bezierCurveTo(57, depth * .58, 33, depth, 0, depth);
-  outline.bezierCurveTo(-33, depth, -56, depth * .58, -54, -3);
+  outline.moveTo(left, tip);
+  outline.quadraticCurveTo(left - 6 * p, tip - 15 - 12 * p, -26 - 27 * p, ridge);
+  outline.bezierCurveTo(-14 - 29 * p, -30 - 28 * p, 11 - 19 * p, -32 - 18 * p, 27 + 6 * p, -14 + 6 * p);
+  outline.quadraticCurveTo(right, -18 + 4 * p, right, -5 + 6 * p);
+  outline.bezierCurveTo(right + 3, base * .58, 33 + 19 * p, base, 6 * p, base);
+  outline.bezierCurveTo(-33 - 31 * p, base, left + 3 * p, 14 - 5 * p, left, tip);
   outline.closePath();
   c.fillStyle = "#ec8c06";
   c.fill(outline);
   c.save();
   c.clip(outline);
-  const gape = 34 * panic + 6 * flat + 14 * slack;
-  const center = 14 - 10 * flat - 6 * slack;
-  if (gape > .5) {
-    c.beginPath();
-    c.moveTo(-47, -3);
-    c.bezierCurveTo(-40, center + 2, -15, center + gape, 0, center + gape);
-    c.bezierCurveTo(15, center + gape, 40, center + 2, 47, -3);
-    c.closePath();
-    fill(c, "#54251c");
-  }
   c.beginPath();
-  c.moveTo(-59, -6);
-  c.bezierCurveTo(-39, 3 + 22 * flat, -12, center, 0, center);
-  c.bezierCurveTo(12, center, 39, 3 + 22 * flat, 59, -6);
-  c.lineTo(59, -36);
-  c.lineTo(-59, -36);
+  c.moveTo(left - 2, tip);
+  c.bezierCurveTo(left + 18, 11 - 8 * p, right - 29, 17 + 14 * p, right + 1, -6 + 8 * p);
+  c.lineTo(right + 4, -65);
+  c.lineTo(left - 4, -65);
   fill(c, "#ffaf09");
-  if (flat > 0) {
-    line(c, "#a34705", 2.8, -50, 1, -35, 18, -12, center + 1);
-    line(c, "#a34705", 2.8, 50, 1, 35, 18, 12, center + 1);
-  }
-  line(c, "#ffdf63", 4.5, -45, -9, -38, -14, -25, -10);
-  line(c, "#ffe373", 5, -24, -10, -5, -32, 18, -15);
-  if (flat > 0) {
-    c.globalAlpha *= Math.min(1, flat);
-    for (const sign of [-1, 1]) oval(c, sign * 12, -12, 2.4, 3.6, "#be5e03", sign * -.36);
-    oval(c, -32, 0, 8, 2.5, "#fff4b1");
-  }
+  line(c, "#ffdf63", 4.5, left + 9, tip - 6 - 4 * p, left + 14, tip - 11 - 4 * p, -25 - 27 * p, ridge + 4);
+  line(c, "#ffe373", 5, -25 - 27 * p, ridge + 4, -5 - 32 * p, -35 - 29 * p, 18 - 3 * p, -15 + 4 * p);
   c.restore();
-  // Stroke in face coordinates for a constant contour on the wide bill.
-  c.restore();
-  const rim = new Path2D();
-  rim.addPath(outline, { a: wide / 55, d: 1, f: top });
   c.strokeStyle = ink;
   c.lineWidth = 7;
-  c.stroke(rim);
-  // A soft tongue squashes out between the two halves of the bill. Its tip
-  // stays on the pane a little longer, stretching into a comical long face.
-  const length = smooth(.7, 1.36, time);
-  if (!length) return;
-  c.save();
-  c.translate(0, top + center + 4);
-  c.scale(length, length);
-  const tip = 54 + 58 * drop;
-  c.beginPath();
-  c.moveTo(-24, 4);
-  c.bezierCurveTo(-41, 28, -35, tip + 3, 5, tip);
-  c.bezierCurveTo(44, tip, 34, 30, 21, 4);
-  c.quadraticCurveTo(0, -7, -24, 4);
-  fill(c, "#ff8e86", 5.5);
-  line(c, "#d95659", 4, 0, 7, 2, 18, 1, tip * .45);
-  line(c, "#ffd2be", 5, -20, tip - 21, -16, tip - 13, -9, tip - 11);
+  c.stroke(outline);
   c.restore();
 }
 
-// Condensation trails stay on the glass in the wake of the two wingtips,
-// the flushed cheeks and the bill. A broad haze joins finer wet streaks.
+// The wipe is fixed on the pane. Reveal it up to each moving contact
+// point so a wet streak doesn't stretch or shift as the duck slides.
 const marks = [
-  [-302, -133, 34], [-158, -24, 48], [0, -44, 71], [158, -33, 42], [296, -143, 37],
+  [-301, -84, 31, 1], [-168, -42, 49, 1], [-16, -41, 79, -1],
+  [144, -4, 45, -1], [301, -84, 31, -1],
 ];
-function smear(c, time, slide, drop, night) {
+function smear(c, time, slide, bottom, night) {
   if (slide < 1) return;
   c.save();
   c.globalAlpha *= smooth(.6, 1.12, time);
   const wet = night ? "#dff9ffa8" : "#ffffffd9";
   const tint = night ? "#9ccfff24" : "#3986b41a";
-  const rise = Math.min(slide, 180);
   const fog = c.createRadialGradient(0, 0, 0, 0, 0, 1);
   fog.addColorStop(0, "#e0f6ff72");
   fog.addColorStop(.68, "#e9faff50");
   fog.addColorStop(1, "#f7ffff00");
   c.save();
-  c.translate(0, slide * .45 - 52);
-  c.scale(267, slide * .53 + 145);
+  c.beginPath();
+  c.rect(-270, -190, 540, slide + 190);
+  c.clip();
+  c.translate(0, bottom / 2);
+  c.scale(267, bottom / 2 + 175);
   oval(c, 0, 0, 1, 1, fog);
   c.restore();
-  for (const [x, y, radius] of marks) {
-    // The contact area narrows as the duck stretches out.
-    const drift = -x * .105 * drop;
-    const h = Math.max(0, slide - (Math.abs(x) > 250 ? 7 : 20) * drop);
-    if (!h) continue;
+
+  for (const [x, y, radius, side] of marks) {
+    const wing = Math.abs(x) > 250;
+    const length = bottom - y + 100;
+    const h = Math.min(length, slide - Math.min(slide * .16, wing ? 18 : 22));
     c.save();
     c.translate(x, y);
-    const sheen = c.createLinearGradient(0, -radius, 0, h + 24);
+    const sheen = c.createLinearGradient(0, -radius, 0, length);
     sheen.addColorStop(0, "#ffffff00");
-    sheen.addColorStop(.26, "#e7faff64");
-    sheen.addColorStop(.81, "#f5ffff33");
-    sheen.addColorStop(1, "#ffffff00");
+    sheen.addColorStop(radius / (length + radius), "#e7faff50");
+    sheen.addColorStop(.83, "#f5ffff2f");
+    sheen.addColorStop(1, "#ffffff10");
     for (let i = -3; i <= 3; i++) {
       const px = radius * i / 3.25;
       const seed = Math.sin(i * 35 + x);
-      const py = -.5 * radius + seed * 23;
-      const strength = i === 0 ? 1.5 : Math.abs(seed) * .6 + .23;
+      const py = -.5 * radius * Math.sqrt(1 - (i / 3.25) ** 2) + seed * 12;
+      const strength = i === 0 ? 1.1 : Math.abs(seed) * .63 + .23;
+      const bend = (wing ? 51 * side : -x * .08) + seed * 4;
+      // Use the same curve as it grows, even if the frame rate varies.
+      const u = h / length;
+      const off = bend * u * (2 - u);
       line(c, sheen, radius * .44 * strength, px, py,
-        px + seed * 4, h * .42, px + drift, h + seed * 22);
+        px + bend * u, (h + py) / 2, px + off, h);
       if (i % 2 === 0) continue;
-      const start = py + rise * (i + 3) * .034;
-      const finish = start + rise * (.35 + .21 * seed);
-      line(c, tint, 4, px - 2, start, px - 2, finish, px + drift * .2 - 2, finish + rise * .28);
-      line(c, wet, 1.3 + strength, px, start, px, finish * .7, px + drift * .04, finish);
+      const start = py + 7 + (1 + seed) * radius * .42;
+      const end = Math.min(h, start + 75 + 54 * seed);
+      if (end <= start) continue;
+      const edge = px + bend * end / length;
+      line(c, tint, 4, px - 2, start, edge - 2, end, edge * 1.02 - 2, Math.min(h, end + 50));
+      line(c, wet, 1.2 + strength, px, start, px, (end + start) / 2, edge, end);
       oval(c, px, start, 2.4 * strength, 5 * strength, wet);
+      // Broken glints further down the pane vary with the individual print.
+      const lower = length * (.5 + .21 * seed);
+      if (h > lower) {
+        const tail = Math.min(h, lower + 61 - 40 * seed);
+        const a = px + bend * (1 - (1 - lower / length) ** 2);
+        const b = px + bend * (1 - (1 - tail / length) ** 2);
+        line(c, "#ebfaff80", 1.9, a, lower, (a + b) / 2, (tail + lower) / 2, b, tail);
+        oval(c, b, tail, 2.1, 4.1, "#ffffff99");
+      }
     }
-    // A few glints follow the curved outside edge of each print.
     const r = radius * .75;
-    line(c, wet, 3.5, -r, -2, -r * .7, -r * .54, -r * .17, -r * .6);
+    c.scale(side, 1);
+    line(c, wet, 3.2, -r, -2, -r * .7, -r * .54, -r * .17, -r * .6);
     oval(c, r * .19, -r * .58, 4, 2.6, wet);
     c.restore();
   }
@@ -353,11 +299,11 @@ function splashes(c, time) {
   }
 }
 
-function duck(c, time, palette, drop, direction) {
+function duck(c, time, palette, drop) {
   const approach = smooth(-1.06, -.1, time) * (1 - smooth(-.1, 0, time));
   const flat = press(time);
-  const tilt = direction * (.17 * Math.sin(time * 3.4) * (1 - smooth(-1.5, 0, time))
-    - .07 * approach + .045 * drop + .05 * Math.sin(25 * time) * Math.exp(-7 * Math.max(time, 0)) * flat);
+  const tilt = .17 * Math.sin(time * 3.4) * (1 - smooth(-1.5, 0, time))
+    - .07 * approach + .045 * drop + .05 * Math.sin(25 * time) * Math.exp(-7 * Math.max(time, 0)) * flat;
   c.save();
   c.rotate(tilt);
   const glow = getGlowLevel();
@@ -366,15 +312,15 @@ function duck(c, time, palette, drop, direction) {
     halo.addColorStop(0, lightHex + (glow === 1 ? "91" : "ea"));
     halo.addColorStop(1, lightHex + "00");
     c.save();
-    c.scale(1 + .13 * flat, 1 - .2 * flat + .26 * drop);
+    c.scale(1 + .13 * flat, 1 - .27 * flat + .04 * drop);
     oval(c, 0, 0, 350, 350, halo);
     c.restore();
   }
   for (const sign of [-1, 1]) wing(c, palette, time, sign, approach, drop);
   body(c, palette, flat, drop);
   for (const sign of [-1, 1]) foot(c, palette, time, sign, approach, drop);
-  for (const sign of [-1, 1]) eye(c, sign, time, approach, flat, drop, palette);
-  bill(c, time, approach, drop);
+  for (const sign of [-1, 1]) eye(c, sign, time, flat, drop);
+  bill(c, time, drop);
   c.restore();
 }
 
@@ -399,11 +345,11 @@ function reflections(c, time, slide) {
   c.restore();
 }
 
-// A narrow canvas follows the volume swept out by the flight and skid.
+// Size the layer to the flight path and cap the backing pixels even on HiDPI.
 // No extra animation loop, texture uploads or changes to the rain pool.
 export function startGlass() {
   const canvas = document.createElement("canvas");
-  // Prefer a software-backed surface for just this small vector layer.
+  // Prefer a software-backed surface for just this vector layer.
   // In Chrome the default path stalled on the first frame of several poses.
   // The main flock continues to use its own renderer.
   const c = canvas.getContext("2d", { willReadFrequently: true });
@@ -414,17 +360,19 @@ export function startGlass() {
   const offset = (Math.random() - .5) * .23;
   let elapsed = 0, last = null, unit, ratio, center, top;
   let width, height, screen, density;
+  let trailNight = null;
   duckBatch.after(canvas);
 
   function resize(w, h) {
     screen = w;
     height = h;
     density = devicePixelRatio;
-    unit = Math.min(h / 960, w / 810, 1.52);
+    trailNight = null;
+    unit = Math.min(h / 525, w / 514);
     width = Math.min(w, Math.ceil(800 * unit));
     const left = Math.round(Math.max(0, Math.min(w - width, w * (.5 + offset) - width * .5)));
     center = width / 2;
-    top = Math.max(280 * unit, h * .34);
+    top = h * .45;
     ratio = Math.min(density || 1, 2.25, Math.sqrt(1400000 / (width * h)));
     Object.assign(canvas.style, { top: "0", left: left + "px", width: width + "px", height: h + "px" });
     canvas.width = Math.ceil(width * ratio);
@@ -445,38 +393,46 @@ export function startGlass() {
     }
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
     if (w !== screen || h !== height || devicePixelRatio !== density) resize(w, h);
+    const flight = Math.min(1, elapsed / HIT);
+    // Keep the entire duck opaque until even the trailing wingtips have
+    // crossed the lower edge. The finished print only needs compositing.
+    canvas.style.opacity = (.78 + .22 * smooth(0, .8, flight)) * (1 - smooth(EXIT + .08, END, elapsed));
+    if (elapsed >= EXIT && trailNight === night) return true;
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, width, h);
     c.lineJoin = c.lineCap = "round";
 
     const time = elapsed - HIT;
-    const flight = Math.min(1, elapsed / HIT);
-    // Linear travel in depth projects to accelerating growth on the screen.
-    const magnification = 1 / (1 + 6.2 * (1 - flight));
-    const dx = direction * (185 * (1 - flight) + 33 * Math.sin(flight * TAU));
-    const dy = (top + 35 * unit) * (flight - 1) + 20 * unit * Math.sin(flight * TAU);
-    // Static friction, a short slip, a catch, then a progressively faster skid.
+    // Static friction, a short slip, a catch, then an accelerating skid.
+    // Travel is measured in duck coordinates, including room for the halo.
     const slip = smooth(.58, 1.28, time);
-    const glide = Math.max(0, (time - 1.35) / 3.6);
-    const slide = .37 * h / unit * (.12 * slip + .88 * glide ** 1.7);
+    const glide = Math.min(1, Math.max(0, (time - 1.35) / (EXIT - HIT - 1.35)));
+    const bottom = (h - top) / unit;
+    const slide = (bottom + 270) * (.06 * slip + .94 * glide ** 1.65);
     const drop = .45 * slip + .55 * smooth(1.48, 3.54, time);
     c.save();
     c.translate(center, top);
-    c.scale(unit, unit);
+    c.scale(direction * unit, unit);
     if (time >= 0) {
-      smear(c, time, slide, drop, night);
+      smear(c, time, slide, bottom, night);
       splashes(c, time);
     }
-    c.save();
-    c.translate(dx, dy / unit + slide);
-    c.scale(magnification, magnification);
-    duck(c, time, night ? moon : sun, drop, direction);
+    if (elapsed < EXIT) {
+      // Approach in perspective, with a small sideways swing.
+      const distance = 1 - flight;
+      const magnification = 1 / (1 + distance * (7.4 + distance * 2.5));
+      const dx = 185 * distance + 33 * Math.sin(flight * TAU);
+      const dy = -(top / unit + 35) * distance + 20 * Math.sin(flight * TAU);
+      c.save();
+      c.translate(dx, dy + slide);
+      c.scale(magnification, magnification);
+      duck(c, time, night ? moon : sun, drop);
+      c.restore();
+      reflections(c, time, slide);
+    } else {
+      trailNight = night;
+    }
     c.restore();
-    reflections(c, time, slide);
-    c.restore();
-    // Fade the completed drawing as one layer so the hidden roots of the
-    // wings never show through the feathers, even in the final frames.
-    canvas.style.opacity = (.78 + .22 * smooth(0, .8, flight)) * (1 - smooth(3.55, END - HIT, time));
     return true;
   }
 

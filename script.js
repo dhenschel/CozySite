@@ -653,7 +653,7 @@ function startSuperEvent(preview = false, requestedType = null) {
 }
 
 async function prepareSkyEvent(type, preview) {
-  if (type === "glass") return (await import("./glass-event.js?v=1")).startGlass;
+  if (type === "glass") return (await import("./glass-event.js?v=2")).startGlass;
   const winter = await import("./winter.js?v=3");
   const outfits = await winter.prepareChristmas();
   return () => winter.startChristmas(preview, outfits);

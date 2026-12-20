@@ -220,9 +220,11 @@ ihre bereits sichtbaren Enten für den Rest ihres Falls vom Sammeln ausgenommen.
 ### An der Scheibe
 
 Die Ente fliegt in rund 2,6 Sekunden aus dem Schwarm auf die Scheibe zu.
-Beim Aufprall drückt sie den Schnabel platt und kneift die Augen zu.
-Sie rutscht langsam nach unten und hinterlässt Wischspuren, die mit ihr
-verblassen. Die Szene dauert insgesamt etwa acht aktive Sekunden.
+Beim Aufprall drückt sich der geschlossene Schnabel einseitig nach oben.
+Die Ente kneift die Augen zu und öffnet beim Abrutschen nur eines wieder.
+Erst wenn sie vollständig unter dem Bildschirmrand verschwunden ist,
+verblassen die Wischspuren auf dem Glas. Die Szene dauert insgesamt
+etwa neun aktive Sekunden.
 Der Entenregen läuft weiter und lässt sich wie gewohnt bedienen.
 Die Ente an der Scheibe zählt nicht fürs Sammelbuch.
 
