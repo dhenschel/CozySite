@@ -228,6 +228,11 @@ Die Ente an der Scheibe zählt nicht fürs Sammelbuch.
 
 Erst beim Start lädt die Seite `glass-event.js`. Das Modul zeichnet die
 Ente und ihre Spuren als Vektorgrafik, ohne weitere Dateien zu laden.
+Die zusätzliche Zeichenfläche beschränkt sich auf die Flugbahn und ist
+auf rund 1,4 Millionen Pixel begrenzt. Nur diese Fläche nutzt den Hinweis
+`willReadFrequently`. In Chrome vermied das beim ersten Aufprall lange
+Bildpausen. Der übrige Schwarm behält seinen gewählten Renderer.
+
 Die Szene pausiert mit dem Regen. Escape bei geschlossenen Menüs,
 das Abschalten der Super-Events oder ein Wechsel zu reduzierter Bewegung
 beenden sie sofort.

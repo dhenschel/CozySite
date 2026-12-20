@@ -403,7 +403,10 @@ function reflections(c, time, slide) {
 // No extra animation loop, texture uploads or changes to the rain pool.
 export function startGlass() {
   const canvas = document.createElement("canvas");
-  const c = canvas.getContext("2d");
+  // Prefer a software-backed surface for just this small vector layer.
+  // In Chrome the default path stalled on the first frame of several poses.
+  // The main flock continues to use its own renderer.
+  const c = canvas.getContext("2d", { willReadFrequently: true });
   if (!c) throw Error("Glass canvas unavailable");
   canvas.id = "glassEvent";
   canvas.setAttribute("aria-hidden", "true");
