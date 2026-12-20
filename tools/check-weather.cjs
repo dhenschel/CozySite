@@ -25,22 +25,24 @@ async function checkControls(page) {
   const state = () => page.evaluate(() => [
     weather.mode, document.querySelector("[name=weatherMode]:checked").value,
     document.getElementById("weatherIntensity").valueAsNumber,
-    document.getElementById("lightRaysToggle").checked,
   ]);
-  const defaults = ["auto", "auto", 65, false];
+  const defaults = ["auto", "auto", 65];
   assert.deepEqual(await state(), defaults);
   assert.equal(await page.evaluate(painted, "weatherSky"), false);
   await open();
   await select("rain");
   await page.press("#weatherIntensity", "End");
-  await page.check("#lightRaysToggle");
+  assert.equal(await page.locator('#weatherSettings input[type="checkbox"]').count(), 0);
   await page.waitForFunction(() => weather.frame.rain > .2);
   await page.waitForFunction(painted, "weatherParticles");
-  assert(await page.evaluate(() => !!localStorage.getItem("cozysite.weather.v1")));
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("cozysite.weather.v1")));
+  assert.deepEqual(await saved(), { mode: "rain", intensity: 100 });
+  await page.evaluate(() => localStorage.setItem("cozysite.weather.v1",
+    JSON.stringify({ mode: "rain", intensity: 100, obsolete: true })));
   await page.reload();
-  assert.deepEqual(await state(), ["rain", "rain", 100, true]);
+  assert.deepEqual(await state(), ["rain", "rain", 100]);
+  assert.deepEqual(await saved(), { mode: "rain", intensity: 100 });
   await open();
-  await page.uncheck("#lightRaysToggle");
   await page.waitForFunction(() => weather.frame.rain > .2);
   const pausedAt = await page.evaluate(() => { setRainPaused(true); return weather.frame.time; });
   await select("clear");
@@ -152,35 +154,10 @@ async function checkUnavailable(page) {
 
 // Sample the rendered sky separately from the animated flock and rain.
 // Three weather states can overlap briefly after rapid clicks.
-function checkOptics() {
-  const width = 640, height = 360;
-  const frame = { width, height, time: 0, quality: 2, night: false, showRays: true };
-  const mask = createCloudMask();
+function checkTintTransition() {
   const canvas = document.createElement("canvas");
-  const render = createWeatherSky(canvas, mask);
-  const ctx = canvas.getContext("2d");
+  const render = createWeatherSky(canvas);
   const amounts = { rain: 0, thunder: 0, storm: 0, snow: 0 };
-  function beam(clouds, y = .6) {
-    render(frame, clouds, amounts, true);
-    const row = ctx.getImageData(0, Math.floor(canvas.height * y), canvas.width, 1).data;
-    let mass = 0, moment = 0;
-    for (let x = 0; x < canvas.width; x++) {
-      const alpha = row[x * 4 + 3];
-      moment += x * alpha;
-      mass += alpha;
-    }
-    return { mass, center: mass ? moment / mass * width / canvas.width : 0 };
-  }
-  const bank = document.createElement("canvas");
-  bank.width = 100;
-  bank.height = 40;
-  bank.getContext("2d").fillRect(0, 0, 100, 40);
-  const cloud = (x, y = 80) => ({ asset: { image: bank }, x, y, width: 140, height: 45 });
-  const gap = [cloud(185), cloud(357)];
-  const empty = beam([]).mass + beam([cloud(320)]).mass + beam(gap, .1).mass;
-  const closed = beam([...gap, cloud(270)]).mass + beam([...gap, cloud(234, 150)]).mass;
-  const left = beam(gap);
-  const right = beam([cloud(325), cloud(497)]);
   // Project the same sky onto a tiny opaque background, independent of
   // the implementation's backing size and alpha.
   const tile = document.createElement("canvas");
@@ -188,10 +165,9 @@ function checkOptics() {
   const probe = tile.getContext("2d", { willReadFrequently: true });
   let maxStep = 0, last, changes = 0;
   for (let i = 0; i <= 60; i++) {
-    frame.time = i / 60;
-    amounts.thunder = .65 * Math.exp(-2.4 * frame.time);
+    amounts.thunder = .65 * Math.exp(-2.4 * i / 60);
     amounts.snow = .65 - amounts.thunder;
-    render(frame, [], amounts, false);
+    render(false, amounts);
     probe.fillStyle = "#73bfe2";
     probe.fillRect(0, 0, 2, 2);
     probe.drawImage(canvas, 0, 0, 2, 2);
@@ -202,7 +178,7 @@ function checkOptics() {
     }
     last = value;
   }
-  return { maxStep, changes, left, right, empty, closed };
+  return { maxStep, changes };
 }
 
 async function checkCloudStrike(page) {
@@ -297,11 +273,8 @@ async function checkLightning(page) {
     page.on("request", r => assets.push(new URL(r.url()).pathname));
     await page.goto(home);
     assert(!assets.some(a => /precipitation|weather-light|winter\.js|images\/events/.test(a)));
-    const optics = await page.evaluate(checkOptics);
-    assert.equal(optics.empty + optics.closed, 0, "Shaft without an open gap");
-    assert(optics.left.mass > 0 && optics.right.mass > 0 && optics.left.center < 260 &&
-      optics.right.center - optics.left.center > 120, "Light must travel with the cloud gap");
-    assert(optics.changes > 30 && optics.maxStep <= 6, "Visible steps in the sky during weather changes");
+    const tint = await page.evaluate(checkTintTransition);
+    assert(tint.changes > 30 && tint.maxStep <= 6, "Visible steps in the sky during weather changes");
     assert.equal(await page.locator("#lightningToggle").count(), 0);
     await checkControls(page);
     await checkPausedExit(page);

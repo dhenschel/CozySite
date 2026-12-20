@@ -31,12 +31,10 @@ async function run(browser) {
   const rows = [];
   const transitions = process.argv.includes("--switch");
   const modes = transitions ? ["thunder", "snow", "thunder", "snow", "storm", "clear"]
-    : ["clear", "auto", "rain", "snow", "storm", "thunder", "clear"];
+    : ["clear", "rain", "snow", "storm", "thunder", "clear"];
   if (transitions) await page.waitForTimeout(1000);
   for (const mode of modes) {
     await page.evaluate(({ mode, transitions }) => {
-      const rays = document.getElementById("lightRaysToggle");
-      if (!transitions && rays.checked !== (mode === "auto")) rays.click();
       // Retain the last timestamp so a stall during the click counts too.
       if (transitions && samples.length) samples.splice(0, samples.length - 1);
       else samples.length = 0;

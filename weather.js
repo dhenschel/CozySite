@@ -4,14 +4,12 @@ function createWeather() {
   const key = "cozysite.weather.v1";
   const modes = form.elements.weatherMode;
   const intensity = document.getElementById("weatherIntensity");
-  const rays = document.getElementById("lightRaysToggle");
   let reduced = reducedMotion.matches;
   reducedMotion.addEventListener("change", e => {
     reduced = e.matches;
     requestDuckFrame();
   });
-  const cloudMask = createCloudMask();
-  const sky = createWeatherSky(document.getElementById("weatherSky"), cloudMask);
+  const sky = createWeatherSky(document.getElementById("weatherSky"));
   const particles = document.getElementById("weatherParticles");
   const bolts = document.getElementById("weatherLightning");
   const frame = {
@@ -27,7 +25,7 @@ function createWeather() {
       type === "thunder" && !light ? import("./weather-light.js?v=3") : null,
     ]);
     precipitation ??= water.createPrecipitation(particles);
-    if (electric) light ??= electric.createLightning(bolts, cloudMask);
+    if (electric) light ??= electric.createLightning(bolts, createCloudMask());
   }
 
   function visit(type, seen) {
@@ -82,11 +80,11 @@ function createWeather() {
 
   function save() {
     try {
-      if (mode === "auto" && intensity.value === intensity.defaultValue && !rays.checked) {
+      if (mode === "auto" && intensity.value === intensity.defaultValue) {
         localStorage.removeItem(key);
       } else {
         localStorage.setItem(key, JSON.stringify({
-          mode, intensity: intensity.valueAsNumber, gapLight: rays.checked,
+          mode, intensity: intensity.valueAsNumber,
         }));
       }
     } catch { /* Private sessions can still use every weather control. */ }
@@ -99,15 +97,13 @@ function createWeather() {
     if (WEATHER_TYPES.has(saved.mode) || saved.mode === "clear") modes.value = saved.mode;
     if (Number.isFinite(saved.intensity)) intensity.value = saved.intensity;
     updateSkyValue(intensity);
-    // Older versions saved "rays: true" even when only the rain setting
-    // changed. Only restore deliberate opt-ins to the new gap lighting.
-    rays.checked = saved.gapLight === true;
     choose();
+    // Discard obsolete preview options without losing the weather preference.
+    if (Object.keys(saved).some(name => name !== "mode" && name !== "intensity")) save();
   }
 
   function reset() {
     modes.value = "auto";
-    rays.checked = false;
     choose();
     save();
   }
@@ -115,7 +111,7 @@ function createWeather() {
   intensity.addEventListener("input", () => { dirty = true; });
   form.addEventListener("change", ({ target }) => {
     if (target.name === "weatherMode" && target.checked) choose();
-    else if (target !== rays && target !== intensity) return;
+    else if (target !== intensity) return;
     dirty = true;
     save();
     requestDuckFrame();
@@ -155,7 +151,6 @@ function createWeather() {
     frame.shade = Math.min(.7, .52 * amounts.rain + 1.01 * amounts.thunder + .37 * amounts.storm);
     frame.starlight = Math.max(.06, 1 - frame.shade * 1.7 - .55 * amounts.snow);
     frame.showWind = windToggle.checked;
-    frame.showRays = rays.checked && !night && !winter;
     frame.bolts = !reduced && type === "thunder";
     frame.reduced = reduced;
     frame.paused = paused;
@@ -164,7 +159,7 @@ function createWeather() {
 
   function draw(now, clouds) {
     if (light) frame.flash = light.draw(frame, clouds, now);
-    sky(frame, clouds, amounts, dirty);
+    sky(frame.night, amounts);
     if (precipitation) {
       const hidden = !(frame.rain || frame.snow || (frame.showWind && frame.wind));
       if (particles.hidden !== hidden) particles.hidden = hidden;
@@ -177,12 +172,12 @@ function createWeather() {
     pause() { last = undefined; } };
 }
 
-// The cloud sprites are CPU canvases. Project just their alpha into a small
-// shared map. Never read back the duck canvas or the WebGL framebuffer.
+// Use the original cloud sprites for lightning. Never read back the duck
+// canvas or the WebGL framebuffer.
 function createCloudMask() {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  const mask = { canvas, width: 0, height: 0, pixels: null };
+  const mask = { width: 0, height: 0, pixels: null };
   return (frame, clouds) => {
     if (!ctx) return null;
     const scale = (frame.quality < 1 ? 240 : 384) / Math.max(1, frame.width, frame.height);
@@ -201,85 +196,10 @@ function createCloudMask() {
   };
 }
 
-// Only a break in the visible upper cloud deck can admit light. Walk
-// down the small opacity map, carrying that light diagonally into the
-// next row. No light is injected above the clouds or on an empty sky.
-function createSunlight() {
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  let field, cover, left, flux;
-
-  return mask => {
-    if (!ctx || !mask) return null;
-    const { width: w, height: h, pixels } = mask;
-    if (!field || field.width !== w || field.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      field = ctx.createImageData(w, h);
-      cover = new Float32Array(w);
-      left = new Float32Array(w);
-      flux = new Float32Array(w + 1);
-    }
-    const out = field.data;
-    const span = Math.min(.21 * h, .28 * w);
-    const across = Math.exp(-1 / span);
-    const above = Math.exp(-1 / (.046 * h));
-    const scatter = Math.exp(-1 / (.52 * h));
-    const slant = Math.min(1, w / h);
-    const gain = 1 / (.035 * h);
-    cover.fill(0);
-    flux.fill(0);
-
-    for (let y = 0, offset = 0; y < h; y++) {
-      const t = y / h;
-      const upper = Math.max(0, Math.min(1, (.58 - t) / .24));
-      if (upper) {
-        // Find both shoulders of each gap, allowing a small height
-        // difference. Wider openings lose contrast continuously.
-        let shoulder = 0;
-        for (let x = 0; x < w; x++) {
-          const a = pixels[offset + 4 * x + 3] / 255;
-          cover[x] = Math.max(a, cover[x] * above);
-          left[x] = shoulder;
-          shoulder = Math.max(cover[x], shoulder * across);
-        }
-        shoulder = 0;
-        for (let x = w - 1; x >= 0; x--) {
-          const gap = 1 - cover[x];
-          const opening = Math.max(0, left[x] * shoulder - cover[x] - .09);
-          left[x] = upper * gap * gap * opening;
-          shoulder = Math.max(cover[x], shoulder * across);
-        }
-      }
-
-      // Interpolating two neighbours widens the penumbra with distance.
-      // Read the previous row left to right so the same buffer can hold
-      // both rows. Lower clouds interrupt the transmitted light.
-      const taper = 1 - t ** 4;
-      for (let x = 0; x < w; x++, offset += 4) {
-        const dx = slant * (.46 - .24 * x / w);
-        const incoming = flux[x] + dx * (flux[x + 1] - flux[x]);
-        const transmission = 1 - .38 * pixels[offset + 3] / 255;
-        const beam = incoming * scatter * transmission;
-        const light = upper ? left[x] : 0;
-        flux[x] = beam + (1 - beam) * Math.min(1, light * gain);
-        out[offset] = 255;
-        out[offset + 1] = 249;
-        out[offset + 2] = 199 + 52 * t;
-        out[offset + 3] = 255 * taper * (.77 * flux[x] + .34 * light);
-      }
-    }
-    ctx.putImageData(field, 0, 0);
-    return canvas;
-  };
-}
-
-// Interpolate the sky palette on every transition frame. The more expensive
-// light projection is cached independently, and sleeps during bad weather.
-function createWeatherSky(canvas, cloudMask) {
+// The sky tint varies only with height. Reuse a narrow strip between changes.
+function createWeatherSky(canvas) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return () => {};
-  const sunlight = createSunlight();
   const day = {
     rain: [0x60788e, 0xa3b6c4, 0xdee6e9], thunder: [0x27314f, 0x596782, 0xaabdd2],
     storm: [0x416984, 0x86abbc, 0xe0e7e5], snow: [0x98b9d1, 0xc8deed, 0xf4fbff],
@@ -289,37 +209,21 @@ function createWeatherSky(canvas, cloudMask) {
     storm: [0x0e1e33, 0x18344c, 0x425c70], snow: [0x1d2c50, 0x324665, 0x688198],
   };
   const weights = {};
-  let next = 0, rays, lastNight, lastShow, lastWidth, lastHeight;
+  let lastNight;
   const last = {};
 
-  return (frame, clouds, amounts, dirty) => {
-    const { width, height, time, quality, night, showRays } = frame;
-    const resized = lastWidth !== width || lastHeight !== height;
-    const tint = amounts.rain * 1.3 + amounts.thunder * 1.65 + amounts.storm * 1.3 + amounts.snow * 1.08;
-    const light = showRays ? Math.max(0, 1 - 1.55 * tint) : 0;
-    const refresh = light && (dirty || resized || !lastShow || time >= next || frame.paused);
-    if (!dirty && !refresh && !resized && lastNight === night && lastShow === light &&
-        amounts.rain === last.rain && amounts.thunder === last.thunder &&
+  return (night, amounts) => {
+    if (lastNight === night && amounts.rain === last.rain && amounts.thunder === last.thunder &&
         amounts.snow === last.snow && amounts.storm === last.storm) return;
-    if (refresh) {
-      rays = clouds.length ? sunlight(cloudMask(frame, clouds)) : null;
-      next = time + (quality === 0 ? .17 : .1);
-    }
-    lastWidth = width;
-    lastHeight = height;
     lastNight = night;
-    lastShow = light;
     Object.assign(last, amounts);
-    const w = light && rays ? rays.width : tint ? 2 : 1;
-    const h = light && rays ? rays.height : tint ? 128 : 1;
+    const tint = amounts.rain * 1.3 + amounts.thunder * 1.65 + amounts.storm * 1.3 + amounts.snow * 1.08;
+    const w = tint ? 2 : 1;
+    const h = tint ? 128 : 1;
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     } else ctx.clearRect(0, 0, w, h);
-    if (light && rays) {
-      ctx.globalAlpha = light;
-      ctx.drawImage(rays, 0, 0);
-    }
     if (tint) {
       weights.rain = amounts.rain * 1.3 / tint;
       weights.thunder = amounts.thunder * 1.65 / tint;

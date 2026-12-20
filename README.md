@@ -114,11 +114,9 @@ Verweise in `classic/` prüfen.
   zu. **Klar** schließt sie aus. **Regen**, **Gewitter**, **Schnee** und
   **Sturm** bleiben auch ohne aktivierte Super-Events bestehen. Nur die
   automatische Ziehung schaltet Wetterfotos frei. Die Intensität reicht von
-  10 bis 100 %, der Startwert ist 65 %. Lichtstrahlen sind standardmäßig
-  aus. Nach dem Einschalten erscheinen sie tagsüber nur an passenden
-  Wolkenlücken. Die frühere Vorauswahl der Strahlen wird beim Umstieg
-  verworfen. Blitze gehören zum Gewitter und bleiben bei reduzierter
-  Bewegung im Betriebssystem aus. Der Browser speichert Änderungen unter
+  10 bis 100 %, der Startwert ist 65 %. Blitze gehören zum Gewitter und
+  bleiben bei reduzierter Bewegung im Betriebssystem aus. Der Browser
+  speichert Änderungen unter
   `cozysite.weather.v1`. Zurücksetzen löscht den Eintrag.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
@@ -262,14 +260,10 @@ eigenen Enten. Währenddessen setzt das Dauerwetter aus.
 
 - `weather.js` nutzt den Takt des Entenregens. Es gibt keinen zweiten
   Animationsloop. Die Farbe des Himmels wird bei Wetterwechseln in jedem
-  Bild neu gemischt. Eine getrennt aktualisierte Maske aus den sichtbaren
-  Wolkengrafiken liefert die Deckkraft für Sonne und Blitze. Die längere
-  Kante misst 384 Pixel, bei hoher Last 240. Zwischen zwei erhöhten
-  Wolkenrändern kann Licht schräg nach links unten durchbrechen. Das
-  Programm berechnet die Lichtmenge von Zeile zu Zeile. Mit zunehmender
-  Entfernung werden die Ränder weicher. Weitere Wolken fangen das Licht
-  ab. Die Idee der Abschattung
-  stammt aus [GPU Gems 3, Kapitel 13](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process).
+  Bild neu gemischt. Der Farbverlauf braucht nur eine Fläche von
+  2 × 128 Pixeln. Erst beim Gewitter wird eine Maske aus den sichtbaren
+  Wolkengrafiken für die Blitze erzeugt. Die längere Kante misst 384 Pixel,
+  bei hoher Last 240.
 - `weather-motion.js` und `precipitation.js` teilen sich eine wandernde
   Böe. Kleine, pro Ente versetzte Wirbel lockern die Bewegung auf.
   Der gleiche Versatz gilt für Darstellung und Trefferprüfung. Gehaltene
@@ -934,9 +928,9 @@ node tools/benchmark-weather.cjs 8177 --switch
 node tools/benchmark-weather.cjs 8177 --switch --phone --cpu
 ```
 
-Der Test wechselt nacheinander zwischen klarem Himmel, Lichtstrahlen,
-Regen, Schnee, Sturm, Gewitter und erneut klarem Himmel. Pro Durchgang
-werden nach einer Einlaufzeit 2,3 Sekunden ausgewertet. `gapP95` ist das
+Der Test wechselt nacheinander zwischen klarem Himmel, Regen, Schnee,
+Sturm, Gewitter und erneut klarem Himmel. Pro Durchgang werden nach
+einer Einlaufzeit 2,3 Sekunden ausgewertet. `gapP95` ist das
 95. Perzentil der Abstände zwischen Animationsframes in Millisekunden,
 `submitP95` misst nur den synchronen Aufruf der Zeichenfunktion. Beide
 Werte beschreiben den lokalen Testbrowser. Das Handyformat simuliert

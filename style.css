@@ -418,9 +418,7 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
 .weather-cloud { fill: var(--track); }
 .weather-water { stroke: var(--blue); }
 #weatherHint { margin: 11px 0; }
-#weatherSettings .switch-row { min-height: 44px; border-top: 1px solid var(--track); }
-#weatherSettings .switch-row input { flex: none; }
-#weatherSettings input:is([type="checkbox"], [type="range"]):disabled { opacity: .55; cursor: default; }
+#weatherSettings input[type="range"]:disabled { opacity: .55; cursor: default; }
 @media (max-height: 880px) {
   :is(#graphicsSettings, #weatherSettings) .setting { min-height: 50px; margin: 0; line-height: 1.25; }
   .sky-heading button { min-height: 44px; }
@@ -436,7 +434,6 @@ header, .dock { transition: opacity 180ms ease, visibility 180ms; }
   .weather-modes label > span { min-height: 54px; gap: 3px; }
   .weather-modes .icon { width: 23px; height: 23px; }
   #weatherHint { margin-block: 5px; }
-  #weatherSettings .switch-row { min-height: 42px; }
   #graphicsSettings > .choice { margin-block: 0 4px; }
   #graphicsSettings > .choice span { min-height: 32px; }
 }
