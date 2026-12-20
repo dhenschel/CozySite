@@ -31,7 +31,19 @@ const DISTANT_SCALE = .4;
 const DAY_HAZE = [143, 206, 243];
 const NIGHT_HAZE = [54, 80, 135];
 const encounterClock = createEncounterClock();
-const SUPER_EVENT_TYPES = ["vision", "guardian", "super-sign", "fall", "christmas", "glass"];
+// Relative chances per visit. Never tie the event clock to the size or
+// speed of the flock. In reduced motion the remaining weights rescale.
+const EVENT_WEIGHTS = { vision: 16.25, guardian: 16.25, "super-sign": 16.25, fall: 16.25, christmas: 10, glass: 25 };
+const SUPER_EVENT_TYPES = Object.keys(EVENT_WEIGHTS);
+function drawSuperEvent(reduced, roll = Math.random()) {
+  const choices = reduced ? SUPER_EVENT_TYPES.filter(id => id !== "fall" && id !== "glass") : SUPER_EVENT_TYPES;
+  let ticket = roll * choices.reduce((sum, id) => sum + EVENT_WEIGHTS[id], 0);
+  for (const id of choices) {
+    ticket -= EVENT_WEIGHTS[id];
+    if (ticket < 0) return id;
+  }
+  return choices[choices.length - 1];
+}
 const GUARDIAN_EVENT_FAMILY_KEY = "real_duck";
 const GUARDIAN_EVENT_BLACK_FADE_MS = 4200;
 const GUARDIAN_EVENT_DUCK_FADE_MS = 3200;
@@ -621,10 +633,7 @@ function startSuperEvent(preview = false, requestedType = null) {
       attentionPopup.open || (!previewFall && isAttentionPopupBlockingSuperEvents())) return false;
   eventPreviewActive = preview;
   if (preview) syncCollectionHint();
-  const choices = reducedMotion.matches
-    ? SUPER_EVENT_TYPES.filter(type => type !== "fall" && type !== "glass")
-    : SUPER_EVENT_TYPES;
-  const type = requestedType ?? choices[Math.floor(Math.random() * choices.length)];
+  const type = requestedType ?? drawSuperEvent(reducedMotion.matches);
   if (fallPreview) fallPreview.hidden = type !== "fall";
   if (type === "christmas" || type === "glass") {
     void startSkyEvent(type, preview);

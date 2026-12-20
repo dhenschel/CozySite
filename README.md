@@ -173,9 +173,13 @@ zufällig einen Abstand aus dem jeweiligen Bereich.
 | Eine Sonderente | 30 bis 150 Sekunden | 90 Sekunden |
 | Eines von sechs Super-Events | 10 bis 30 Minuten | 20 Minuten |
 
-Alle sechs Events sind gleich wahrscheinlich. Bei reduzierter Bewegung
-entfallen **Sturzflug** und **An der Scheibe**. Dann hat jedes der vier
-übrigen Events eine Chance von 25 %.
+Pro Ziehung hat **An der Scheibe** eine Chance von 25 % und **Weihnachten**
+von 10 %. **Sehtest**, **Nachtwache**, **Du bist toll** und **Sturzflug**
+liegen bei je 16,25 %. Die relativen Gewichte stehen in `EVENT_WEIGHTS` in
+`script.js`. Die Wartezeit bis zur nächsten Ziehung ist davon unabhängig.
+Bei reduzierter Bewegung entfallen Sturzflug und Scheibe. Dann liegen die
+drei anderen Events bei je rund 21,67 % und Weihnachten bei
+rund 13,33 %.
 
 Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der

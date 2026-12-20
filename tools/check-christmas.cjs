@@ -19,7 +19,7 @@ async function check(browser, preview) {
   } else {
     assert(await page.evaluate(() => {
       const original = Math.random;
-      Math.random = () => (SUPER_EVENT_TYPES.indexOf("christmas") + .5) / SUPER_EVENT_TYPES.length;
+      Math.random = () => 0.7;
       try { return startSuperEvent(); } finally { Math.random = original; }
     }));
   }

@@ -206,7 +206,7 @@ async function natural(browser) {
   // Select the ordinary event path without advancing the visitor's timers.
   assert(await page.evaluate(() => {
     const random = Math.random;
-    Math.random = () => (SUPER_EVENT_TYPES.indexOf("fall") + .5) / SUPER_EVENT_TYPES.length;
+    Math.random = () => 0.55;
     try { return startSuperEvent(); }
     finally { Math.random = random; }
   }));

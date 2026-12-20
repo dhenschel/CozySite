@@ -97,7 +97,7 @@ async function play(page) {
   const start = Date.now();
   assert(await page.evaluate(() => {
     const random = Math.random;
-    Math.random = () => (SUPER_EVENT_TYPES.indexOf("glass") + .5) / SUPER_EVENT_TYPES.length;
+    Math.random = () => 0.88;
     try { return startSuperEvent(); }
     finally { Math.random = random; }
   }));
