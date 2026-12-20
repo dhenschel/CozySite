@@ -2337,27 +2337,34 @@ function startDuckThrow(duck, velocity, now) {
   const room = Math.max(0, (vx < 0 ? x : 1 - x) - .04);
   const coast = sideways || !vx ? .9 : Math.min(.9, 3 * room / Math.abs(vx));
 
-  // An upward flick spends its impulse on the ascent. After the apex the
-  // duck eases into its own rain speed. Downward throws carry their speed
-  // first, then blend it away over a longer interval.
+  // Keep the familiar lift height, but cross the apex under gravity
+  // instead of easing to a stop and starting a second animation.
   const rainSpeed = duck.fallDistance / duck.duration / duckCanvasHeight;
   const up = Math.max(0, -vy);
-  const rise = up / (1.65 + up);
-  const carry = clamp(vy * .32, 0, .23);
-  const blend = .32 + carry;
+  const gravity = 1.5 * (1.65 + up);
+  const rise = up / gravity;
+  const lift = .5 * up * rise;
+  const down = Math.max(0, vy);
+  const carry = clamp((down - rainSpeed) * .38, 0, .23);
+  const blend = .32 + Math.min(.1, up * .1) + carry;
+  const acceleration = gravity * Math.max(0, 1 - down / rainSpeed);
+  const turn = duck.rotateMid - duck.rotateStart;
+  const m = {
+    startedAt: now, x, y, vx, coast, sideways,
+    gravity, rise, lift, down, rainSpeed, carry, blend, acceleration,
+    angle: duck.currentRotation,
+    spin: clamp(2 * turn / duck.duration, -90, 90),
+    twist: clamp(turn, -24, 24) * Math.min(up, 1.8) * 2,
+  };
 
   // Only bridge the part above the viewport that the normal fall would
   // take too long to cover. Finish at rain speed by the time the centre
   // returns to the top edge, even at the slowest setting.
-  const above = Math.max(0, throwDistance(up, rise, rise) - y);
-  const returnTime = .4 + Math.sqrt(above);
-  const returnBoost = up ? Math.max(0, above - rainSpeed * (returnTime - blend / 2)) : 0;
-  const duration = Math.max(vx ? .9 : 0, rise + (returnBoost ? returnTime : carry + blend));
-  duck.throwMotion = {
-    startedAt: now, x, y, vx, vy, coast, sideways, duration,
-    rainSpeed, rise, carry, blend, returnBoost, returnTime,
-    angle: duck.currentRotation,
-  };
+  const above = Math.max(0, lift - y);
+  m.returnTime = .42 + Math.sqrt(above);
+  m.returnBoost = up && above ? Math.max(0, above - duckDescent(m, m.returnTime)) : 0;
+  m.duration = Math.max(vx ? .9 : 0, rise + (m.returnBoost ? m.returnTime : carry + blend));
+  duck.throwMotion = m;
 }
 
 // A closed-form trajectory keeps picking, drawing and low frame rates in sync.
@@ -2368,16 +2375,25 @@ function throwDistance(speed, t, duration) {
   return speed * duration * s * (1 - s + s * s / 3);
 }
 
+function duckDescent(m, time) {
+  // A downward toss coasts before braking. At an apex, gravity acts
+  // immediately, then air resistance takes over. Integrate the excess
+  // velocity (offset + slope * t) * (1 - t / blend)^3 analytically.
+  if (time <= m.carry) return m.down * time;
+  const t = time - m.carry;
+  const s = Math.min(1, t / m.blend);
+  const tail = (1 - s) ** 4;
+  const offset = m.down - m.rainSpeed;
+  const slope = m.acceleration + 3 * offset / m.blend;
+  return m.down * m.carry + m.rainSpeed * t
+    + offset * m.blend / 4 * (1 - tail)
+    + slope * m.blend ** 2 / 20 * (1 - tail * (1 + 4 * s));
+}
+
 function verticalThrowDistance(m, t) {
-  const ascent = throwDistance(m.vy, t, m.rise);
-  if (t <= m.rise) return ascent;
   const down = t - m.rise;
-  const elapsed = Math.max(0, down - m.carry);
-  // Integrate smoothstep in time, so neither the velocity nor the position
-  // jumps at either end of the blend, even when frames are skipped.
-  const s = Math.min(1, elapsed / m.blend);
-  const glide = elapsed < m.blend ? elapsed * s * s * (1 - .5 * s) : elapsed - m.blend / 2;
-  const travel = ascent + Math.max(0, m.vy) * (down - glide) + m.rainSpeed * glide;
+  if (down <= 0) return .5 * m.gravity * down * down - m.lift;
+  const travel = duckDescent(m, down) - m.lift;
   if (!m.returnBoost) return travel;
   // The extra descent has zero velocity and acceleration at both ends.
   const u = Math.min(1, down / m.returnTime);
@@ -2393,7 +2409,10 @@ function positionThrownDuck(duck, visual, now) {
   visual.top = y * duckCanvasHeight - visual.displayHeight / 2;
   const tilt = Math.min(1, t / .9);
   const lean = duck.spawnMode === "super-sign" ? 0 : clamp(m.vx * 12, -32, 32);
-  visual.rotation = m.angle + lean * 6.75 * tilt * (1 - tilt) ** 2;
+  // Carry the duck's own turn through the apex. A gentle extra spin
+  // fades out without rewinding the angle before normal flight resumes.
+  visual.rotation = m.angle + m.spin * t + throwDistance(m.twist, t, m.duration)
+    + lean * 6.75 * tilt * (1 - tilt) ** 2;
 }
 
 // Only the animation loop may retire a throw, never a pointer hit test.

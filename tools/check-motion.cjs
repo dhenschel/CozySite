@@ -143,8 +143,8 @@ for (const side of [-1, 1]) {
   launch(side * 4000, 0);
   assert(scene.advanceDuckThrow(duck, 1580), "Strong horizontal throw did not exit");
   launch(side * 1700, -3000);
-  assert(!scene.advanceDuckThrow(duck, 1800) && duck.visual.top < -duck.size);
-  assert(!scene.advanceDuckThrow(duck, 2400), "Recycled a returning duck");
+  assert(!scene.advanceDuckThrow(duck, 1450) && duck.visual.top < -duck.size);
+  assert(!scene.advanceDuckThrow(duck, 1850) && duck.visual.top > 0, "Recycled a returning duck");
   assert(duck.visual.left > -duck.size && duck.visual.left < scene.duckCanvasWidth);
 }
 const topAt = time => scene.getDuckVisualState(duck, time).top;
@@ -157,7 +157,29 @@ function checkHandoff(time, speed) {
   close(topAt(time + 100) - pose.top, speed * .1);
 }
 
-// A light flick should float down at this duck's own pace, even when the
+// The path must curve through the apex even while travelling sideways.
+// Compare the vertical acceleration on both sides, in CSS pixels/s².
+launch(560, -900, 14);
+const crest = 1000 + duck.throwMotion.rise * 1000;
+const peak = topAt(crest);
+const before = 2 * (topAt(crest - 1) - peak) * 1e6;
+const after = 2 * (topAt(crest + 1) - peak) * 1e6;
+assert(before > 1000 && Math.abs(1 - after / before) < .02);
+assert(topAt(crest - 100) - peak > 10 && topAt(crest + 100) - peak > 7);
+checkHandoff(1950, distance / 14);
+
+// A vertical toss keeps its existing turn through the crest without
+// introducing spin when rotation is disabled.
+scene.state.rotation = 17;
+launch(0, -900, 14);
+const angleAt = time => scene.getDuckVisualState(duck, time).rotation;
+assert(Math.abs(angleAt(crest + 100) - angleAt(crest - 100)) > 1);
+checkHandoff(1900, distance / 14);
+scene.state.rotation = 0;
+launch(0, -900, 14);
+close(angleAt(1000), angleAt(crest + 100));
+
+// A light flick should settle to the duck's own speed, even when the
 // release height is still far below it. Sampling the pose never retires it.
 for (const duration of [6, 14, 70]) {
   const speed = distance / duration;
@@ -167,7 +189,7 @@ for (const duration of [6, 14, 70]) {
     const high = topAt(1000 + duck.throwMotion.rise * 1000);
     assert(high < start - 15);
     const falling = topAt(1800);
-    assert(falling > high && falling - high < .5 * speed);
+    assert(falling > high && falling - high < .8 * speed + 40);
     if (vy === -1100) assert(falling < start - 60);
     close(topAt(1900) - falling, speed * .1);
     checkHandoff(1900, speed);
@@ -192,4 +214,4 @@ launch(0, 3200, 14);
 assert(scene.advanceDuckThrow(duck, 1250), "Fast downward throw did not clear the bottom");
 spawn();
 assert.equal(duck.throwMotion, null);
-console.log("Release speed, reversal, side exits, glide, return and late braking passed.");
+console.log("Release speed, side exits, rounded apex, rotation, return and late braking passed.");
