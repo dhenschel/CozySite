@@ -347,7 +347,7 @@ function reflections(c, time, slide) {
 
 // Size the layer to the flight path and cap the backing pixels even on HiDPI.
 // No extra animation loop, texture uploads or changes to the rain pool.
-export function startGlass() {
+export function startGlass(onImpact) {
   const canvas = document.createElement("canvas");
   // Prefer a software-backed surface for just this vector layer.
   // In Chrome the default path stalled on the first frame of several poses.
@@ -414,6 +414,10 @@ export function startGlass() {
     c.translate(center, top);
     c.scale(direction * unit, unit);
     if (time >= 0) {
+      if (onImpact) {
+        onImpact();
+        onImpact = null;
+      }
       smear(c, time, slide, bottom, night);
       splashes(c, time);
     }

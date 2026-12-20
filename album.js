@@ -19,21 +19,32 @@ const duckAlbum = (() => {
   const listLeaf = dialog.querySelector(".album-list");
   const classic = { button: document.getElementById("albumClassic"), indices: [] };
   const christmas = { button: document.getElementById("albumChristmas"), indices: [] };
-  const chapters = [classic, christmas];
+  const moments = { button: document.getElementById("albumEvents"), indices: [] };
+  const zoom = document.getElementById("photoZoom");
+  const viewer = document.getElementById("eventPhoto");
+  const chapters = [classic, christmas, moments];
+  // Photos are leaves of the book, never spawnable or playable duck types.
+  const photos = SUPER_EVENT_TYPES.map(type => ({ id: "moment-" + type, family: "moment-" + type,
+    collection: "events", photo: type }));
+  const entries = DUCK_CATALOG.concat(photos);
+  for (const chapter of chapters) chapter.title = chapter.button.querySelector("[data-i18n]").dataset.i18n;
   // Keep the frame around the ice outside the duck's normal body size.
   const iceScale = getDuckArtworkSize(1, "xmas_ice_duck");
   book.style.setProperty("--ice-scale", iceScale);
   const snowMark = christmas.button.querySelector("path").cloneNode();
   snowMark.setAttribute("transform", "translate(8 11)");
   snowMark.classList.add("winter-mark");
-  detailLeaf.querySelector(".ribbon").append(snowMark);
+  const photoMark = moments.button.querySelector("path").cloneNode();
+  photoMark.setAttribute("transform", "translate(8 11)");
+  photoMark.classList.add("photo-mark");
+  detailLeaf.querySelector(".ribbon").append(snowMark, photoMark);
   const perPage = 6;
   // One continuous book. Each collection starts on a fresh page, even if
   // the previous collection is short. Only the visible page needs artwork.
   const spreads = [];
   const pageForEntry = [];
-  DUCK_CATALOG.forEach((entry, index) => {
-    const chapter = entry.collection === "christmas" ? christmas : classic;
+  entries.forEach((entry, index) => {
+    const chapter = entry.photo ? moments : entry.collection === "christmas" ? christmas : classic;
     chapter.indices.push(index);
   });
   for (const chapter of chapters) {
@@ -55,6 +66,7 @@ const duckAlbum = (() => {
   const unseen = new Set();
   const discoveries = [];
   const storagePrefix = "cozysite.ducks.";
+  const photoPrefix = "cozysite.events.";
   let readAlbum = true;
   let selected = 0;
   let pendingPage = null, pageTimer, lastTurn = -Infinity;
@@ -67,16 +79,37 @@ const duckAlbum = (() => {
     if (Number.isSafeInteger(n) && n > 0) counts.set(id, Math.max(n, counts.get(id) || 0));
   }
 
+  function readMoment(entry) {
+    if (localStorage.getItem(photoPrefix + entry.photo) === "1") counts.set(entry.id, 1);
+  }
+
+  function rememberEvent(type) {
+    if (isPreviewing() || document.hidden) return;
+    const entry = photos.find(item => item.photo === type);
+    if (!entry || counts.has(entry.id)) return;
+    try {
+      readMoment(entry);
+      if (counts.has(entry.id)) return;
+      localStorage.setItem(photoPrefix + type, "1");
+    } catch {
+      duckStorageBlocked = true;
+    }
+    counts.set(entry.id, 1);
+    unseen.add(entry.id);
+    toggle.classList.add("has-discovery");
+  }
+
   // Avoid hundreds of synchronous storage reads on each reopen. Own writes
   // update the map directly. Another tab invalidates the snapshot.
   window.addEventListener("storage", event => {
-    if (!event.key || event.key.startsWith(storagePrefix)) readAlbum = true;
+    if (!event.key || event.key.startsWith(storagePrefix) || event.key.startsWith(photoPrefix)) readAlbum = true;
   });
 
   function loadCounts() {
     if (!readAlbum) return;
     try {
       for (const entry of DUCK_CATALOG) readCount(entry.id);
+      for (const photo of photos) readMoment(photo);
       readAlbum = false;
     } catch {
       duckStorageBlocked = true;
@@ -94,6 +127,14 @@ const duckAlbum = (() => {
   // Each image carries its own silhouette from the start. Reusing the same
   // element during a slow download can briefly expose the previous duck.
   function picture(entry, pixels, locked = false) {
+    // Never set a URL, accessible title or meaningful outline for a locked scene.
+    if (entry.photo && locked) {
+      const blank = document.createElement("b");
+      blank.className = "photo-blank ready";
+      blank.setAttribute("aria-hidden", "true");
+      blank.textContent = "?";
+      return blank;
+    }
     const img = new Image();
     img.alt = "";
     img.draggable = false;
@@ -103,6 +144,10 @@ const duckAlbum = (() => {
       try { await img.decode(); } catch { /* An onload image is still drawable. */ }
       img.classList.add("ready");
     };
+    if (entry.photo) {
+      img.src = versionedUrl("images/events/" + entry.photo + ".webp");
+      return img;
+    }
     if (entry.family === "xmas_ice_duck" && locked) {
       // Darkening the original would still expose its translucent interior.
       img.src = versionedUrl("images/ducks/ice-silhouette.svg");
@@ -242,7 +287,7 @@ const duckAlbum = (() => {
   }
 
   function syncVisibility() {
-    const entry = DUCK_CATALOG[selected];
+    const entry = entries[selected];
     visibility.hidden = !isSpecialEntry(entry);
     if (!visibility.hidden) {
       const hidden = isDuckHidden(entry);
@@ -254,9 +299,12 @@ const duckAlbum = (() => {
     const enabled = areSpecialDucksEnabled();
     const count = counts.get(entry.id);
     const notes = [];
-    if (count) notes.push(t("collected") + " × " + count.toLocaleString(language));
+    if (!entry.photo && count) notes.push(t("collected") + " × " + count.toLocaleString(language));
     const seasonal = entry.collection === "christmas";
-    if (seasonal) {
+    zoom.hidden = !entry.photo || !count;
+    if (entry.photo) {
+      if (!count) notes.push(t("photoHint"));
+    } else if (seasonal) {
       notes.push(t("christmasHint"));
     } else if (isSpecialEntry(entry)) {
       if (isDuckHidden(entry)) notes.push(t("duckHidden"));
@@ -271,12 +319,12 @@ const duckAlbum = (() => {
       line.textContent = (index ? "\n" : "") + text;
       return line;
     }));
-    document.getElementById("albumPaused").hidden = seasonal || enabled;
-    showAll.hidden = seasonal || (enabled && !hasHiddenDucks());
+    document.getElementById("albumPaused").hidden = !!entry.photo || seasonal || enabled;
+    showAll.hidden = !!entry.photo || seasonal || (enabled && !hasHiddenDucks());
     document.getElementById("albumStorageWarning").hidden = !duckStorageBlocked;
     for (const button of grid.children) {
       const index = Number(button.dataset.index);
-      const excluded = isDuckHidden(DUCK_CATALOG[index]);
+      const excluded = isDuckHidden(entries[index]);
       button.setAttribute("aria-pressed", String(index === selected));
       button.classList.toggle("excluded", excluded);
       if (excluded) button.setAttribute("aria-description", t("duckHidden"));
@@ -284,9 +332,21 @@ const duckAlbum = (() => {
     }
   }
 
+  zoom.addEventListener("click", () => {
+    keepVisiblePage();
+    if (zoom.hidden || !portrait.src) return;
+    viewer.querySelector("img").src = portrait.src;
+    document.getElementById("photoTitle").textContent = t(entries[selected].family);
+    viewer.showModal();
+  });
+  viewer.addEventListener("click", event => {
+    if (event.target === viewer) viewer.close();
+  });
+  viewer.addEventListener("close", () => viewer.querySelector("img").removeAttribute("src"));
+
   visibility.addEventListener("click", () => {
     keepVisiblePage();
-    const entry = DUCK_CATALOG[selected];
+    const entry = entries[selected];
     setDuckHidden(entry, !isDuckHidden(entry));
     syncVisibility();
   });
@@ -300,7 +360,7 @@ const duckAlbum = (() => {
   function showEntry(index, changing = false) {
     if (changing && index === selected) return;
     selected = index;
-    const entry = DUCK_CATALOG[index];
+    const entry = entries[index];
     const count = counts.get(entry.id);
     syncVisibility();
     const large = devicePixelRatio > 1.4 && innerWidth > 740;
@@ -324,8 +384,8 @@ const duckAlbum = (() => {
     }
     portrait = image;
     const rarity = document.getElementById("albumRarity");
-    rarity.dataset.rarity = entry.rarity;
-    rarity.textContent = t(entry.rarity);
+    rarity.dataset.rarity = entry.photo ? "photo" : entry.rarity;
+    rarity.textContent = t(entry.photo ? "event" : entry.rarity);
     document.getElementById("albumName").textContent = count ? t(entry.family) : t("unseen");
     detailChange?.cancel();
     if (changing && !reducedMotion.matches) {
@@ -443,7 +503,10 @@ const duckAlbum = (() => {
     const oldRight = animate && copyLeaf(listLeaf);
     // Keep the chapter on each leaf so the old and new sides of a turn
     // retain their own bookmark, tab and paper colour.
-    for (const leaf of [detailLeaf, listLeaf]) leaf.classList.toggle("winter-chapter", chapter === christmas);
+    for (const leaf of [detailLeaf, listLeaf]) {
+      leaf.classList.toggle("winter-chapter", chapter === christmas);
+      leaf.classList.toggle("photo-chapter", chapter === moments);
+    }
     grid.setAttribute("aria-labelledby", chapter.button.id);
     grid.classList.toggle("short-page", indices.length <= 4);
     for (const { button } of chapters) {
@@ -454,18 +517,27 @@ const duckAlbum = (() => {
       else score.removeAttribute("id");
     }
     const cards = indices.map(number => {
-      const entry = DUCK_CATALOG[number];
+      const entry = entries[number];
       const found = counts.has(entry.id);
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.index = number;
+      button.classList.toggle("found", found);
+      if (unseen.delete(entry.id)) button.classList.add("reveal");
+      if (entry.photo) {
+        const name = found ? t(entry.family) : t("unseen");
+        button.setAttribute("aria-label", name + ", " + (number - chapter.indices[0] + 1));
+        const numberTag = document.createElement("span");
+        numberTag.setAttribute("aria-hidden", "true");
+        numberTag.textContent = String(number - chapter.indices[0] + 1).padStart(2, "0");
+        button.append(picture(entry, 0, !found), numberTag);
+        return button;
+      }
       button.dataset.rarity = entry.rarity;
       const label = document.createElement("span");
       label.textContent = "#" + String(number + 1).padStart(3, "0");
       button.setAttribute("aria-label", [label.textContent, found ? t(entry.family) : t("unseen"), t(entry.rarity)].join(", "));
       const img = picture(entry, devicePixelRatio > 1.5 ? 256 : 128, !found);
-      button.classList.toggle("found", found);
-      if (unseen.delete(entry.id)) button.classList.add("reveal");
       button.append(img, label);
       if (isSpecialEntry(entry)) button.append(hiddenEye.cloneNode(true));
       return button;
@@ -473,7 +545,7 @@ const duckAlbum = (() => {
     grid.replaceChildren(...cards);
     toggle.classList.toggle("has-discovery", unseen.size > 0);
     for (const { button, indices } of chapters) {
-      button.classList.toggle("has-discovery", unseen.size > 0 && indices.some(i => unseen.has(DUCK_CATALOG[i].id)));
+      button.classList.toggle("has-discovery", unseen.size > 0 && indices.some(i => unseen.has(entries[i].id)));
     }
     updateNavigation(page);
     showEntry(index);
@@ -486,8 +558,7 @@ const duckAlbum = (() => {
     next.disabled = page === pages - 1;
     for (const [button, step] of [[prev, -1], [next, 1]]) {
       const target = spreads[page + step]?.chapter;
-      const name = target === christmas ? "albumChristmas" : "albumClassic";
-      const label = target && target !== spreads[page].chapter ? t(name) : t(button.dataset.label);
+      const label = target && target !== spreads[page].chapter ? t(target.title) : t(button.dataset.label);
       button.setAttribute("aria-label", label);
       button.title = label;
     }
@@ -499,7 +570,7 @@ const duckAlbum = (() => {
       pageNumber.firstElementChild.textContent = t("page") + " ";
     } else {
       const { chapter } = spreads[page];
-      const name = t(chapter === christmas ? "albumChristmas" : "albumClassic");
+      const name = t(chapter.title);
       const local = page - chapter.firstPage + 1;
       const total = Math.ceil(chapter.indices.length / perPage);
       pageNumber.textContent = name + " · " + local + " / " + total;
@@ -589,11 +660,11 @@ const duckAlbum = (() => {
     loadCounts();
     for (const { button, indices } of chapters) {
       if (!indices.length) continue;
-      const found = indices.filter(i => counts.has(DUCK_CATALOG[i].id)).length;
+      const found = indices.filter(i => counts.has(entries[i].id)).length;
       button.querySelector(".album-score").textContent = found + " / " + indices.length;
       button.querySelector(".album-track span").style.width = found / indices.length * 100 + "%";
     }
-    const fresh = unseen.size ? DUCK_CATALOG.findIndex(entry => unseen.has(entry.id)) : -1;
+    const fresh = unseen.size ? entries.findIndex(entry => unseen.has(entry.id)) : -1;
     showPage(fresh === -1 ? selected : fresh);
     dialog.showModal();
     pauseDuckAnimationClocks();
@@ -661,5 +732,5 @@ const duckAlbum = (() => {
   document.getElementById("gameToggle").addEventListener("click", clearDiscoveries);
   document.getElementById("uiVisibilityToggle").addEventListener("click", clearDiscoveries);
 
-  return { collect, hasCollected };
+  return { collect, hasCollected, rememberEvent };
 })();

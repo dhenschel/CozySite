@@ -666,10 +666,15 @@ function startSuperEvent(preview = false, requestedType = null) {
 }
 
 async function prepareSkyEvent(type, preview) {
-  if (type === "glass") return (await import("./glass-event.js?v=2")).startGlass;
-  const winter = await import("./winter.js?v=3");
+  // Only award the photo once the visitor actually sees the scene.
+  const seen = preview ? null : () => duckAlbum.rememberEvent(type);
+  if (type === "glass") {
+    const { startGlass } = await import("./glass-event.js?v=3");
+    return () => startGlass(seen);
+  }
+  const winter = await import("./winter.js?v=4");
   const outfits = await winter.prepareChristmas();
-  return () => winter.startChristmas(preview, outfits);
+  return () => winter.startChristmas(preview, outfits, seen);
 }
 
 async function startSkyEvent(type, preview) {
@@ -781,6 +786,7 @@ async function triggerFallEvent(direct) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, { signal });
   reducedMotion.addEventListener("change", cancel, { signal });
   function freeze() {
+    duckAlbum.rememberEvent("fall");
     root.classList.add("fall-active", "super-event-active");
     pauseDuckAnimationClocks();
   }
@@ -991,6 +997,7 @@ async function triggerGuardianEvent() {
   pauseAttentionTimer();
   setSuperEventDucksPaused(true);
   guardianEvent.classList.add("is-duck-visible");
+  duckAlbum.rememberEvent("guardian");
   await waitForMilliseconds(GUARDIAN_EVENT_DUCK_FADE_MS);
 
   if (runId !== guardianEventRunId) {
@@ -1095,6 +1102,7 @@ async function triggerVisionEvent() {
     visionEventDuck.style.setProperty("--vision-duck-move-duration", `${VISION_EVENT_DUCK_ENTRY_MS}ms`);
     visionEventDuck.src = VISION_EVENT_BACK_ASSET.url;
     visionEvent.classList.add("is-duck-visible");
+    duckAlbum.rememberEvent("vision");
     await waitForMilliseconds(VISION_EVENT_DUCK_ENTRY_MS);
 
     if (runId !== visionEventRunId) {
@@ -2852,7 +2860,14 @@ function drawDuckRainFrame(now = performance.now()) {
     if (!duck.isDragged) drawDuckToCanvas(duck, now, older <= 0);
     older--;
   }
-  if (superSignDuck && !superSignDuck.isDragged) drawDuckToCanvas(superSignDuck, now);
+  if (superSignDuck && !superSignDuck.isDragged) {
+    drawDuckToCanvas(superSignDuck, now);
+    const pose = superSignDuck.visual;
+    if (!superSignDuck.photoSeen && superSignDuck.asset.image && pose.top + pose.displayHeight * .5 > 0) {
+      superSignDuck.photoSeen = true;
+      duckAlbum.rememberEvent("super-sign");
+    }
+  }
   if (activeDuckDrag) {
     getDuckVisualState(activeDuckDrag.duck, now, 0);
     drawDuckToCanvas(activeDuckDrag.duck, now);

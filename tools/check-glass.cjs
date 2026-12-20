@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const home = "http://127.0.0.1:" + Number(process.argv[2] || 8178) + "/";
-const glassModule = home + "glass-event.js?v=2";
+const glassModule = home + "glass-event.js?v=3";
 
 function scene() {
   return {

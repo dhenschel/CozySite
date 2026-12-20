@@ -98,9 +98,9 @@ async function rainAndBook(browser, { entry, files }) {
   assert.equal(await count(),"1");
   await page.selectOption("#languagePicker","en");
   await page.locator("#albumToggle").click();
-  // The new motif is on the last page of its chapter.
-  await page.locator("#albumChristmas").click();
-  await page.keyboard.press(seasonal ? "End" : "PageUp");
+  // The page before the next chapter is the last one containing these ducks.
+  await page.locator(seasonal ? "#albumEvents" : "#albumChristmas").click();
+  await page.keyboard.press("PageUp");
   await page.locator("#albumGrid .found").last().click();
   assert.equal(await page.textContent("#albumName"),entry.names.en);
   assert.match(await page.textContent("#albumNote"),/× 1/);

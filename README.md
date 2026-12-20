@@ -104,6 +104,12 @@ Verweise in `classic/` prüfen.
   Wenn du mit der Maus auf **Unterstützen** zeigst oder den Link per
   Tastatur fokussierst, winkt eine kleine Ente mit offenen Augen.
   Bei reduzierter Bewegung schaut sie ohne Animation über den Rand.
+- Auf Touchgeräten mit Vibrationsunterstützung gibt es unter **Entenregen**
+  den Schalter **Vibration**. Er gilt für Sehtest, Nachtwache, das große
+  Schild und den langen Druck auf den Sonderenten-Schalter. Die übrigen
+  Events lösen keine Vibration aus. Ausgeschaltet bleibt die Vibration mit
+  `cozysite.vibrationOff` auch bei späteren Besuchen und in der klassischen
+  Ansicht stumm. Einschalten oder Zurücksetzen löscht diesen Eintrag.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
   65 % ist die Voreinstellung. Bei 100 % geht das kräftigere Blau des
@@ -230,7 +236,7 @@ Erst wenn sie vollständig unter dem Bildschirmrand verschwunden ist,
 verblassen die Wischspuren auf dem Glas. Die Szene dauert insgesamt
 etwa neun aktive Sekunden.
 Der Entenregen läuft weiter und lässt sich wie gewohnt bedienen.
-Die Ente an der Scheibe zählt nicht fürs Sammelbuch.
+Der Aufprall schaltet ein Eventfoto frei. Er zählt nicht als Entenfund.
 
 Erst beim Start lädt die Seite `glass-event.js`. Das Modul zeichnet die
 Ente und ihre Spuren als Vektorgrafik, ohne weitere Dateien zu laden.
@@ -329,7 +335,7 @@ Leiste lassen sich die Motive ansehen. Die Farbe der Nummer entspricht
 der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Seite,
 Escape schließt das Buch. Währenddessen pausiert der Regen. Ein neuer Fund
 erscheint zuerst groß und fliegt anschließend zum Buch. Die Reiter
-**Klassik** und **Weihnachten** zeigen jeweils den Fortschritt ihrer
+**Klassik**, **Weihnachten** und **Events** zeigen jeweils den Fortschritt ihrer
 Kollektion. Der aktive Reiter geht in die farbige Seite über. Das
 Lesezeichen trägt dasselbe Symbol. Kleine Sammlungen zeigen die Seitenzahl
 im jeweiligen Kapitel. Bei mehr als sechs Buchseiten führt die Eingabe
@@ -338,6 +344,21 @@ ein durchgehendes Blatt mit Vorder- und Rückseite um die Bindung.
 Bei schnellem Blättern laden
 die Bilder der Zielseite erst nach einer kurzen Pause. Mit reduzierter
 Bewegung entfallen Flug und Drehung.
+
+Im Reiter **Events** stehen zunächst nur Fragezeichen anstelle der Bilder.
+Sobald ein Event im normalen Regen zu sehen ist, wird einmalig sein Foto
+freigeschaltet. Antippen des großen Abzugs öffnet das Foto in voller Größe.
+Ein Klick auf die Ente ist für das Foto nicht nötig. Lokale Vorschauen,
+versteckte Testauslösungen und gescheiterte Downloads ergeben keine Fotos.
+Für die Zeit vor Einführung dieser Funktion gibt es keine Ereignishistorie.
+
+Pro Motiv genügt die Markierung `cozysite.events.<id>` im lokalen Speicher.
+Es gibt keine Aufnahmen der Nutzerbildschirme. Die vorbereiteten Fotos aus
+`images/events/` werden nur für entdeckte Motive beim Öffnen der jeweiligen
+Albumseite geladen. Ein neues Event braucht eine stabile ID in
+`EVENT_WEIGHTS`, die Übersetzung `moment-<id>` in `i18n.js`, ein Foto
+`images/events/<id>.webp` (800 × 640) und den Aufruf
+`duckAlbum.rememberEvent(id)` beim ersten sichtbaren Szenenmoment.
 
 Die drei Leuchtstufen teilen sich einen Eintrag. Das große Schild zählt zur
 Schildente. Die drei Zahlenenten erscheinen im Brillen-Event. Der Browser
@@ -811,7 +832,8 @@ Chrome verwenden. Der Browserteil läuft in separaten Testprofilen.
 Dafür etwa `node tools/preview.cjs 8177` in einem zweiten Fenster starten.
 Der folgende Sammelaufruf prüft u. a. Katalog, Import in eine temporäre Kopie,
 Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel,
-Sturzflug, Weihnachten, **An der Scheibe** und Werkstatt.
+Sturzflug, Weihnachten, **An der Scheibe**, die Eventverteilung, das
+Fotokapitel und die Werkstatt.
 Die aus der Werkstatt exportierte Testente wird im Testbrowser
 in den Regen gesetzt, eingesammelt und nach einem Seltenheitswechsel im
 Sammelbuch wiedergefunden. Der echte Katalog wird dabei nicht verändert.

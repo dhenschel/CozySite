@@ -254,6 +254,11 @@ async function layouts(browser) {
           card.click();
           record();
         }
+        byId("albumEvents").click();
+        for (const card of byId("albumGrid").children) {
+          card.click();
+          record();
+        }
         byId("albumClassic").click();
         const overflowing = album.scrollWidth > album.clientWidth || album.scrollHeight > album.clientHeight;
         byId("albumClose").click();

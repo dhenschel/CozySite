@@ -26,7 +26,7 @@ async function check(browser, preview) {
   await page.waitForSelector("#winterSky");
   assert.equal(await page.evaluate(() => eventPreviewActive), preview);
   const result = await page.evaluate(async () => {
-    const { christmasVisits } = await import("./winter.js?v=3");
+    const { christmasVisits } = await import("./winter.js?v=4");
     const schedule = roll => christmasVisits(CHRISTMAS_DUCKS, () => roll)
       .map(visit => DUCK_BY_FAMILY.get(visit.family).rarity);
     const event = skyEvent;

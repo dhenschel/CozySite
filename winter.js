@@ -270,7 +270,7 @@ function ease(value) {
   return t * t * (3 - 2 * t);
 }
 
-export function startChristmas(preview, outfits) {
+export function startChristmas(preview, outfits, onSnow) {
   const canvas = document.createElement("canvas");
   canvas.id = "winterSky";
   canvas.setAttribute("aria-hidden", "true");
@@ -303,6 +303,10 @@ export function startChristmas(preview, outfits) {
       addVisitor(visits.shift().family, preview, now);
     }
     snow.draw(elapsed, intensity * fade, night, style);
+    if (onSnow && time >= 2000 && stoppedAt === null) {
+      onSnow();
+      onSnow = null;
+    }
     return true;
   }
 
