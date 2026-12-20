@@ -86,7 +86,16 @@
 }
 .discovery-name { color: var(--muted); font-weight: 800; font-size: 1.1rem; overflow-wrap: anywhere; max-width: 100%; }
 .discovery-stars path { transform-box: fill-box; transform-origin: center; }
-.discovery-art img:not(.ready), #albumPicture:not(.ready), .album-grid img:not(.ready) { opacity: 0; }
+.discovery-art img:not(.ready), .portrait img:not(.ready), .album-grid img:not(.ready) { opacity: 0; }
+.discovery-labels { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.christmas-label {
+  padding: 5px 12px;
+  background: #c1e9fa;
+  color: var(--ink);
+  border-radius: 24px;
+  font: 550 1rem/1.25 var(--font-display);
+}
+.christmas-label::before { content: "❄︎"; margin-right: 5px; }
 :is(.ui-hidden, .playing, .super-event-ui-hidden) :is(#discovery, .album-stamp) { display: none; }
 .album-stamp {
   position: fixed;
@@ -170,7 +179,7 @@
   border-radius: 21px 14px 14px 21px;
   box-shadow: inset -13px 0 16px -12px #29446839, 0 3px var(--track), 0 5px var(--ink);
 }
-#albumTitle {
+.book-leaf h2 {
   display: flex;
   align-items: center;
   gap: 15px;
@@ -182,7 +191,7 @@
   position: absolute;
   top: 22px;
   right: 22px;
-  z-index: 2;
+  z-index: 3;
   background-color: var(--soft);
 }
 #albumClose:hover { background-color: var(--track); }
@@ -193,7 +202,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
 }
 .rings i {
@@ -239,8 +248,9 @@
 .night-mode .portrait > img.silhouette, .night-mode .album-grid .silhouette {
   filter: brightness(0) drop-shadow(0 0 2px #a0c9ff55);
 }
+.specimen-info { container-type: inline-size; }
 .specimen h3 {
-  font: 600 clamp(1.4rem, 2.7vw, 1.8rem)/1.08 var(--font-display);
+  font: 600 min(7.5cqw, 1.8rem)/1.08 var(--font-display);
   margin: 0 0 10px;
   overflow-wrap: anywhere;
 }
@@ -253,7 +263,7 @@
   font: 550 1rem/1.25 var(--font-display);
 }
 .rarity-label::before { content: "★"; margin-right: 6px; }
-#albumNote {
+.specimen-info p {
   margin: 10px auto 0;
   max-width: 29ch;
   min-height: 4.05em;
@@ -262,9 +272,9 @@
   font-weight: 700;
   text-wrap: balance;
 }
-#albumNote span { display: block; }
+.specimen-info p span { display: block; }
 
-#albumVisibility {
+.portrait button {
   position: absolute;
   left: 3%;
   bottom: 1%;
@@ -272,8 +282,8 @@
   border: 2px solid var(--track);
   box-shadow: 0 2px var(--track);
 }
-#albumVisibility:hover, #albumVisibility.excluded { background: var(--soft); }
-#albumVisibility.excluded .icon:first-child, #album :not(.excluded) > .eye-off { display: none; }
+.portrait button:hover, .portrait button.excluded { background: var(--soft); }
+.portrait button.excluded .icon:first-child, #album :not(.excluded) > .eye-off { display: none; }
 .album-grid .eye-off {
   position: absolute;
   top: -4px;
@@ -289,10 +299,10 @@
 /* Reserve the action line even while every special duck is visible.
    The controls and rings must stay under the pointer when the text changes. */
 .album-filters { min-height: 44px; display: flex; justify-content: center; align-items: center; gap: 6px; }
-#albumPaused { color: var(--muted); font-size: .8rem; line-height: 1.12; text-align: center; text-wrap: balance; }
-#albumShowAll { font-size: .97rem; color: var(--text); gap: 7px; padding-inline: 8px; }
-#albumPaused:not([hidden]) + #albumShowAll { font-size: .87rem; line-height: 1.08; gap: 4px; padding-inline: 4px; }
-#albumShowAll .icon { width: 18px; height: 18px; }
+.album-filters > span { color: var(--muted); font-size: .8rem; line-height: 1.12; text-align: center; text-wrap: balance; }
+.album-filters button { font-size: .97rem; color: var(--text); gap: 7px; padding-inline: 8px; }
+.album-filters > span:not([hidden]) + button { font-size: .87rem; line-height: 1.08; gap: 4px; padding-inline: 4px; }
+.album-filters button .icon { width: 18px; height: 18px; }
 
 .album-list {
   border-radius: 14px 21px 21px 14px;
@@ -301,52 +311,119 @@
   justify-content: space-between;
   box-shadow: inset 13px 0 16px -12px #29446839, 0 3px var(--track), 0 5px var(--ink);
 }
-.album-progress { padding-right: 50px; margin-block: 22px; }
-.album-progress > div:first-child {
+.album-progress {
   display: flex;
-  justify-content: space-between;
-  font-size: 1.16rem;
+  gap: 9px;
+  margin: 14px 50px 16px 0;
 }
-.album-progress strong, .book-nav strong { font-weight: 550; }
-.album-track { margin-top: 6px; height: 11px; background: var(--track); border-radius: 15px; }
-.album-track div { background: var(--accent); height: 100%; border-radius: inherit; box-shadow: inset 0 -2px #f4ac31; transform-origin: left center; }
-.album-pages {
+.album-progress button {
   position: relative;
-  isolation: isolate;
-  /* Match the grid's margins while keeping focus rings and the paper edge visible. */
-  overflow: clip;
-  overflow-clip-margin: 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  flex: 1;
+  justify-items: start;
+  gap: 3px 8px;
+  padding: 6px 11px 8px;
+  color: var(--muted);
+  border: 2px solid var(--track);
+  border-radius: 14px;
+  font-size: .99rem;
 }
+.album-progress button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--text);
+  border-color: var(--text);
+  box-shadow: 0 2px var(--text);
+}
+.album-progress button.has-discovery::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.album-progress .icon {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  stroke: var(--blue);
+}
+.album-progress button:first-child .icon { stroke: var(--ink); fill: var(--accent); }
+.album-score { font: 800 .8rem/1.2 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.album-track { grid-column: 1 / -1; width: 100%; height: 6px; background: var(--track); border-radius: 15px; }
+.album-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  box-shadow: inset 0 -2px #f4ac31;
+  transform-origin: left center;
+}
+.book-nav strong { font-weight: 550; }
+
+/* The cover, binding and actual controls sit still. The turning paper
+   extends beyond the cover as the free edge lifts towards the reader. */
+#album.turning { overflow: visible; }
+.turn-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.turn-layer * { animation: none !important; transition: none !important; }
+.turn-layer .book-leaf { position: absolute; }
+.turn-paper {
+  --light-direction: 90deg;
+  position: absolute;
+  perspective: 2200px;
+  perspective-origin: left center;
+}
+.turn-piece, .turn-shadow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  transform-origin: left center;
+}
+.turn-piece {
+  overflow: hidden;
+  z-index: 1;
+  backface-visibility: hidden;
+}
+.turn-shadow {
+  background: linear-gradient(var(--light-direction), #05173175, #05173131 68%, transparent);
+  border-radius: 18px;
+}
+.turn-paper .back {
+  --light-direction: 270deg;
+  left: auto;
+  right: 100%;
+  transform-origin: right center;
+}
+.turn-piece .book-leaf { top: 0; }
+.paper-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(var(--light-direction), #071c3a75, #17304e36 31%, #ffffff38 76%, #5667774a);
+}
+.vertical .turn-paper { --light-direction: 180deg; perspective: 3200px; perspective-origin: center top; }
+.vertical :is(.turn-piece, .turn-shadow) { width: 100%; height: auto; transform-origin: center top; }
+.vertical .turn-paper .back {
+  --light-direction: 0deg;
+  inset: auto auto 100% 0;
+  transform-origin: center bottom;
+}
+.vertical .turn-piece .book-leaf { left: 0; top: auto; }
+
 .album-grid {
-  --fold: rotateY(-83deg) scaleY(.88);
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(2, 1fr);
   align-content: center;
   gap: 13px;
-  transform-origin: -8px center;
 }
 .album-grid.short-page { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 9%; }
-.album-grid.previous { position: absolute; inset: 0; pointer-events: none; }
-.album-pages[data-turn="forward"] .previous, .album-pages[data-turn="back"] #albumGrid { z-index: 1; }
-.album-pages[data-turn="forward"] .previous::before, .album-pages[data-turn="back"] #albumGrid::before,
-.album-pages[data-turn="forward"] .previous::after, .album-pages[data-turn="back"] #albumGrid::after {
-  content: "";
-  position: absolute;
-  inset: -10px;
-  pointer-events: none;
-}
-.album-grid::before {
-  z-index: -1;
-  background: var(--paper);
-  box-shadow: 6px 0 12px #112c5428;
-}
-.album-grid::after {
-  background: linear-gradient(90deg, #0d214422, transparent 20%, #0d214436);
-  animation: album-fade .325s ease-in both;
-}
-#albumGrid::after { animation-direction: reverse; }
 .album-grid button {
   position: relative;
   display: grid;
@@ -386,8 +463,8 @@
 .book-nav button { background: var(--soft); border: 1.5px solid var(--track); }
 .book-nav button:disabled { opacity: .43; }
 .book-nav.direct-paging { gap: 8px; }
-#albumPage { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#albumPage input {
+.book-nav strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.book-nav strong input {
   appearance: textfield;
   width: 4.5ch;
   min-width: 44px;
@@ -397,11 +474,11 @@
   border-radius: 12px;
   background: var(--soft);
 }
-#albumPage input::-webkit-inner-spin-button { appearance: none; }
+.book-nav strong input::-webkit-inner-spin-button { appearance: none; }
 @media (max-width: 350px), (min-width: 560px) and (max-width: 650px) {
-  #albumPage span { display: none; }
+  .book-nav strong span { display: none; }
 }
-#albumStorageWarning { color: var(--muted); font-size: .86rem; text-align: center; margin-top: 8px; }
+.album-list > p { color: var(--muted); font-size: .86rem; text-align: center; margin-top: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   .discovery-art img.ready { animation: album-medallion .52s .04s ease-out backwards; }
   .discovery-stars path { animation: album-glint .48s .25s ease-out backwards; }
@@ -413,7 +490,7 @@
   #album[open] { animation: album-rise .26s cubic-bezier(.18,.8,.36,1); }
   #album[open]::backdrop { animation: album-fade .2s ease-out; }
   #album.closing::backdrop { animation: album-dim .155s ease-in both; }
-  #album[open] .album-track div { animation: album-filling .4s .12s ease-out backwards; }
+  #album[open] .album-track span { animation: album-filling .4s .12s ease-out backwards; }
   #albumPicture.ready { animation: album-details .3s ease-out; }
   #albumGrid img.ready { animation: album-fade .14s ease-out; }
   #albumGrid .reveal img.ready { animation: album-sticker .38s .19s ease-out backwards; }
@@ -437,24 +514,20 @@
   .rings i { width: 10px; height: 26px; box-shadow: inset 3px 0 #ffffffd9, 2px 0 #20375350; }
   .rings i::before, .rings i::after { top: -5px; left: -4.5px; }
   .rings i::after { top: auto; bottom: -5px; }
-  #albumTitle { height: 58px; font-size: 1.6rem; gap: 10px; }
+  .book-leaf h2 { height: 58px; font-size: 1.6rem; gap: 10px; }
   .ribbon { width: 28px; }
   #albumClose { top: 15px; right: 15px; }
   .specimen { display: flex; align-items: center; gap: 4px; min-height: 152px; }
   .portrait { flex: 0 0 42%; height: clamp(112px, 16vh, 150px); margin: 0; }
   .portrait > img { width: 65%; }
-  #albumVisibility { left: -9px; bottom: -3px; }
+  .portrait button { left: -9px; bottom: -3px; }
   .album-grid .eye-off { width: 22px; height: 22px; padding: 2px; }
   .specimen-info { flex: 1; min-width: 0; }
   .specimen h3 { font-size: 1.2rem; margin-bottom: 7px; }
-  #albumRarity { padding: 3px 9px; font-size: .86rem; }
-  #albumNote { margin-top: 7px; font-size: .87rem; min-height: auto; line-height: 1.25; }
-  .album-progress { padding: 0; margin: 17px 0 14px; }
-  .album-progress > div:first-child { font-size: 1rem; }
-  .album-track { height: 8px; margin-top: 4px; }
-  .album-grid { gap: 10px; --fold: rotateX(83deg) scaleX(.9); transform-origin: center -8px; }
-  .album-grid::after { background: linear-gradient(#0d214422, transparent 20%, #0d214436); }
-  .album-grid::before { box-shadow: 0 6px 12px #112c5428; }
+  .specimen-info .rarity-label { padding: 3px 9px; font-size: .86rem; }
+  .specimen-info p { margin-top: 7px; font-size: .87rem; min-height: auto; line-height: 1.25; }
+  .album-progress { margin: 19px 0 14px; }
+  .album-grid { gap: 10px; }
   .album-grid button span { font-size: .79rem; padding: 2px 6px; }
   .album-grid img { height: clamp(44px, 8vh, 74px); }
   .album-grid button { padding: 7px 6px; border-radius: 15px; }
@@ -464,45 +537,59 @@
   .book-leaf { padding-inline: 12px; }
   .portrait { flex-basis: 38%; }
   .specimen h3 { font-size: 1.08rem; }
-  #albumPaused { font-size: .76rem; }
-  #albumShowAll { font-size: .88rem; padding-inline: 5px; }
+  .album-filters > span { font-size: .76rem; }
+  .album-filters button { font-size: .88rem; padding-inline: 5px; }
 }
-@media (max-height: 600px), (max-width: 740px) and (max-height: 664px) {
+@media (max-width: 375px), (min-width: 560px) and (max-width: 845px) {
+  .album-progress button { grid-template-columns: 1fr; justify-items: center; padding-inline: 4px; font-size: .93rem; }
+  .album-progress .icon { display: none; }
+  .album-filters > span:not([hidden]) + button { font-size: .8rem; flex: 0 0 48%; }
+  .album-filters > span:not([hidden]) + button .icon { display: none; }
+}
+@media (max-height: 600px), (max-width: 740px) and (max-height: 706px) {
   #album { max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 24px); }
   .book-leaf { padding-bottom: 9px; }
-  #albumTitle { height: 49px; }
+  .book-leaf h2 { height: 49px; }
   .ribbon { width: 28px; }
-  .album-progress { margin: 13px 0 11px; }
+  .album-progress { margin: 15px 0 11px; }
+  .album-progress button { padding-block: 2px; row-gap: 1px; border-radius: 12px; }
+  .album-track { height: 4px; }
   #albumClose { top: 10px; right: 13px; }
   .portrait { height: 100px; margin-block: 0; }
-  .specimen { min-height: 132px; }
+  .specimen { min-height: 125px; }
+  .album-filters, .album-filters button { min-height: 36px; }
   .specimen h3 { margin-bottom: 5px; }
+  .specimen-info p { font-size: .83rem; line-height: 1.2; }
   .album-grid img { height: 39px; }
   .album-grid button { padding: 5px; }
   .book-nav { margin-top: 7px; }
 }
+@media (min-width: 560px) and (max-height: 566px), (min-width: 741px) and (max-height: 600px) {
+  .album-progress { margin: 9px 42px 10px 0; gap: 5px; }
+  .album-progress button { font-size: .86rem; padding-inline: 2px; }
+}
 @media (min-width: 560px) and (max-height: 566px) {
   .book-leaf { padding-inline: 19px; }
-  #albumTitle { font-size: 1.44rem; }
-  .specimen h3 { font-size: 1.24rem; }
-  #albumRarity { padding: 3px 9px; font-size: .86rem; }
-  #albumNote { margin-top: 6px; font-size: .86rem; }
+  .album-filters { min-height: 42px; }
+  .book-leaf h2 { font-size: 1.44rem; }
+  .specimen h3 { font-size: min(7.5cqw, 1.24rem); }
+  .specimen-info .rarity-label { padding: 3px 9px; font-size: .86rem; }
+  .specimen-info p { margin-top: 6px; font-size: .86rem; }
   .album-grid { gap: 10px; }
   .album-grid button span { font-size: .82rem; padding: 2px 7px; }
   .album-grid .eye-off { width: 22px; height: 22px; padding: 2px; }
-  #albumShowAll { font-size: .85rem; }
-  #albumPaused { font-size: .77rem; }
+  .album-filters button { font-size: .85rem; }
+  .album-filters > span { font-size: .77rem; }
 }
-@media (min-width: 560px) and (max-height: 365px) {
+@media (min-width: 560px) and (max-height: 380px) {
   #album { max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 16px); }
   .book { padding: 4px 5px 8px; }
-  #albumTitle { height: 42px; font-size: 1.26rem; }
+  .book-leaf h2 { height: 42px; font-size: 1.26rem; }
   .ribbon { width: 22px; }
   .portrait { height: 77px; }
-  .specimen h3 { font-size: 1.08rem; margin-bottom: 3px; }
-  #albumNote { font-size: .81rem; }
-  .album-progress { margin: 8px 0 10px; }
-  .album-track { margin-top: 4px; height: 7px; }
+  .specimen h3 { font-size: min(7.5cqw, 1.08rem); margin-bottom: 3px; }
+  .specimen-info p { font-size: .81rem; }
+  .album-progress { margin-block: 6px 9px; }
   .album-grid img { height: 32px; }
   .album-grid button { padding: 4px; gap: 3px; }
 }

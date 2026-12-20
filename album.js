@@ -14,13 +14,36 @@ const duckAlbum = (() => {
   const medal = notice.querySelector(".discovery-art");
   const icon = toggle.querySelector("svg");
   const info = dialog.querySelector(".specimen-info");
-  const pageStack = document.createElement("div");
-  pageStack.className = "album-pages";
-  grid.className = "album-grid";
-  grid.before(pageStack);
-  pageStack.append(grid);
+  const book = dialog.querySelector(".book");
+  const detailLeaf = dialog.querySelector(".book-leaf");
+  const listLeaf = dialog.querySelector(".album-list");
+  const classic = { button: document.getElementById("albumClassic"), indices: [] };
+  const christmas = { button: document.getElementById("albumChristmas"), indices: [] };
+  const chapters = [classic, christmas];
   const perPage = 6;
-  const pages = Math.ceil(DUCK_CATALOG.length / perPage);
+  // One continuous book. Each collection starts on a fresh page, even if
+  // the previous collection is short. Only the visible page needs artwork.
+  const spreads = [];
+  const pageForEntry = [];
+  DUCK_CATALOG.forEach((entry, index) => {
+    const chapter = entry.collection === "christmas" ? christmas : classic;
+    chapter.indices.push(index);
+  });
+  for (const chapter of chapters) {
+    chapter.button.hidden = !chapter.indices.length;
+    chapter.firstPage = spreads.length;
+    for (let start = 0; start < chapter.indices.length; start += perPage) {
+      const indices = chapter.indices.slice(start, start + perPage);
+      for (const index of indices) pageForEntry[index] = spreads.length;
+      spreads.push({ chapter, indices });
+    }
+    chapter.button.addEventListener("click", () => {
+      if (closing) return;
+      keepVisiblePage();
+      turnPage(chapter.firstPage - currentPage(), true);
+    });
+  }
+  const pages = spreads.length;
   const counts = new Map();
   const unseen = new Set();
   const discoveries = [];
@@ -131,6 +154,7 @@ const duckAlbum = (() => {
     const { entry, x, y } = discoveries[0];
     notice.classList.remove("landing");
     notice.dataset.rarity = entry.rarity;
+    notice.querySelector(".christmas-label").hidden = entry.collection !== "christmas";
     medal.querySelector("img").replaceWith(picture(entry, devicePixelRatio > 1.5 ? 512 : 256));
     notice.hidden = false;
     for (const [selector, key] of [[".discovery-name", entry.family], [".rarity-label", entry.rarity]]) {
@@ -215,7 +239,10 @@ const duckAlbum = (() => {
     const count = counts.get(entry.id);
     const notes = [];
     if (count) notes.push(t("collected") + " × " + count.toLocaleString(language));
-    if (isSpecialEntry(entry)) {
+    const seasonal = entry.collection === "christmas";
+    if (seasonal) {
+      notes.push(t("christmasHint"));
+    } else if (isSpecialEntry(entry)) {
       if (isDuckHidden(entry)) notes.push(t("duckHidden"));
       else if (isPreviewing()) notes.push(t("preview"));
       else if (enabled) notes.push(specialOdds(entry));
@@ -228,8 +255,8 @@ const duckAlbum = (() => {
       line.textContent = (index ? "\n" : "") + text;
       return line;
     }));
-    document.getElementById("albumPaused").hidden = enabled;
-    showAll.hidden = enabled && !hasHiddenDucks();
+    document.getElementById("albumPaused").hidden = seasonal || enabled;
+    showAll.hidden = seasonal || (enabled && !hasHiddenDucks());
     document.getElementById("albumStorageWarning").hidden = !duckStorageBlocked;
     for (const button of grid.children) {
       const index = Number(button.dataset.index);
@@ -264,7 +291,7 @@ const duckAlbum = (() => {
     const image = picture(entry, large && count ? 512 : 256, !count);
     image.id = "albumPicture";
     outgoing?.remove();
-    if (dialog.open && portrait.classList.contains("ready") && !reducedMotion.matches) {
+    if (changing && portrait.classList.contains("ready") && !reducedMotion.matches) {
       // Keep the old image just long enough for a gentle crossfade. A
       // second tap replaces it immediately, even while the new art decodes.
       const old = portrait;
@@ -285,7 +312,7 @@ const duckAlbum = (() => {
     rarity.textContent = t(entry.rarity);
     document.getElementById("albumName").textContent = count ? t(entry.family) : t("unseen");
     detailChange?.cancel();
-    if (dialog.open && !reducedMotion.matches) {
+    if (changing && !reducedMotion.matches) {
       // Don't label the outgoing portrait with the new name or rarity.
       detailChange = info.animate([{ opacity: 0, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
         { delay: outgoing ? 95 : 0, duration: 150, easing: "ease-out", fill: "backwards" });
@@ -294,47 +321,134 @@ const duckAlbum = (() => {
 
   function finishTurn() {
     if (!turning) return;
-    turning.cancel();
+    cancelAnimationFrame(turning.frame);
+    turning.layer.remove();
+    dialog.classList.remove("turning");
     turning = null;
-    pageStack.querySelector(".previous")?.remove();
-    pageStack.removeAttribute("data-turn");
   }
 
-  function flipPage(old, direction) {
-    const moving = direction > 0 ? old : grid;
-    pageStack.dataset.turn = direction > 0 ? "forward" : "back";
-    // The binding runs horizontally on narrow screens. Only the turning
-    // sheet moves. The other page, navigation and rings remain stationary.
-    const rotation = getComputedStyle(moving).getPropertyValue("--fold");
-    turning = moving.animate([
-      { transform: "none", opacity: 1 },
-      { opacity: 1, offset: .62 },
-      { transform: "perspective(1100px) " + rotation, opacity: 0 },
-    ], { duration: 325, direction: direction > 0 ? "normal" : "reverse",
-      easing: "cubic-bezier(.36,.03,.35,1)", fill: "both" });
-    turning.onfinish = event => {
-      if (event.target === turning) finishTurn();
-    };
+  // The actual book stays interactive under a temporary, inert copy. Both
+  // surfaces use the same markup and images as the two visible spreads.
+  function copyLeaf(leaf) {
+    const copy = leaf.cloneNode(true);
+    for (const element of copy.querySelectorAll("[id]")) element.removeAttribute("id");
+    // Newly inserted artwork may still be decoding. Its own load callback
+    // stays on the live image and does not carry over to a clone.
+    for (const image of copy.querySelectorAll("img")) image.classList.add("ready");
+    copy.style.width = getComputedStyle(leaf).width;
+    copy.style.height = getComputedStyle(leaf).height;
+    return copy;
+  }
+
+  function flipPage(oldLeft, oldRight, direction) {
+    const forward = direction > 0;
+    const vertical = listLeaf.offsetTop !== detailLeaf.offsetTop;
+    const axis = vertical ? "Y" : "X";
+    const length = vertical ? "height" : "width";
+    const layer = document.createElement("div");
+    layer.className = "turn-layer";
+    layer.classList.toggle("vertical", vertical);
+    layer.inert = true;
+    layer.setAttribute("aria-hidden", "true");
+    const paper = document.createElement("div");
+    paper.className = "turn-paper";
+    // The old left page remains visible until covered by the new portrait
+    // printed on the back of the sheet. Reverse the same fold to go back.
+    const under = forward ? oldLeft : oldRight;
+    const base = forward ? detailLeaf : listLeaf;
+    under.style.left = base.offsetLeft + "px";
+    under.style.top = base.offsetTop + "px";
+    paper.style.left = listLeaf.offsetLeft + "px";
+    paper.style.top = listLeaf.offsetTop + "px";
+    paper.style.width = listLeaf.offsetWidth + "px";
+    paper.style.height = listLeaf.offsetHeight + "px";
+    layer.append(under, paper);
+
+    // Approximate a continuous curve with short, joined sections. Only
+    // the two active pages are sampled. No adjacent artwork is requested.
+    const sections = 8;
+    function surface(copy, back) {
+      const size = parseFloat(copy.style[length]);
+      const shadow = document.createElement("div");
+      shadow.className = "turn-shadow" + (back ? " back" : "");
+      shadow.style[length] = size + "px";
+      paper.append(shadow);
+      const pieces = [];
+      const offset = vertical ? (back ? "bottom" : "top") : (back ? "right" : "left");
+      const tint = document.createElement("span");
+      tint.className = "paper-light";
+      copy.append(tint);
+      for (let i = 0; i < sections; i++) {
+        const piece = document.createElement("div");
+        piece.className = "turn-piece" + (back ? " back" : "");
+        // A slight bleed between neighbours avoids antialiasing hairlines.
+        piece.style[length] = (size / sections + (i === sections - 1 ? 0 : 2)) + "px";
+        const face = copy.cloneNode(true);
+        face.style[offset] = (-i * size / sections) + "px";
+        piece.append(face);
+        paper.append(piece);
+        pieces.push({ piece, light: face.lastElementChild });
+      }
+      return { size, shadow, pieces };
+    }
+
+    const front = surface(forward ? oldRight : copyLeaf(listLeaf), false);
+    const back = surface(forward ? copyLeaf(detailLeaf) : oldLeft, true);
+    dialog.classList.add("turning");
+    book.append(layer);
+    turning = { layer };
+    const started = performance.now();
+    function draw(now) {
+      const time = Math.min(1, (now - started) / 620);
+      if (time === 1 || reducedMotion.matches) return finishTurn();
+      const progress = .5 - .5 * Math.cos(Math.PI * (forward ? time : 1 - time));
+      const angle = Math.PI * progress;
+      const lift = Math.sin(angle);
+      const bend = .92 * lift * Math.cos(angle);
+      // Stacked pages on phones have different heights. Match both end
+      // positions exactly, changing the length while the paper is edge-on.
+      const size = front.size + (back.size - front.size) * progress;
+      for (const side of [front, back]) {
+        const projection = Math.max(0, Math.cos(angle) * (side === front ? 1 : -1));
+        side.shadow.style.opacity = String(lift * (.24 + projection));
+        side.shadow.style.transform = `scale${axis}(${Math.min(1, .34 + .92 * projection)})`;
+      }
+      let distance = 0, depth = 0;
+      for (let i = 0; i < sections; i++) {
+        const tilt = angle + bend * ((i * 2 + 1) / sections - 1);
+        const point = vertical ? `0,${distance}px` : `${distance}px,0`;
+        for (const side of [front, back]) {
+          const rotation = (tilt - (side === back ? Math.PI : 0)) * (vertical ? 1 : -1);
+          const { piece, light } = side.pieces[i];
+          piece.style.transform = `translate3d(${point},${depth}px) rotate${vertical ? "X" : "Y"}(${rotation}rad) scale${axis}(${size / side.size})`;
+          light.style.opacity = String(lift);
+        }
+        distance += Math.cos(tilt) * size / sections;
+        depth += Math.sin(tilt) * size / sections;
+      }
+      turning.frame = requestAnimationFrame(draw);
+    }
+    draw(started);
   }
 
   function showPage(index, direction = 0) {
-    const page = Math.floor(index / perPage);
-    const start = page * perPage;
-    const entries = DUCK_CATALOG.slice(start, start + perPage);
+    const page = pageForEntry[index];
+    const { chapter, indices } = spreads[page];
     finishTurn();
-    let old;
-    if (direction && !reducedMotion.matches) {
-      old = document.createElement("div");
-      old.className = grid.className + " previous";
-      old.inert = true;
-      old.setAttribute("aria-hidden", "true");
-      // Move, don't clone, the outgoing cards and their decoded images.
-      old.append(...grid.children);
-      pageStack.append(old);
+    outgoing?.remove();
+    const animate = direction && !reducedMotion.matches && dialog.scrollHeight <= dialog.clientHeight;
+    const oldLeft = animate && copyLeaf(detailLeaf);
+    const oldRight = animate && copyLeaf(listLeaf);
+    grid.classList.toggle("short-page", indices.length <= 4);
+    for (const { button } of chapters) {
+      const active = button === chapter.button;
+      button.setAttribute("aria-pressed", String(active));
+      const score = button.querySelector(".album-score");
+      if (active) score.id = "albumCount";
+      else score.removeAttribute("id");
     }
-    grid.classList.toggle("short-page", entries.length <= 4);
-    const cards = entries.map((entry, offset) => {
-      const number = start + offset;
+    const cards = indices.map(number => {
+      const entry = DUCK_CATALOG[number];
       const found = counts.has(entry.id);
       const button = document.createElement("button");
       button.type = "button";
@@ -352,9 +466,12 @@ const duckAlbum = (() => {
     });
     grid.replaceChildren(...cards);
     toggle.classList.toggle("has-discovery", unseen.size > 0);
+    for (const { button, indices } of chapters) {
+      button.classList.toggle("has-discovery", unseen.size > 0 && indices.some(i => unseen.has(DUCK_CATALOG[i].id)));
+    }
     updateNavigation(page);
     showEntry(index);
-    if (old) flipPage(old, direction);
+    if (animate) flipPage(oldLeft, oldRight, direction);
   }
 
   function updateNavigation(page) {
@@ -373,32 +490,35 @@ const duckAlbum = (() => {
   }
 
   function currentPage() {
-    return pendingPage ?? Math.floor(selected / perPage);
+    return pendingPage ?? pageForEntry[selected];
   }
 
   function keepVisiblePage() {
+    finishTurn();
     if (pendingPage === null) return;
     clearTimeout(pageTimer);
     pendingPage = null;
     updateNavigation(currentPage());
   }
 
-  function turnPage(direction) {
+  function turnPage(direction, direct = false) {
+    // The preference can already have changed before its change event runs.
+    if (reducedMotion.matches) finishTurn();
     if (closing || !direction) return;
     const page = currentPage() + direction;
     if (page < 0 || page >= pages) return;
     // The first turn is immediate. While a key is held down, keep the page
     // number responsive but only fetch artwork for the final destination.
     const now = performance.now();
-    const rapid = pages > 2 && now - lastTurn < 130;
-    lastTurn = now;
+    const rapid = !direct && pages > 2 && now - lastTurn < 130;
+    lastTurn = direct ? -Infinity : now;
     clearTimeout(pageTimer);
     const commit = () => {
       pendingPage = null;
       const step = page - currentPage();
       if (!step) return;
       const fromCard = grid.contains(document.activeElement);
-      showPage(page * perPage, step);
+      showPage(spreads[page].indices[0], step);
       if (fromCard) grid.firstElementChild.focus({ preventScroll: true });
     };
     if (rapid) {
@@ -425,7 +545,7 @@ const duckAlbum = (() => {
       const entered = pageField.valueAsNumber;
       const target = Number.isSafeInteger(entered) ? clamp(entered, 1, pages) : current;
       pageField.value = String(target);
-      turnPage(target - current);
+      turnPage(target - current, true);
     };
     pageField.addEventListener("focus", () => pageField.select());
     pageField.addEventListener("change", jump);
@@ -450,10 +570,12 @@ const duckAlbum = (() => {
     discardActiveDuckDrag();
     clearDiscoveries();
     loadCounts();
-    const total = DUCK_CATALOG.length;
-    const found = counts.size;
-    document.getElementById("albumCount").textContent = found + " / " + total;
-    dialog.querySelector(".album-track div").style.width = found / total * 100 + "%";
+    for (const { button, indices } of chapters) {
+      if (!indices.length) continue;
+      const found = indices.filter(i => counts.has(DUCK_CATALOG[i].id)).length;
+      button.querySelector(".album-score").textContent = found + " / " + indices.length;
+      button.querySelector(".album-track span").style.width = found / indices.length * 100 + "%";
+    }
     const fresh = unseen.size ? DUCK_CATALOG.findIndex(entry => unseen.has(entry.id)) : -1;
     showPage(fresh === -1 ? selected : fresh);
     dialog.showModal();
@@ -491,7 +613,6 @@ const duckAlbum = (() => {
   });
   dialog.addEventListener("close", () => {
     keepVisiblePage();
-    finishTurn();
     outgoing?.remove();
     outgoing = null;
     detailChange?.cancel();
@@ -514,8 +635,12 @@ const duckAlbum = (() => {
     else flight?.cancel();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) clearDiscoveries();
+    if (document.hidden) {
+      finishTurn();
+      clearDiscoveries();
+    }
   });
+  window.addEventListener("resize", finishTurn);
   document.getElementById("gameToggle").addEventListener("click", clearDiscoveries);
   document.getElementById("uiVisibilityToggle").addEventListener("click", clearDiscoveries);
 

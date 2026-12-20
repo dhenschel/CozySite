@@ -36,7 +36,7 @@ async function motion(browser) {
   await page.selectOption("#languagePicker", "de");
   await page.click("#albumToggle");
   assert(await page.isHidden("#discovery"));
-  const total = await page.evaluate(() => DUCK_CATALOG.length);
+  const total = await page.evaluate(() => DUCK_CATALOG.filter(entry => entry.collection !== "christmas").length);
   assert.equal(await page.textContent("#albumCount"), "2 / " + total);
   assert.match(await page.textContent("#albumNote"), /× 2/);
   assert.equal(await page.locator("#albumGrid .found").count(), 2);
@@ -52,14 +52,14 @@ async function motion(browser) {
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowRight");
-  await page.waitForSelector(".album-grid.previous", { state: "detached" });
+  await page.waitForSelector(".turn-layer", { state: "detached" });
   assert(await page.evaluate(() => document.activeElement.matches('#albumGrid [aria-pressed="true"]')));
   assert.equal(await page.locator("#albumGrid button").count(), Math.min(6, total - 6));
   await page.keyboard.press("Home");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => reducedMotion.matches);
   await page.keyboard.press("End");
-  assert.equal(await page.locator(".album-grid.previous").count(), 0);
+  assert.equal(await page.locator(".turn-layer").count(), 0);
   assert.equal(await page.evaluate(() => album.getAnimations({ subtree: true }).length), 0);
   await page.keyboard.press("Escape");
   await page.waitForSelector("#album", { state: "hidden" });
@@ -86,6 +86,63 @@ async function motion(browser) {
   assert.equal(await page.textContent("#albumCount"), "3 / " + total);
   await page.close();
   console.log("New finds, counts, filters, keyboard, reduced motion and focus passed.");
+}
+
+async function chapters(browser) {
+  const page = await isolatedPage(browser);
+  await page.goto(url, { waitUntil: "networkidle" });
+  const entries = await page.evaluate(() => CHRISTMAS_DUCKS);
+  const ice = entries.find(entry => entry.family === "xmas_ice_duck");
+  assert(ice);
+  const images = [];
+  page.on("request", request => {
+    if (entries.some(entry => request.url().includes("/" + entry.family + "."))) images.push(request.url());
+  });
+  await page.click("#albumToggle");
+  await page.waitForSelector("#albumPicture.ready");
+  assert.deepEqual(images, [], "Opening the classic section fetched seasonal artwork");
+  assert.equal(await page.textContent("#albumChristmas .album-score"), "0 / " + entries.length);
+  await page.waitForFunction(() => album.getAnimations().length === 0);
+  const turn = await page.evaluate(() => {
+    const position = () => document.querySelector(".rings").getBoundingClientRect().toJSON();
+    const before = position();
+    albumChristmas.click();
+    const layer = document.querySelector(".turn-layer");
+    return {
+      stationary: JSON.stringify(before) === JSON.stringify(position()),
+      front: !!layer.querySelector(".turn-piece:not(.back) .album-progress"),
+      back: !!layer.querySelector(".turn-piece.back .specimen"),
+      inert: layer.inert && !layer.querySelector("[id]"),
+    };
+  });
+  assert.deepEqual(turn, { stationary: true, front: true, back: true, inert: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForSelector(".turn-layer", { state: "detached" });
+  assert.equal(await page.locator("#albumGrid button").count(), Math.min(6, entries.length));
+  assert.equal(await page.textContent("#albumNote"), "Nur beim Weihnachtsevent.");
+  assert(await page.isHidden("#albumVisibility"));
+  await page.waitForTimeout(140);
+  assert(await page.evaluate(() => {
+    albumClassic.click();
+    return !!document.querySelector(".turn-layer.vertical .turn-piece.back .specimen");
+  }));
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForSelector(".turn-layer", { state: "detached" });
+  assert.equal(await page.getAttribute("#albumClassic", "aria-pressed"), "true");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#album", { state: "hidden" });
+  await page.evaluate(family => duckAlbum.collect(family, 80, 120), ice.family);
+  await page.waitForSelector("#discovery .christmas-label");
+  assert.equal(await page.textContent("#discovery .christmas-label"), "Weihnachten");
+  await page.click("#albumToggle");
+  assert.equal(await page.getAttribute("#albumChristmas", "aria-pressed"), "true");
+  assert.equal(await page.textContent("#albumCount"), "1 / " + entries.length);
+  assert.equal(await page.textContent("#albumName"), ice.names.de);
+  assert.equal(await page.textContent("#albumRarity"), "Sehr selten");
+  assert.equal(await page.textContent("#albumNote"), "Gesammelt × 1\nNur beim Weihnachtsevent.");
+  assert.equal(await page.locator("#albumGrid .found").count(), 1);
+  await page.close();
+  console.log("Both paper faces, orientation changes, chapter counters and Christmas discovery passed.");
 }
 
 async function rearDuck(browser) {
@@ -152,7 +209,12 @@ async function layouts(browser) {
         }
         byId("albumNext").click();
         record();
-        byId("albumPrev").click();
+        byId("albumChristmas").click();
+        for (const card of byId("albumGrid").children) {
+          card.click();
+          record();
+        }
+        byId("albumClassic").click();
         const overflowing = album.scrollWidth > album.clientWidth || album.scrollHeight > album.clientHeight;
         byId("albumClose").click();
         return { delta: Math.max(...positions) - Math.min(...positions), overflowing };
@@ -178,7 +240,7 @@ async function largeAlbum(browser) {
   // source pixels, served through unique URLs in this page alone.
   await page.route("**/album.js*", async route => {
     const response = await route.fetch();
-    const prefix = 'while (DUCK_CATALOG.length < 1000) { const i = DUCK_CATALOG.length; DUCK_CATALOG.push({ id:"probe"+i, family:"album_probe_"+i, rarity:"common" }); }\n';
+    const prefix = 'while (DUCK_CATALOG.length < 1000 + CHRISTMAS_DUCKS.length) { const i = DUCK_CATALOG.length; DUCK_CATALOG.push({ id:"probe"+i, family:"album_probe_"+i, rarity:"common" }); }\n';
     await route.fulfill({ response, body: prefix + await response.text() });
   });
   const image = readFileSync(join(__dirname, "..", "images", "ducks", "web", "128", "duck.webp"));
@@ -206,7 +268,7 @@ async function largeAlbum(browser) {
   await page.evaluate(() => {
     for (let i = 0; i < 24; i++) document.getElementById("albumPrev").click();
   });
-  await page.waitForFunction(() => document.querySelector("#albumGrid button").dataset.index === "852" &&
+  await page.waitForFunction(() => document.querySelector("#albumGrid button").dataset.index === String(852 + CHRISTMAS_DUCKS.length) &&
     document.querySelectorAll("#albumGrid img.ready").length === 6 && document.querySelector("#albumPicture.ready"));
   assert(assets.size <= 14, assets.size + " requests after rapid paging");
   console.log("24 rapid page changes used", assets.size, "different image URLs.");
@@ -215,13 +277,14 @@ async function largeAlbum(browser) {
   await page.click("#albumToggle");
   assert.equal(await page.evaluate(() => window.albumReads), 0);
   await page.close();
-  console.log("1,000-entry album stayed on its requested page and reused the saved counts.");
+  console.log("1,000 classic entries plus Christmas stayed on the requested page and reused saved counts.");
 }
 
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     await motion(browser);
+    await chapters(browser);
     await rearDuck(browser);
     await layouts(browser);
     await largeAlbum(browser);

@@ -72,7 +72,8 @@ async function readInput(file, opts, expected) {
     const { entry, png } = readPackage(input);
     const { master, place } = await openSource(Buffer.from(png, "base64"), false);
     if (place.width !== source.size || place.height !== source.size) throw Error("Das Paket muss eine quadratische 950-Pixel-Vorlage enthalten.");
-    return { entry, master, place };
+    if (opts.collection !== undefined) entry.collection = opts.collection;
+    return { entry: source.validate(entry), master, place };
   }
 
   const { master, place } = await openSource(input, !opts.original);
@@ -81,6 +82,7 @@ async function readInput(file, opts, expected) {
   const eyes = opts.still ? null : detectDuckEyes({ width: source.size, height: source.size, data: raw });
   const entry = source.validate({
     id: opts.id || base, family: opts.family || base + "_duck", rarity: opts.rarity || "uncommon",
+    collection: opts.collection,
     names: { de: opts.de, en: opts.en || opts.de, fr: opts.fr || opts.en || opts.de, es: opts.es || opts.en || opts.de },
     eyes, blinkSeconds: opts.blink ? Number(opts.blink) : undefined, blinkStyle: opts["blink-style"],
   });
@@ -111,7 +113,8 @@ function planAddition(catalog, html, additions) {
     records += JSON.stringify(entry, null, 2).split("\n").map(line => "  " + line).join(newline) + "," + newline;
   }
   const updated = catalog.replace(marker, () => records + marker);
-  return { updated, next: versionCatalog(html), specialCount: count + (Array.isArray(additions) ? additions.length : 1) };
+  const specialCount = count + [additions].flat().filter(entry => !entry.collection).length;
+  return { updated, next: versionCatalog(html), specialCount };
 }
 
 async function addDucks(inputs, opts = {}, project = root) {
@@ -166,14 +169,15 @@ async function addDucks(inputs, opts = {}, project = root) {
       }
     }
   }
-  const filled = Math.floor(specialCount / sheetSize) - Math.floor((specialCount - plans.length) / sheetSize);
+  const ordinary = plans.filter(({entry}) => !entry.collection);
+  const filled = Math.floor(specialCount / sheetSize) - Math.floor((specialCount - ordinary.length) / sheetSize);
   async function completeSheets(stage) {
     // The new masters exist under their final names at this point, but
     // the catalogue still points to the old collection until all checks pass.
     const dir = path.join(project, masterDir), web = path.join(project, webDir);
     const sheetDir = path.join(web, "sheets");
     const plan = await planSheets(catalog, dir, webpOptions(96), {
-      append: plans.map(({ entry }) => entry.family), output: updated,
+      append: ordinary.map(({ entry }) => entry.family), output: updated,
     });
     await outputFolder(web);
     await outputFolder(sheetDir);
@@ -397,7 +401,7 @@ async function rebuild(project = root, { sheetsOnly = false } = {}) {
 }
 
 async function main() {
-  const options = Object.fromEntries(["id", "family", "de", "en", "fr", "es", "rarity", "blink", "blink-style"].map(k => [k, { type: "string" }]));
+  const options = Object.fromEntries(["id", "family", "de", "en", "fr", "es", "rarity", "collection", "blink", "blink-style"].map(k => [k, { type: "string" }]));
   const { values, positionals: [action, ...inputs] } = parseArgs({ allowPositionals: true, options: {
     ...options, write: { type: "boolean" }, original: { type: "boolean" }, still: { type: "boolean" },
     "sheets-only": { type: "boolean" },

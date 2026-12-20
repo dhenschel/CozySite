@@ -86,6 +86,8 @@ async function rainAndBook(browser, { entry, files }) {
   assert.equal(await count(),"1");
   await page.locator("#albumToggle").click();
   assert.equal(await page.textContent("#albumName"),entry.names.de);
+  const seasonal = entry.collection === "christmas";
+  assert.equal(await page.getAttribute(seasonal ? "#albumChristmas" : "#albumClassic", "aria-pressed"), "true");
   await page.waitForFunction(family => {
     const img = document.getElementById("albumPicture");
     return img.src.includes(family) && img.complete && img.naturalWidth > 0;
@@ -96,13 +98,15 @@ async function rainAndBook(browser, { entry, files }) {
   assert.equal(await count(),"1");
   await page.selectOption("#languagePicker","en");
   await page.locator("#albumToggle").click();
-  await page.keyboard.press("End");
+  // The new motif is on the last page of its chapter.
+  await page.locator("#albumChristmas").click();
+  await page.keyboard.press(seasonal ? "End" : "PageUp");
   await page.locator("#albumGrid .found").last().click();
   assert.equal(await page.textContent("#albumName"),entry.names.en);
   assert.match(await page.textContent("#albumNote"),/× 1/);
   assert.deepEqual(errors,[]);
   await page.close();
-  console.log("Werkstattpaket im Regen, Doppelblinzeln, Einsammeln beim Loslassen und dauerhafte Sammel-ID geprüft.");
+  console.log("Werkstattpaket für", seasonal ? "Weihnachten" : "Klassik", "im Regen und Sammelbuch geprüft.");
 }
 
 async function main() {
@@ -124,6 +128,9 @@ async function main() {
     };
     await page.goto(origin + "/tools/studio.html", { waitUntil: "networkidle" });
     await ready();
+    const classic = page.getByRole("radio", { name: "Klassik" });
+    const christmas = page.getByRole("radio", { name: "Weihnachten" });
+    assert(await classic.isChecked());
     assert(await field("blink").isChecked());
     assert.match(await field("pause").getAttribute("aria-label"), /fortsetzen/);
     // Sample the left and right halves separately to catch a wink that
@@ -197,6 +204,7 @@ async function main() {
     assert.deepEqual(await signature(), open);
     await field("apply").click();
     const { entry, buffer } = await save();
+    assert(!Object.hasOwn(entry, "collection"));
     assert.equal(entry.rarity, "epic");
     assert.equal(entry.names.fr, "Blueberry duck");
     assert.equal(entry.blinkSeconds, 8.5);
@@ -266,9 +274,26 @@ async function main() {
     assert.equal(JSON.parse(doublePack.buffer).png, JSON.parse(buffer).png);
     await rainAndBook(browser, doublePack);
 
+    // Changing the chapter preserves the permanent ID and all artwork.
+    await christmas.check();
+    const holiday = await save();
+    assert.deepEqual(holiday.entry, { ...doublePack.entry, collection: "christmas" });
+    assert.equal(JSON.parse(holiday.buffer).png, JSON.parse(buffer).png);
+    await classic.check();
+    await field("file").setInputFiles({ name: "winter.cozyduck", buffer: holiday.buffer, mimeType: "application/octet-stream" });
+    await ready();
+    assert(await christmas.isChecked());
+    const reopened = await save();
+    assert.deepEqual(reopened.entry, holiday.entry);
+    await rainAndBook(browser, reopened);
+    await field("file").setInputFiles({ name: "old.cozyduck", buffer, mimeType: "application/octet-stream" });
+    await ready();
+    assert(await classic.isChecked());
+    assert.deepEqual((await save()).entry, entry);
+
     for (const width of [320, 390, 844, 940]) {
       await page.setViewportSize({ width, height: 780 });
-      assert(await page.evaluate(() => [...document.querySelectorAll("#eyeStyle label,#test")].every(node =>
+      assert(await page.evaluate(() => [...document.querySelectorAll("#collection label,#eyeStyle label,#test")].every(node =>
         node.scrollWidth <= node.clientWidth + 1)));
       await field("edit").click();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&

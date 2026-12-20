@@ -44,6 +44,138 @@ const DUCK_CATALOG = [
       "es": "Pato de espaldas"
     }
   },
+  {
+    "id": "xmas-hat",
+    "family": "xmas_hat_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Ente mit Weihnachtsmütze",
+      "en": "Santa hat duck",
+      "fr": "Canard au bonnet de Noël",
+      "es": "Pato con gorro de Papá Noel"
+    },
+    "collection": "christmas",
+    "eyes": [
+      [
+        0.34737,
+        0.47895,
+        0.08421
+      ],
+      [
+        0.63105,
+        0.47789,
+        0.08421
+      ]
+    ]
+  },
+  {
+    "id": "xmas-candy",
+    "family": "xmas_candy_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Ente mit Zuckerstange",
+      "en": "Candy cane duck",
+      "fr": "Canard au sucre d’orge",
+      "es": "Pato con bastón de caramelo"
+    },
+    "collection": "christmas",
+    "eyes": [
+      [
+        0.33579,
+        0.37526,
+        0.09158
+      ],
+      [
+        0.66211,
+        0.37263,
+        0.09053
+      ]
+    ]
+  },
+  {
+    "id": "xmas-sweater",
+    "family": "xmas_sweater_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Ente im Weihnachtspulli",
+      "en": "Christmas jumper duck",
+      "fr": "Canard au pull de Noël",
+      "es": "Pato con jersey navideño"
+    },
+    "collection": "christmas",
+    "eyes": [
+      [
+        0.32368,
+        0.33895,
+        0.09895
+      ],
+      [
+        0.66842,
+        0.33684,
+        0.09684
+      ]
+    ]
+  },
+  {
+    "id": "xmas-scarf",
+    "family": "xmas_scarf_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Ente im Winterlook",
+      "en": "Winter duck",
+      "fr": "Canard emmitouflé",
+      "es": "Pato abrigado"
+    },
+    "collection": "christmas",
+    "eyes": [
+      [
+        0.35053,
+        0.43316,
+        0.08316
+      ],
+      [
+        0.63947,
+        0.43105,
+        0.08316
+      ]
+    ]
+  },
+  {
+    "id": "xmas-snowman",
+    "family": "xmas_snowman_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Schneemann-Ente",
+      "en": "Snowman duck",
+      "fr": "Canard des neiges",
+      "es": "Pato de nieve"
+    },
+    "collection": "christmas",
+    "eyes": [
+      [
+        0.33474,
+        0.39368,
+        0.09053
+      ],
+      [
+        0.64421,
+        0.39368,
+        0.09053
+      ]
+    ]
+  },
+  {
+    "id": "xmas-ice",
+    "family": "xmas_ice_duck",
+    "rarity": "epic",
+    "names": {
+      "de": "Ente im Eiswürfel",
+      "en": "Ice cube duck",
+      "fr": "Canard dans un glaçon",
+      "es": "Pato en un cubito de hielo"
+    },
+    "collection": "christmas"
+  },
   // New ducks from tools/ducks.cjs are inserted above this line.
 ];
 
@@ -53,15 +185,17 @@ const SPECIAL_INTERVAL = { min: 30, max: 150 };
 const EVENT_INTERVAL = { min: 600, max: 1800 };
 const RARITY_SHARES = { uncommon: .60, rare: .30, epic: .10 };
 const SPECIAL_DUCKS = DUCK_CATALOG.filter(isSpecialEntry);
+const CHRISTMAS_DUCKS = DUCK_CATALOG.filter(entry => entry.collection === "christmas");
 const RARITY_GROUPS = Object.entries(RARITY_SHARES).map(([rarity, share]) => ({
   rarity, share, entries: SPECIAL_DUCKS.filter(entry => entry.rarity === rarity),
 }));
 
 function isSpecialEntry(entry) {
-  return Object.hasOwn(RARITY_SHARES, entry.rarity);
+  return !entry.collection && Object.hasOwn(RARITY_SHARES, entry.rarity);
 }
 
 function specialProbability(entry) {
+  if (!isSpecialEntry(entry)) return 0;
   const group = RARITY_GROUPS.find(group => group.rarity === entry.rarity);
   return group ? group.share / group.entries.length : 0;
 }

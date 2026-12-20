@@ -30,6 +30,10 @@ const DuckSource = (() => {
     }
     if (!["uncommon", "rare", "epic"].includes(rarity)) throw Error("Unbekannte Seltenheit.");
     const result = { id, family, rarity, names: clean };
+    if (entry.collection !== undefined) {
+      if (entry.collection !== "christmas") throw Error("Unbekannte Kollektion.");
+      result.collection = entry.collection;
+    }
     if (eyes != null) {
       if (!Array.isArray(eyes) || eyes.length !== 2 ||
           !eyes.every(eye => Array.isArray(eye) && eye.length === 3 && eye.every(Number.isFinite) &&

@@ -289,6 +289,8 @@ legend { margin-bottom: 6px }
 #fileInfo { margin-top: 7px; font-size: .84rem; overflow-wrap: anywhere }
 #fileInfo.caution { color: #8d4b14 }
 .field, #rarity { display: block; margin-top: 14px }
+#collection { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; margin-top: 14px }
+#collection legend { float: left; margin: 0 }
 input[type=text] {
   display: block;
   width: 100%;
@@ -355,7 +357,7 @@ details .row { margin-top: 16px }
 @media (min-width: 861px) and (max-height: 750px) {
   main { padding-top: 12px }
   header { margin-bottom: 12px }
-  .field, #rarity { margin-top: 10px }
+  .field, #collection, #rarity { margin-top: 10px }
   .motion { margin-top: 12px; padding: 9px 0 8px }
 }
 @media (max-width: 860px) {

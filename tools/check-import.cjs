@@ -31,6 +31,8 @@ async function test(scratch) {
   const draft = await addDuck(template, options, scratch);
   assert.deepEqual((await fs.readdir(scratch)).sort(), ["catalog.js", "index.html"]);
   assert.equal(draft.entry.eyes.length, 2);
+  assert.equal((await readInput(template, { ...options, collection: "christmas" })).entry.collection, "christmas");
+  await assert.rejects(readInput(template, { ...options, collection: "invalid" }), /Kollektion/);
   assert(!Object.hasOwn(draft.entry, "blinkStyle"));
   assert.equal((await readInput(template, { ...options, "blink-style": "double" })).entry.blinkStyle, "double");
   await assert.rejects(readInput(template, { ...options, "blink-style": "wink", still: true }), /beide Augen/);
@@ -55,6 +57,7 @@ async function test(scratch) {
   await fs.unlink(reserved);
   assert.deepEqual((await fs.readdir(scratch)).sort(), ["catalog.js", "index.html", "test.cozyduck"]);
   const saved = await addDuck(pack, {write: true}, scratch);
+  assert.equal((await readInput(pack, { collection: "christmas" })).entry.collection, "christmas");
   const after = await read();
   assert.equal(JSON.stringify(before), JSON.stringify(after.slice(0, -1)));
   assert.equal(JSON.stringify(after.at(-1)), JSON.stringify(entry));

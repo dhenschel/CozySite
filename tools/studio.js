@@ -460,6 +460,7 @@
     }
     $("name").value = de;
     for (const lang of ["en", "fr", "es"]) $(lang).value = names?.[lang] || "";
+    select("collection", entry?.collection ?? "classic");
     select("rarity", entry?.rarity || "uncommon");
     if (entry) {
       $("duckId").value = entry.id;
@@ -546,9 +547,10 @@
     if (usedIds.has(id) || usedFamilies.has(family)) {
       throw Error("Diese Kennung gibt es bereits. Lass dir unter „Sprachen & Kennungen“ neue vorschlagen.");
     }
-    const style = current("blinkStyle");
+    const style = current("blinkStyle"), collection = current("collection");
     return DuckSource.validate({
       id, family, names: { de, en, fr: $("fr").value.trim() || en, es: $("es").value.trim() || en },
+      collection: collection === "classic" ? undefined : collection,
       rarity: current("rarity"), eyes: blink.checked ? eyes : undefined, blinkSeconds: interval,
       blinkStyle: blink.checked && style !== "normal" ? style : undefined,
     });

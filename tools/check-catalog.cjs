@@ -67,7 +67,7 @@ if (!families.has("duck")) errors.push("Die normale Ente fehlt.");
 if (!catalog.some(entry => entry.rarity === "event")) errors.push("Keine Zahlenente für das Event.");
 
 const groups = Object.entries(shares).map(([rarity, share]) => ({
-  rarity, share, entries: catalog.filter(entry => entry.rarity === rarity),
+  rarity, share, entries: catalog.filter(entry => !entry.collection && entry.rarity === rarity),
 }));
 let start = 0;
 for (const { rarity, share, entries } of groups) {
@@ -93,7 +93,8 @@ for (const { rarity, share, entries } of groups) {
 }
 if (Math.abs(start - 1) > 1e-12) errors.push("Die Anteile der Seltenheiten müssen zusammen 100 % ergeben.");
 for (const entry of catalog) {
-  if (!Object.hasOwn(shares, entry.rarity) && specialProbability(entry) !== 0) {
+  if ((entry.collection || !Object.hasOwn(shares, entry.rarity)) &&
+      (specialProbability(entry) !== 0 || specialNames.includes(entry.family))) {
     errors.push(`${entry.id} darf nicht als Sonderente erscheinen.`);
   }
 }
