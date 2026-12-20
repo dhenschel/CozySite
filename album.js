@@ -20,6 +20,13 @@ const duckAlbum = (() => {
   const classic = { button: document.getElementById("albumClassic"), indices: [] };
   const christmas = { button: document.getElementById("albumChristmas"), indices: [] };
   const chapters = [classic, christmas];
+  // Keep the frame around the ice outside the duck's normal body size.
+  const iceScale = getDuckArtworkSize(1, "xmas_ice_duck");
+  book.style.setProperty("--ice-scale", iceScale);
+  const snowMark = christmas.button.querySelector("path").cloneNode();
+  snowMark.setAttribute("transform", "translate(8 11)");
+  snowMark.classList.add("winter-mark");
+  detailLeaf.querySelector(".ribbon").append(snowMark);
   const perPage = 6;
   // One continuous book. Each collection starts on a fresh page, even if
   // the previous collection is short. Only the visible page needs artwork.
@@ -87,9 +94,6 @@ const duckAlbum = (() => {
   // Each image carries its own silhouette from the start. Reusing the same
   // element during a slow download can briefly expose the previous duck.
   function picture(entry, pixels, locked = false) {
-    const path = "non_glowing_version/" + entry.family;
-    const original = versionedUrl("images/ducks/web/" + path + ".webp");
-    const source = typeof duckArtUrl === "function" ? duckArtUrl(entry.family, pixels) : original;
     const img = new Image();
     img.alt = "";
     img.draggable = false;
@@ -99,6 +103,18 @@ const duckAlbum = (() => {
       try { await img.decode(); } catch { /* An onload image is still drawable. */ }
       img.classList.add("ready");
     };
+    if (entry.family === "xmas_ice_duck" && locked) {
+      // Darkening the original would still expose its translucent interior.
+      img.src = versionedUrl("images/ducks/ice-silhouette.svg");
+      return img;
+    }
+    if (entry.family === "xmas_ice_duck") {
+      img.classList.add("ice-art");
+      img.style.setProperty("--ice-scale", iceScale);
+    }
+    const path = "non_glowing_version/" + entry.family;
+    const original = versionedUrl("images/ducks/web/" + path + ".webp");
+    const source = typeof duckArtUrl === "function" ? duckArtUrl(entry.family, pixels) : original;
     const fallback = [versionedUrl("images/ducks/" + path + ".png")];
     if (source !== original) fallback.push(original);
     img.onerror = () => {
@@ -364,32 +380,21 @@ const duckAlbum = (() => {
     paper.style.height = listLeaf.offsetHeight + "px";
     layer.append(under, paper);
 
-    // Approximate a continuous curve with short, joined sections. Only
-    // the two active pages are sampled. No adjacent artwork is requested.
-    const sections = 8;
+    // Each face is one continuous surface. Independently clipped strips
+    // left vertical seams in Firefox, especially near the resting position.
     function surface(copy, back) {
       const size = parseFloat(copy.style[length]);
       const shadow = document.createElement("div");
+      const face = document.createElement("div");
+      const light = document.createElement("span");
       shadow.className = "turn-shadow" + (back ? " back" : "");
-      shadow.style[length] = size + "px";
-      paper.append(shadow);
-      const pieces = [];
-      const offset = vertical ? (back ? "bottom" : "top") : (back ? "right" : "left");
-      const tint = document.createElement("span");
-      tint.className = "paper-light";
-      copy.append(tint);
-      for (let i = 0; i < sections; i++) {
-        const piece = document.createElement("div");
-        piece.className = "turn-piece" + (back ? " back" : "");
-        // A slight bleed between neighbours avoids antialiasing hairlines.
-        piece.style[length] = (size / sections + (i === sections - 1 ? 0 : 2)) + "px";
-        const face = copy.cloneNode(true);
-        face.style[offset] = (-i * size / sections) + "px";
-        piece.append(face);
-        paper.append(piece);
-        pieces.push({ piece, light: face.lastElementChild });
-      }
-      return { size, shadow, pieces };
+      face.className = "turn-face" + (back ? " back" : "");
+      light.className = "paper-light";
+      shadow.style[length] = face.style[length] = size + "px";
+      copy.append(light);
+      face.append(copy);
+      paper.append(shadow, face);
+      return { size, shadow, face, light };
     }
 
     const front = surface(forward ? oldRight : copyLeaf(listLeaf), false);
@@ -404,7 +409,7 @@ const duckAlbum = (() => {
       const progress = .5 - .5 * Math.cos(Math.PI * (forward ? time : 1 - time));
       const angle = Math.PI * progress;
       const lift = Math.sin(angle);
-      const bend = .92 * lift * Math.cos(angle);
+      const showingBack = progress > .5;
       // Stacked pages on phones have different heights. Match both end
       // positions exactly, changing the length while the paper is edge-on.
       const size = front.size + (back.size - front.size) * progress;
@@ -413,19 +418,16 @@ const duckAlbum = (() => {
         side.shadow.style.opacity = String(lift * (.24 + projection));
         side.shadow.style.transform = `scale${axis}(${Math.min(1, .34 + .92 * projection)})`;
       }
-      let distance = 0, depth = 0;
-      for (let i = 0; i < sections; i++) {
-        const tilt = angle + bend * ((i * 2 + 1) / sections - 1);
-        const point = vertical ? `0,${distance}px` : `${distance}px,0`;
-        for (const side of [front, back]) {
-          const rotation = (tilt - (side === back ? Math.PI : 0)) * (vertical ? 1 : -1);
-          const { piece, light } = side.pieces[i];
-          piece.style.transform = `translate3d(${point},${depth}px) rotate${vertical ? "X" : "Y"}(${rotation}rad) scale${axis}(${size / side.size})`;
-          light.style.opacity = String(lift);
-        }
-        distance += Math.cos(tilt) * size / sections;
-        depth += Math.sin(tilt) * size / sections;
-      }
+      // Switch faces edge-on. A travelling highlight and a slightly bowed
+      // projection suggest the paper flexing, with no overlapping edges.
+      const side = showingBack ? back : front;
+      front.face.hidden = showingBack;
+      back.face.hidden = !showingBack;
+      const rotation = (angle - (showingBack ? Math.PI : 0)) * (vertical ? 1 : -1);
+      const scale = size / side.size * (1 - .04 * lift * lift);
+      side.face.style.transform = `rotate${vertical ? "X" : "Y"}(${rotation}rad) scale${axis}(${scale})`;
+      side.light.style.opacity = String(lift);
+      side.light.style.setProperty("--glint", (88 - 52 * lift) + "%");
       turning.frame = requestAnimationFrame(draw);
     }
     draw(started);
@@ -439,6 +441,10 @@ const duckAlbum = (() => {
     const animate = direction && !reducedMotion.matches && dialog.scrollHeight <= dialog.clientHeight;
     const oldLeft = animate && copyLeaf(detailLeaf);
     const oldRight = animate && copyLeaf(listLeaf);
+    // Keep the chapter on each leaf so the old and new sides of a turn
+    // retain their own bookmark, tab and paper colour.
+    for (const leaf of [detailLeaf, listLeaf]) leaf.classList.toggle("winter-chapter", chapter === christmas);
+    grid.setAttribute("aria-labelledby", chapter.button.id);
     grid.classList.toggle("short-page", indices.length <= 4);
     for (const { button } of chapters) {
       const active = button === chapter.button;
@@ -478,6 +484,13 @@ const duckAlbum = (() => {
     const focused = document.activeElement;
     prev.disabled = page === 0;
     next.disabled = page === pages - 1;
+    for (const [button, step] of [[prev, -1], [next, 1]]) {
+      const target = spreads[page + step]?.chapter;
+      const name = target === christmas ? "albumChristmas" : "albumClassic";
+      const label = target && target !== spreads[page].chapter ? t(name) : t(button.dataset.label);
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    }
     if (focused === prev && prev.disabled) next.focus({ preventScroll: true });
     if (focused === next && next.disabled) prev.focus({ preventScroll: true });
     if (pageField) {
@@ -485,7 +498,11 @@ const duckAlbum = (() => {
       pageField.setAttribute("aria-label", t("page"));
       pageNumber.firstElementChild.textContent = t("page") + " ";
     } else {
-      pageNumber.textContent = t("page") + " " + (page + 1) + " / " + pages;
+      const { chapter } = spreads[page];
+      const name = t(chapter === christmas ? "albumChristmas" : "albumClassic");
+      const local = page - chapter.firstPage + 1;
+      const total = Math.ceil(chapter.indices.length / perPage);
+      pageNumber.textContent = name + " · " + local + " / " + total;
     }
   }
 

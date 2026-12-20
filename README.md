@@ -219,23 +219,27 @@ Weihnachten kann das ganze Jahr über als zufälliges Super-Event erscheinen.
 Die fünf Events sind gleich wahrscheinlich. Bei reduzierter Bewegung
 entfällt der Sturzflug und die vier übrigen teilen sich die Auswahl.
 Die Schneeflocken und die Bilder für den Weihnachtsregen laden erst bei
-Bedarf. Das Event dauert rund 63 Sekunden aktive Zeit. Beim Pausieren, im
-Sammelbuch, im Suchspiel und in ausgeblendeten Tabs bleibt auch der Schnee
-stehen. Escape oder das Abschalten der Super-Events lässt ihn ausklingen.
+Bedarf. Der Schneefall nimmt 14 Sekunden lang zu, hält eine Minute seine
+volle Stärke und klingt in 16 Sekunden ab. Böen treiben die Flocken in
+verschiedenen Tiefen durchs Bild. Natur, Pur und Comic haben jeweils eigene
+Kristalle. Beim Pausieren, im Sammelbuch, im Suchspiel und in ausgeblendeten
+Tabs bleibt auch der Schnee stehen. Escape oder das Abschalten der
+Super-Events beendet neue Weihnachtsbesuche und lässt den Schnee ausklingen.
 
 Die drei Seltenheiten bestimmen, wie ein Weihnachtsmotiv ins Bild kommt.
 
 | Seltenheit | Bisherige Motive | Ablauf pro Weihnachtsevent |
 | --- | --- | --- |
-| Ungewöhnlich | Weihnachtsmütze, Zuckerstange, Weihnachtspulli | Der Schneefall verwandelt den normalen Schwarm schrittweise. Bis zu acht unterschiedliche Motive werden für den jeweiligen Durchlauf ausgelost. |
-| Selten | Winterkleidung, Schneemann | Drei einzelne Besuche nach 9, 23 und 38 Sekunden. Erst wenn alle Motive einmal gezogen wurden, beginnt die Auswahl von vorn. |
-| Sehr selten | Eiswürfel | Eine einzige Auslosung mit einer Chance von 1 zu 3. Bei Erfolg kommt genau eine Ente zwischen Sekunde 15 und 33. Weitere Motive dieser Stufe teilen sich die Chance. |
+| Ungewöhnlich | Weihnachtsmütze, Zuckerstange, Weihnachtspulli | Von Sekunde 3,5 bis 14 steigt der Anteil der Weihnachtsmotive bei neuen Flügen auf 100 %. Von Sekunde 74 bis 86 sinkt er auf null. Pro Durchlauf gibt es bis zu acht verschiedene Motive. |
+| Selten | Winterkleidung, Schneemann | Drei einzelne Besuche nach 16, 39 und 62 Sekunden. Erst wenn alle Motive einmal gezogen wurden, beginnt die Auswahl von vorn. |
+| Sehr selten | Eiswürfel | Eine einzige Auslosung mit einer Chance von 1 zu 3. Bei Erfolg kommt genau eine Ente zwischen Sekunde 26 und 56. Weitere Motive dieser Stufe teilen sich die Chance. |
 
 Der Schalter **Besondere Enten** gilt weiterhin für den normalen Regen.
 Größe, Anzahl, Tempo und Zurücksetzen lösen keine neue Weihnachtsziehung
-aus. Gegriffene Enten behalten ihr Motiv bis zum Ende ihres Falls. Im
-Testmenü kann man den Eiswürfel auch einzeln aufrufen. Testenten zählen
-selbst nach dem Ende der Vorschau nicht im Sammelbuch.
+aus. Jede Ente behält ihr Motiv bis zum Ende ihres Falls, auch wenn
+der Sturm vorher beginnt oder endet. Im Testmenü kann man den Eiswürfel
+auch einzeln aufrufen. Testenten zählen selbst nach dem Ende der
+Vorschau nicht im Sammelbuch.
 
 Für den Eiswürfel dient eine Ansicht leicht von oben mit zwei sichtbaren
 Seitenflächen und einer vorderen senkrechten Kante als Vorlage. Wichtig
@@ -243,6 +247,10 @@ sind echte halbtransparente Pixel in den freien Eisflächen. Die Ente selbst
 bleibt deckend. Die vier WebP-Größen übernehmen den Alphakanal des PNG.
 Für `xmas_ice_duck` begrenzen beide Renderer den Glow auf den Rand.
 Dadurch kann man auch nachts noch andere Enten hinter dem Eis erkennen.
+Der Entenkörper ist in der Vorlage 651 statt 872 Pixel breit. Der Würfel
+wird deshalb mit dem Faktor 1,34 gezeichnet. Bei extremen Größen hat die
+kurze Bildschirmseite Vorrang. Im Sammelbuch verbirgt eine geschlossene
+Silhouette das Innere des Würfels bis zum ersten Fund.
 
 Für die erste Auswahl wurden `christmas_duck.png`, `candy_cane_beak_duck.png`,
 `christmas_sweater_duck_v3.png`, `winter_duck.png` und
@@ -293,8 +301,12 @@ der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Se
 Escape schließt das Buch. Währenddessen pausiert der Regen. Ein neuer Fund
 erscheint zuerst groß und fliegt anschließend zum Buch. Die Reiter
 **Klassik** und **Weihnachten** zeigen jeweils den Fortschritt ihrer
-Kollektion. Beim Umblättern dreht sich ein ganzes Blatt mit Vorder- und
-Rückseite um die Bindung. Bei schnellem Blättern laden
+Kollektion. Der aktive Reiter geht in die farbige Seite über. Das
+Lesezeichen trägt dasselbe Symbol. Kleine Sammlungen zeigen die Seitenzahl
+im jeweiligen Kapitel. Bei mehr als sechs Buchseiten führt die Eingabe
+direkt zur gewünschten Seite im gesamten Buch. Beim Umblättern dreht sich
+ein durchgehendes Blatt mit Vorder- und Rückseite um die Bindung.
+Bei schnellem Blättern laden
 die Bilder der Zielseite erst nach einer kurzen Pause. Mit reduzierter
 Bewegung entfallen Flug und Drehung.
 

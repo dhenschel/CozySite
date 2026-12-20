@@ -102,6 +102,8 @@ async function chapters(browser) {
   await page.waitForSelector("#albumPicture.ready");
   assert.deepEqual(images, [], "Opening the classic section fetched seasonal artwork");
   assert.equal(await page.textContent("#albumChristmas .album-score"), "0 / " + entries.length);
+  assert.equal(await page.getAttribute("#albumGrid", "aria-labelledby"), "albumClassic");
+  assert.match(await page.textContent("#albumPage"), /^Klassik · 1 \/ /);
   await page.waitForFunction(() => album.getAnimations().length === 0);
   const turn = await page.evaluate(() => {
     const position = () => document.querySelector(".rings").getBoundingClientRect().toJSON();
@@ -110,21 +112,40 @@ async function chapters(browser) {
     const layer = document.querySelector(".turn-layer");
     return {
       stationary: JSON.stringify(before) === JSON.stringify(position()),
-      front: !!layer.querySelector(".turn-piece:not(.back) .album-progress"),
-      back: !!layer.querySelector(".turn-piece.back .specimen"),
+      faces: layer.querySelectorAll(".turn-face").length,
+      front: !!layer.querySelector(".turn-face:not(.back) .album-list:not(.winter-chapter) .album-progress"),
+      back: !!layer.querySelector(".turn-face.back .winter-chapter .specimen"),
       inert: layer.inert && !layer.querySelector("[id]"),
     };
   });
-  assert.deepEqual(turn, { stationary: true, front: true, back: true, inert: true });
+  assert.deepEqual(turn, { stationary: true, faces: 2, front: true, back: true, inert: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForSelector(".turn-layer", { state: "detached" });
   assert.equal(await page.locator("#albumGrid button").count(), Math.min(6, entries.length));
   assert.equal(await page.textContent("#albumNote"), "Nur beim Weihnachtsevent.");
+  assert.equal(await page.getAttribute("#albumGrid", "aria-labelledby"), "albumChristmas");
+  assert.match(await page.textContent("#albumPage"), /^Weihnachten · 1 \/ /);
+  const iceIndex = await page.evaluate(id => DUCK_CATALOG.findIndex(entry => entry.id === id), ice.id);
+  const iceCard = page.locator('#albumGrid button[data-index="' + iceIndex + '"]');
+  await iceCard.click();
+  await page.waitForSelector("#albumPicture.ready");
+  for (const img of [iceCard.locator("img"), page.locator("#albumPicture")]) {
+    assert.match(await img.getAttribute("src"), /ice-silhouette\.svg/);
+    assert(await img.evaluate(async image => {
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 100;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0, 100, 100);
+      return ctx.getImageData(14, 23, 72, 54).data.every((v, i) => v === (i % 4 === 3 ? 255 : 0));
+    }), "The ice must be solid black before discovery");
+  }
+  assert(!images.some(url => url.includes(ice.family)));
   assert(await page.isHidden("#albumVisibility"));
   await page.waitForTimeout(140);
   assert(await page.evaluate(() => {
     albumClassic.click();
-    return !!document.querySelector(".turn-layer.vertical .turn-piece.back .specimen");
+    return !!document.querySelector(".turn-layer.vertical .turn-face.back .specimen");
   }));
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForSelector(".turn-layer", { state: "detached" });
@@ -138,6 +159,7 @@ async function chapters(browser) {
   assert.equal(await page.getAttribute("#albumChristmas", "aria-pressed"), "true");
   assert.equal(await page.textContent("#albumCount"), "1 / " + entries.length);
   assert.equal(await page.textContent("#albumName"), ice.names.de);
+  assert.match(await page.getAttribute("#albumPicture", "src"), /xmas_ice_duck\./);
   assert.equal(await page.textContent("#albumRarity"), "Sehr selten");
   assert.equal(await page.textContent("#albumNote"), "Gesammelt × 1\nNur beim Weihnachtsevent.");
   assert.equal(await page.locator("#albumGrid .found").count(), 1);
@@ -192,8 +214,12 @@ async function layouts(browser) {
         const byId = id => document.getElementById(id);
         specialDucksToggle.checked = false;
         byId("albumToggle").click();
-        const positions = [];
-        const record = () => positions.push(byId("albumNext").getBoundingClientRect().top);
+        const positions = [], horizontal = [];
+        const record = () => {
+          const box = byId("albumNext").getBoundingClientRect();
+          positions.push(box.top);
+          horizontal.push(box.left);
+        };
         record();
         byId("albumShowAll").click();
         record();
@@ -217,7 +243,8 @@ async function layouts(browser) {
         byId("albumClassic").click();
         const overflowing = album.scrollWidth > album.clientWidth || album.scrollHeight > album.clientHeight;
         byId("albumClose").click();
-        return { delta: Math.max(...positions) - Math.min(...positions), overflowing };
+        const shift = coords => Math.max(...coords) - Math.min(...coords);
+        return { delta: Math.max(shift(positions), shift(horizontal)), overflowing };
       }, code);
       assert(!shifts.overflowing && shifts.delta < 1, [code, width, height, JSON.stringify(shifts)].join(" "));
     }
