@@ -72,6 +72,42 @@ const depths = [
   [.02, 1420, 11, .33],
 ];
 
+// Keep each particle in place as intensity or adaptive quality changes.
+// Only the trailing band needs to fade. Everything before it is fully
+// visible, and the unused end of the pool can sleep until the next shower.
+function particlePool() {
+  return { items: [], solid: 0, visible: 0 };
+}
+
+function fadeParticles(pool, amount, step, make) {
+  const { items, visible } = pool;
+  while (items.length < amount) items.push(make(items.length));
+  const end = Math.max(visible, amount);
+  // A delayed frame must not bring a whole group in at full brightness.
+  // While paused, apply explicit setting changes in a single paint.
+  step = step ? Math.min(.12, step) : 1;
+  let i = Math.min(pool.solid, Math.floor(amount));
+  pool.solid = i;
+  for (; i < end; i++) {
+    const p = items[i];
+    const old = i < visible ? p.fade : 0;
+    const target = Math.max(0, Math.min(1, amount - i));
+    const u = old < target ? Math.min(target, old + step) : Math.max(target, old - step);
+    if (!u) break;
+    if (u === 1) pool.solid++;
+    p.fade = u;
+    p.alpha = p.opacity * u * u * (3 - 2 * u);
+  }
+  pool.visible = i;
+}
+
+function makeDrop() {
+  return {
+    x: Math.random(), y: Math.random(), speed: .74 + Math.random() * .52,
+    opacity: .46 + .54 * Math.random(), fade: 0, alpha: 0,
+  };
+}
+
 function shower(c, layers, brushes, frame, dt, unit, count, ratio) {
   const { width, height, time, rain, wind, night, gust, flash = 0 } = frame;
   const w = width + 140 * unit, h = height + 140 * unit;
@@ -79,59 +115,61 @@ function shower(c, layers, brushes, frame, dt, unit, count, ratio) {
   const speed = (.8 + .25 * rain) * unit;
   for (let layer = 0; layer < depths.length; layer++) {
     const [share, velocity, thickness, alpha] = depths[layer];
-    const drops = layers[layer];
-    const amount = count * share * rain;
+    const pool = layers[layer];
+    fadeParticles(pool, count * share * rain, dt * 4, makeDrop);
     const slant = .055 + wind * (.23 + .38 * gust + .07 * Math.sin(2.4 * time + layer)) * (1.3 - .15 * layer);
     c.setTransform(ratio, 0, ratio * slant, ratio, 0, 0);
-    while (drops.length < amount) {
-      drops.push({ x: Math.random(), y: Math.random(), speed: .74 + Math.random() * .52,
-        opacity: .46 + .54 * Math.random() });
-    }
     const step = velocity * speed;
     const size = thickness * unit;
-    for (let i = 0; i < amount; i++) {
-      const p = drops[i];
+    for (let i = 0; i < pool.visible; i++) {
+      const p = pool.items[i];
       const dy = step * p.speed;
       p.x = wrap(p.x + dt * dy * slant / w);
       p.y = wrap(p.y + dt * dy / h);
       const x = p.x * w - 70 * unit, y = p.y * h - 70 * unit;
       const length = dy * (.032 + .006 * layer);
       const wide = size * p.speed;
-      c.globalAlpha = Math.min(1, alpha * p.opacity * light * Math.min(1, amount - i));
+      const opacity = alpha * p.alpha * light;
+      if (opacity < .002) continue;
+      c.globalAlpha = Math.min(1, opacity);
       c.drawImage(brushes[layer], x - y * slant - wide * .5, y - length / 2, wide, length);
     }
   }
+}
+
+function makeFlake(i) {
+  const crystal = i % 16 === 0;
+  const near = crystal && i % 80 === 32;
+  const depth = Math.random();
+  const blur = !crystal && i % 27 === 9;
+  const kind = crystal ? (near ? 5 : 2) + i % 3 : blur ? 1 : 0;
+  return {
+    kind, x: Math.random(), y: Math.random(), phase: tau * Math.random(),
+    spin: .74 * (Math.random() - .5), frequency: .73 + 1.18 * Math.random(),
+    size: near ? 42 + depth * 17 : crystal ? 19 + depth * 16 :
+      blur ? 18 + depth * 11 : 3.7 + depth * depth * 7.5,
+    opacity: crystal ? .94 : blur ? .39 : .55 + .44 * depth,
+    speed: near || blur ? 1.36 : crystal ? .95 : .39 + depth * .77,
+    fade: 0, alpha: 0,
+  };
 }
 
 function snowfall(c, flakes, brushes, frame, dt, unit, amount, ratio) {
   const { width, height, time, night, snow, wind, gust } = frame;
   const light = (night ? .77 : 1) * Math.min(1, snow * 4);
   const air = 9 + 12 * Math.sin(time * .62) + wind * (47 + 69 * gust);
-  while (flakes.length < amount) {
-    const i = flakes.length;
-    const crystal = i % 16 === 0;
-    const near = crystal && i % 80 === 32;
-    const depth = Math.random();
-    const blur = !crystal && i % 27 === 9;
-    const kind = crystal ? (near ? 5 : 2) + i % 3 : blur ? 1 : 0;
-    flakes.push({
-      kind, x: Math.random(), y: Math.random(), phase: tau * Math.random(),
-      spin: .74 * (Math.random() - .5), frequency: .73 + 1.18 * Math.random(),
-      size: near ? 42 + depth * 17 : crystal ? 19 + depth * 16 :
-        blur ? 18 + depth * 11 : 3.7 + depth * depth * 7.5,
-      opacity: crystal ? .94 : blur ? .39 : .55 + .44 * depth,
-      speed: near || blur ? 1.36 : crystal ? .95 : .39 + depth * .77,
-    });
-  }
-  for (let i = 0; i < amount; i++) {
-    const p = flakes[i];
+  fadeParticles(flakes, amount, dt * 2.5, makeFlake);
+  for (let i = 0; i < flakes.visible; i++) {
+    const p = flakes.items[i];
     const phase = time * p.frequency + p.phase;
     const sway = Math.sin(phase);
     const size = unit * p.size, distance = dt * p.speed * unit;
     p.x = wrap(p.x + distance * (air + 32 * sway) / (width + size));
     p.y = wrap(p.y + distance * (52 + 9 * Math.sin(phase * 2)) / (height + size));
     const x = p.x * (width + size) - size / 2, y = p.y * (height + size) - size / 2;
-    c.globalAlpha = light * p.opacity * Math.min(1, amount - i);
+    const opacity = light * p.alpha;
+    if (opacity < .002) continue;
+    c.globalAlpha = opacity;
     if (p.kind > 1) {
       const a = p.phase + p.spin * time + .19 * sway;
       const cos = ratio * Math.cos(a), sin = ratio * Math.sin(a);
@@ -250,15 +288,15 @@ function gusts(c, lanes, fog, plume, frame, dt, unit, intensity) {
 export function createPrecipitation(canvas) {
   const c = canvas.getContext("2d");
   if (!c) throw Error("Weather canvas unavailable");
-  const drops = depths.map(() => []);
-  const flakes = [];
+  const drops = depths.map(particlePool);
+  const flakes = particlePool();
   const lanes = [.19, .65, .41, .84, .28, .52, .12].map((y, i) => ({ x: wrap(.24 + i * .618), y, base: y, pass: 0 }));
   let last, ratio, style, night, fog, plume, streaks, snowBrushes;
   let lastRain, lastSnow, lastAir;
 
   function draw(frame) {
     const { width, height, time, quality, rain, snow, wind, storm = 0 } = frame;
-    const air = frame.showWind === false ? 0 : Math.max(storm, wind > .2 ? wind * wind * .55 : 0);
+    const air = frame.showWind === false ? 0 : Math.max(storm, (wind * wind - .04) * .55, 0);
     if ((!rain && !snow && !air) || width <= 0 || height <= 0) {
       if (last !== undefined) destroy();
       return;
@@ -274,9 +312,12 @@ export function createPrecipitation(canvas) {
     const dt = last === undefined ? 0 : Math.min(.1, Math.max(0, time - last));
     // Paused scenes can still receive a new mode or intensity from settings.
     const unchanged = rain === lastRain && snow === lastSnow && air === lastAir;
-    const interval = quality < 1 ? .015 : rain || air ? .0075 : .013;
+    // Keep a single cadence across modes, including the last drops of rain.
+    const interval = quality < 1 ? .015 : .0075;
     if (!resize && !repaint && time >= last && dt < interval && (dt || unchanged)) return;
     last = time;
+    if (!rain && lastRain) for (const layer of drops) layer.solid = layer.visible = 0;
+    if (!snow && lastSnow) flakes.solid = flakes.visible = 0;
     lastRain = rain;
     lastSnow = snow;
     lastAir = air;
@@ -320,8 +361,8 @@ export function createPrecipitation(canvas) {
     canvas.width = canvas.height = 1;
     last = undefined;
     fog = plume = streaks = snowBrushes = null;
-    flakes.length = 0;
-    for (const layer of drops) layer.length = 0;
+    flakes.solid = flakes.visible = flakes.items.length = 0;
+    for (const layer of drops) layer.solid = layer.visible = layer.items.length = 0;
   }
 
   return { draw, destroy };

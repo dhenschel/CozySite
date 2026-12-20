@@ -38,6 +38,11 @@ assert.equal(ctx.qualityLimit, backedOff, "Back off after a failed recovery");
 frames(4800, 16.67); // Up to six 0.25 steps, eight seconds apart, after the cooldown.
 assert.equal(ctx.qualityLimit, 2);
 ctx.rainRenderer = null;
+ctx.sampleStart = 0;
+ctx.resizeDuckCanvas();
+assert.equal(ctx.duckDevicePixelRatio, 1, "Start a dense software flock at CSS resolution");
+for (let i = 0; i < 65; i++) ctx.measureRainCadence(time += 20, true);
+assert.equal(ctx.duckDevicePixelRatio, .75, "Respond to sustained misses during dense weather");
 frames(200, 45);
 assert.equal(ctx.duckDevicePixelRatio, .5);
 assert(ctx.cacheRotations);

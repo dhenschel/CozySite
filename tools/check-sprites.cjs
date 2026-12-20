@@ -24,7 +24,13 @@ const scene = {
     getContext() {
       return {
         canvas: this,
-        drawImage(image) { assert.equal(image, body); },
+        drawImage(image) {
+          if (image !== body) {
+            assert.equal(image.width, 2);
+            assert.equal(image.height, 128);
+            assert.equal(this.globalCompositeOperation, "source-atop");
+          }
+        },
         fillRect() { this.canvas.tint = this.fillStyle; },
         createLinearGradient() { return { addColorStop() {} }; },
         clearRect() {},

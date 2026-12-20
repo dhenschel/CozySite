@@ -30,7 +30,9 @@ function createDuckBlinks(steps = 5) {
   function makeLid(step) {
     const image = document.createElement("canvas");
     image.width = image.height = 96;
-    const ctx = image.getContext("2d");
+    // This 96 px decal is baked once and copied into the sprite cache.
+    // Avoid compiling a GPU mask pipeline in the middle of the first blink.
+    const ctx = image.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
     ctx.translate(48, 48);
     ctx.scale(96 / span, 96 / span);

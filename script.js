@@ -1524,8 +1524,12 @@ function rainResolution(width, height) {
   if (duckPool.length < 150) return Math.min(native, qualityLimit);
   const meanSquare = state.size ** 2 + state.sizeVariance ** 2 / 3;
   const area = duckPool.length * meanSquare * (getGlowLevel() ? 1.67 : 1);
+  // A dense software flock has no hardware batching. Start at one
+  // backing pixel per CSS pixel instead of stalling for the first two
+  // sampling windows at high DPR. WebGL and the UI retain native detail.
+  const ceiling = !rainRenderer && duckPool.length >= 300 ? Math.min(native, 1) : native;
   const limit = Math.sqrt((rainRenderer ? 42000000 : 12000000) / area);
-  return Math.min(native, qualityLimit, Math.max(0.625, Math.round(limit * 4) / 4));
+  return Math.min(ceiling, qualityLimit, Math.max(0.625, Math.round(limit * 4) / 4));
 }
 
 function restoreSkyQuality() {
@@ -1561,13 +1565,13 @@ function measureRainCadence(now, weatherActive = false) {
   }
   // On high-DPI software canvas, a full second of missed 60 Hz
   // deadlines during precipitation warrants one smaller step first.
-  const denseWeather = weatherActive && !rainRenderer && !smallFlock && duckDevicePixelRatio > 1;
+  const denseWeather = weatherActive && !rainRenderer && !smallFlock && duckDevicePixelRatio >= 1;
   if ((average > 23 || (denseWeather && average > 19)) && duckDevicePixelRatio > floor) {
     // Back off after an unsuccessful attempt, to avoid oscillating on a
     // device that can just keep up at the lower resolution.
     retryQualityAfter = now + (now - lastRecovery < 5000 ? 60000 : 8000);
     stableWindows = 0;
-    qualityLimit = denseWeather && average <= 23
+    qualityLimit = denseWeather && duckDevicePixelRatio > 1 && average <= 23
       ? Math.max(1, (Math.ceil(duckDevicePixelRatio * 4) - 1) / 4)
       : Math.max(floor, Math.floor(duckDevicePixelRatio * 3) / 4);
     resizeDuckCanvas();
@@ -1785,13 +1789,35 @@ function advanceDuckSpriteFrame() {
     pairs <= 24 ? 512 : pairs <= 96 ? 256 : pairs <= 384 ? 128 : 64;
 }
 
+// Bake this small falloff on the CPU once. Compiling a gradient with
+// source-atop on seven GPU canvases at the first shower can stall a frame.
+let cloudShadow;
+function getCloudShadow() {
+  if (cloudShadow !== undefined) return cloudShadow;
+  const strip = document.createElement("canvas");
+  strip.width = 2;
+  strip.height = 128;
+  const brush = strip.getContext("2d", { willReadFrequently: true });
+  if (!brush) {
+    cloudShadow = null;
+    return null;
+  }
+  const shadow = brush.createLinearGradient(0, 0, 0, strip.height);
+  shadow.addColorStop(0, "rgba(36,49,81,.48)");
+  shadow.addColorStop(1, "rgb(36,49,81)");
+  brush.fillStyle = shadow;
+  brush.fillRect(0, 0, strip.width, strip.height);
+  cloudShadow = strip;
+  return strip;
+}
+
 function getDuckSprite(asset, size, haze = 0, limit = 1229) {
   const pixels = size * duckDevicePixelRatio;
   // Small, distant ducks lose their outlines if a rotating draw samples
   // only a few pixels of a much larger sprite.
   const tier = pixels <= 32 ? 32 : pixels <= 64 ? 64 : pixels <= 128 ? 128 :
     pixels <= 256 ? 256 : pixels <= 512 ? 512 : pixels <= 1024 ? 1024 : 1229;
-  const width = Math.min(tier, limit);
+  const width = haze < 0 ? limit : Math.min(tier, limit);
   const image = asset.image;
   const actual = image.naturalWidth || image.width || asset.sourceWidth;
   if (!image.paintSprite && !haze && (actual <= width || pixels > 512)) return image;
@@ -1799,8 +1825,8 @@ function getDuckSprite(asset, size, haze = 0, limit = 1229) {
   // Cache a few distances on the 2D path. Tint only the painted pixels,
   // keeping silhouettes opaque even where two distant ducks overlap.
   const night = haze && nightModeToggle.checked;
-  // A cloud has just one shaded buffer per size. Repaint it only when
-  // a transition crosses another step. Its original alpha stays intact.
+  // Share one overcast buffer across all on-screen sizes of the same puff.
+  // Repaint on the canvas compositor and keep its alpha for hit testing.
   const key = haze < 0 ? -width : width * 1000 + (night ? 100 : 0) + Math.round(haze * 100);
   const copies = spriteGroup(image).copies;
   let entry = copies.get(key);
@@ -1808,9 +1834,9 @@ function getDuckSprite(asset, size, haze = 0, limit = 1229) {
     const sprite = document.createElement("canvas");
     sprite.width = width;
     sprite.height = Math.round(getDuckDisplayHeight(width, asset));
-    const context = sprite.getContext("2d", {willReadFrequently: limit <= 128 || haze < 0});
+    const context = sprite.getContext("2d", {willReadFrequently: limit <= 128});
     if (!context) return image.body || image;
-    context.imageSmoothingQuality = limit <= 128 ? "low" : "high";
+    context.imageSmoothingQuality = limit <= 128 || haze < 0 ? "low" : "high";
     entry = { sprite, context, copies, key, frame: duckSpriteFrame, ready: false };
     copies.set(key, entry);
     duckSprites.add(entry);
@@ -1829,15 +1855,15 @@ function getDuckSprite(asset, size, haze = 0, limit = 1229) {
     else context.drawImage(image, 0, 0, width, sprite.height);
     if (haze) {
       context.globalCompositeOperation = "source-atop";
+      context.globalAlpha = Math.abs(haze);
       if (haze < 0) {
         entry.shade = haze;
-        const shadow = context.createLinearGradient(0, 0, 0, sprite.height);
-        shadow.addColorStop(0, "rgba(36,49,81,.48)");
-        shadow.addColorStop(1, "rgb(36,49,81)");
-        context.fillStyle = shadow;
-      } else context.fillStyle = "rgb(" + (night ? NIGHT_HAZE : DAY_HAZE).join(",") + ")";
-      context.globalAlpha = Math.abs(haze);
-      context.fillRect(0, 0, sprite.width, sprite.height);
+        const shadow = getCloudShadow();
+        if (shadow) context.drawImage(shadow, 0, 0, sprite.width, sprite.height);
+      } else {
+        context.fillStyle = "rgb(" + (night ? NIGHT_HAZE : DAY_HAZE).join(",") + ")";
+        context.fillRect(0, 0, sprite.width, sprite.height);
+      }
     }
   }
 
@@ -2776,11 +2802,29 @@ function drawCloud({ asset, x, y, width, height }) {
     rainRenderer.draw(asset, x, y, width, height, 0, 1, -shade);
   } else if (shade) {
     const ratio = duckDevicePixelRatio;
-    const sprite = getDuckSprite(asset, width, -Math.round(shade * 24) / 24, 512);
+    const sprite = getDuckSprite(asset, width, -Math.round(shade * 128) / 128, weather.frame.quality === 2 ? 512 : 256);
     duckContext.setTransform(ratio, 0, 0, ratio, 0, 0);
     duckContext.drawImage(sprite, x - width / 2, y - height / 2, width, height);
   } else drawSkySprite(asset, x, y, width, height);
   if (switchFilter) duckContext.imageSmoothingQuality = "medium";
+}
+
+function drawCloudLight(source) {
+  const width = duckCanvasWidth, height = duckCanvasHeight;
+  const flash = weather.frame.flash;
+  if (rainRenderer) {
+    rainRenderer.draw(source, width / 2, height / 2, width, height, 0, flash);
+    return;
+  }
+  const ratio = duckDevicePixelRatio;
+  duckContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+  duckContext.globalAlpha = flash;
+  duckContext.drawImage(source.image, 0, 0, width, height);
+  if (source.channel.hidden && source.opacity > .01) {
+    duckContext.globalAlpha = source.opacity;
+    duckContext.drawImage(source.channel, source.x, source.y, source.w, source.h);
+  }
+  duckContext.globalAlpha = 1;
 }
 
 function drawDuckRainFrame(now = performance.now()) {
@@ -2804,8 +2848,10 @@ function drawDuckRainFrame(now = performance.now()) {
     finishSkyEvent();
   }
   if (resizeRainSurface) prepareRainSurface();
-  weather.advance(now, paused, night, duckCanvasWidth, duckCanvasHeight,
-    qualityLimit < 1 || duckDevicePixelRatio < 1 ? 0 : qualityLimit < 2 || duckPool.length >= 400 ? 1 : 2);
+  const denseCanvas = !rainRenderer && duckPool.length >= 300;
+  const weatherQuality = denseCanvas || qualityLimit < 1 || duckDevicePixelRatio < 1 ? 0
+    : qualityLimit < 2 || duckPool.length >= 400 ? 1 : 2;
+  weather.advance(now, paused, night, duckCanvasWidth, duckCanvasHeight, weatherQuality);
   weatherMotion.update(weather.frame);
   if (rainRenderer) {
     rainRenderer.begin(duckCanvasWidth, duckCanvasHeight, night ? NIGHT_HAZE : DAY_HAZE, lightRgb);
@@ -2814,7 +2860,8 @@ function drawDuckRainFrame(now = performance.now()) {
     duckContext.clearRect(0, 0, duckRain.width, duckRain.height);
   }
 
-  const windTarget = !rainRenderer && qualityLimit < 2 && duckDevicePixelRatio <= 1 ? duckContext : null;
+  const windTarget = !rainRenderer && (qualityLimit < 2 || denseCanvas) && duckDevicePixelRatio <= 1
+    ? duckContext : null;
   windField.update(now, duckCanvasWidth, duckCanvasHeight, paused, night, skySettings.windSpeed,
     windTarget, duckDevicePixelRatio);
 
@@ -2851,12 +2898,16 @@ function drawDuckRainFrame(now = performance.now()) {
   visibleClouds = cloudToggle.checked
     ? cloudField.update(now, duckCanvasWidth, duckCanvasHeight, duckPool.length, night, paused, skySettings, weather.frame.cloudSpeed)
     : [];
+  weather.draw(now, visibleClouds);
+  const source = weather.frame.source;
+  const lightIndex = source ? Math.min(duckPool.length, source.before) : -1;
   let cloudIndex = 0;
   while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before < first) cloudIndex++;
   for (let index = first; index < duckPool.length; index++) {
     while (cloudIndex < visibleClouds.length && visibleClouds[cloudIndex].before === index) {
       drawCloud(visibleClouds[cloudIndex++]);
     }
+    if (index === lightIndex) drawCloudLight(source);
     const duck = duckPool[index];
     if (duck.isDragged || foregroundDucks.has(duck)) continue;
     if (checkCoverage && duck.occluded) continue;
@@ -2872,6 +2923,7 @@ function drawDuckRainFrame(now = performance.now()) {
   }
 
   while (cloudIndex < visibleClouds.length) drawCloud(visibleClouds[cloudIndex++]);
+  if (lightIndex === duckPool.length) drawCloudLight(source);
   for (let i = 0; i < visitors.length; i++) {
     const duck = visitors[i];
     if (duck.isDragged) continue;
@@ -2915,7 +2967,6 @@ function drawDuckRainFrame(now = performance.now()) {
   }
 
   if (rainRenderer) rainRenderer.end();
-  weather.draw(now, visibleClouds);
   const compact = compactAfterPaint && !game.open;
   artStore.end(now, compact);
   if (compact) {

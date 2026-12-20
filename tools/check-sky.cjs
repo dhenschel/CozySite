@@ -176,9 +176,11 @@ const normal = drift(1);
 const storm = drift(3);
 assert(normal > start && Math.abs(storm - normal - 3 * (normal - start)) < 1e-8);
 assert.equal(drift(3, true), storm);
+assert.equal(drift(3), storm);
+settings.cloudSpeed = 0;
+assert.equal(drift(3), storm);
 settings.cloudShapeVariance = 100;
 settings.skyStyle = "cotton";
-settings.cloudSpeed = 0;
 assert.equal(sky(3).length, 0);
 cotton.complete = true;
 cotton.onerror();
@@ -201,6 +203,31 @@ assert.equal(released.size, 0);
 settings.skyStyle = "plain";
 sample(true);
 assert.equal(released.size, 2);
+
+// Two identical banks. Only one encounters a gust. Every lobe must keep
+// the same natural growth, height and position relative to its neighbours.
+runInNewContext("Math.random = () => .27", scene);
+const calm = scene.createCloudField(), windy = scene.createCloudField();
+for (const atlas of images.splice(-2)) Object.assign(atlas, { complete: true, naturalWidth: 1024 });
+const banks = { ...settings, skyStyle: "cotton", cloudCount: 4, cloudSpeed: 100 };
+let previousLead = 0;
+for (const factor of [1, 1.5, 2.4, 3.2, 3.2, 2, 1, 1]) {
+  const a = calm.update(t += 100, 1366, 768, 30, false, false, banks);
+  const b = windy.update(t, 1366, 768, 30, false, false, banks, factor);
+  assert.equal(b.length, 16);
+  let lead;
+  for (let i = 0; i < b.length; i++) {
+    assert.equal(b[i].y, a[i].y);
+    assert.equal(b[i].width, a[i].width);
+    assert.equal(b[i].height, a[i].height);
+    if (i % 4 === 0) lead = b[i].x - a[i].x;
+    assert(Math.abs(b[i].x - a[i].x - lead) < 1e-8);
+  }
+  // When the gust subsides, the bank keeps its lead instead of snapping back.
+  if (factor > 1) assert(lead > previousLead);
+  else assert(Math.abs(lead - previousLead) < 1e-8);
+  previousLead = lead;
+}
 
 console.log("Sky checks passed (motion, pauses, style changes, fallback and wind buffers).");
 

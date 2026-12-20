@@ -274,7 +274,10 @@ function createCloudField(releaseImage) {
   const previous = {};
 
   function update(now, width, height, count, night, paused, settings, speedFactor = 1) {
-    const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 * speedFactor : 0;
+    const dt = lastFrame && !paused ? Math.min((now - lastFrame) / 1000, .1) * settings.cloudSpeed / 100 : 0;
+    // Wind transports the whole bank. Its rise and billowing keep their
+    // own pace, even as the distance covered per frame changes in a gust.
+    const travel = dt * speedFactor;
     lastFrame = paused ? 0 : now;
     const key = settings.skyStyle + (night ? "-night" : "-day");
     // A stationary sky can reuse the same slices for drawing and hit tests.
@@ -329,7 +332,7 @@ function createCloudField(releaseImage) {
     // long pause at a low setting doesn't introduce a cluster.
     for (let i = 0; i < clouds.length; i++) {
       const cloud = clouds[i];
-      cloud.phase += dt / (cloud.depth < .26 ? 130 : 94);
+      cloud.phase += travel / (cloud.depth < .26 ? 130 : 94);
       if (cloud.phase >= 1) {
         // Keep this depth slot on re-entry so other clouds and ducks
         // never jump across one another when an off-screen cloud wraps.

@@ -4,14 +4,14 @@ function createWeather() {
   const key = "cozysite.weather.v1";
   const modes = form.elements.weatherMode;
   const intensity = document.getElementById("weatherIntensity");
-  const lightning = document.getElementById("lightningToggle");
   const rays = document.getElementById("lightRaysToggle");
   let reduced = reducedMotion.matches;
   reducedMotion.addEventListener("change", e => {
     reduced = e.matches;
     requestDuckFrame();
   });
-  const sky = createWeatherSky(document.getElementById("weatherSky"));
+  const cloudMask = createCloudMask();
+  const sky = createWeatherSky(document.getElementById("weatherSky"), cloudMask);
   const particles = document.getElementById("weatherParticles");
   const bolts = document.getElementById("weatherLightning");
   const frame = {
@@ -23,11 +23,11 @@ function createWeather() {
 
   async function prepare(type) {
     const [water, electric] = await Promise.all([
-      precipitation ? null : import("./precipitation.js?v=1"),
-      type === "thunder" && !light ? import("./weather-light.js?v=1") : null,
+      precipitation ? null : import("./precipitation.js?v=2"),
+      type === "thunder" && !light ? import("./weather-light.js?v=2") : null,
     ]);
     precipitation ??= water.createPrecipitation(particles);
-    if (electric) light ??= electric.createLightning(bolts);
+    if (electric) light ??= electric.createLightning(bolts, cloudMask);
   }
 
   function visit(type, seen) {
@@ -82,11 +82,11 @@ function createWeather() {
 
   function save() {
     try {
-      if (mode === "auto" && intensity.value === intensity.defaultValue && rays.checked && lightning.checked) {
+      if (mode === "auto" && intensity.value === intensity.defaultValue && rays.checked) {
         localStorage.removeItem(key);
       } else {
         localStorage.setItem(key, JSON.stringify({
-          mode, intensity: intensity.valueAsNumber, rays: rays.checked, lightning: lightning.checked,
+          mode, intensity: intensity.valueAsNumber, rays: rays.checked,
         }));
       }
     } catch { /* Private sessions can still use every weather control. */ }
@@ -100,13 +100,12 @@ function createWeather() {
     if (Number.isFinite(saved.intensity)) intensity.value = saved.intensity;
     updateSkyValue(intensity);
     rays.checked = saved.rays !== false;
-    lightning.checked = saved.lightning !== false;
     choose();
   }
 
   function reset() {
     modes.value = "auto";
-    rays.checked = lightning.checked = true;
+    rays.checked = true;
     choose();
     save();
   }
@@ -114,7 +113,7 @@ function createWeather() {
   intensity.addEventListener("input", () => { dirty = true; });
   form.addEventListener("change", ({ target }) => {
     if (target.name === "weatherMode" && target.checked) choose();
-    else if (target !== lightning && target !== rays && target !== intensity) return;
+    else if (target !== rays && target !== intensity) return;
     dirty = true;
     save();
     requestDuckFrame();
@@ -149,12 +148,14 @@ function createWeather() {
       frame.storm *= .28;
       frame.wind *= .28;
     }
-    frame.cloudSpeed = 1 + frame.wind * (3.4 + 2.3 * frame.gust) + 7 * frame.storm;
+    // The upper air changes much more slowly than a gust at duck height.
+    frame.cloudSpeed = 1 + frame.wind * (.78 + .22 * Math.sin(t * .51)) + 1.2 * frame.storm;
     frame.shade = Math.min(.7, .52 * amounts.rain + 1.01 * amounts.thunder + .37 * amounts.storm);
     frame.starlight = Math.max(.06, 1 - frame.shade * 1.7 - .55 * amounts.snow);
     frame.showWind = windToggle.checked;
     frame.showRays = rays.checked && !night && !winter;
-    frame.bolts = lightning.checked && !reduced && type === "thunder" && !winter;
+    frame.bolts = !reduced && type === "thunder";
+    frame.reduced = reduced;
     frame.paused = paused;
     frame.flash = 0;
   }
@@ -174,119 +175,189 @@ function createWeather() {
     pause() { last = undefined; } };
 }
 
-// Low-resolution sky plate, behind both ducks and clouds. Project high banks
-// into an angular fan so gaps in the cloud deck modulate individual beams.
-function createWeatherSky(canvas) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return () => {};
-  let next = 0, stamp = "", wasVisible = false;
-  const shafts = [
-    // direction from vertical, half-width, brightness
-    [.16,.085,.38], [.285,.025,.42], [.345,.06,.65], [.438,.025,.37],
-    [.51,.12,.87], [.625,.038,.44], [.697,.052,.61], [.85,.12,.35],
+// The cloud sprites are CPU canvases. Project just their alpha into a small
+// shared map. Never read back the duck canvas or the WebGL framebuffer.
+function createCloudMask() {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const mask = { canvas, width: 0, height: 0, pixels: null };
+  return (frame, clouds) => {
+    if (!ctx) return null;
+    const scale = (frame.quality < 1 ? 240 : 384) / Math.max(1, frame.width, frame.height);
+    const w = Math.max(1, Math.round(frame.width * scale));
+    const h = Math.max(1, Math.round(frame.height * scale));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = mask.width = w;
+      canvas.height = mask.height = h;
+    } else ctx.clearRect(0, 0, w, h);
+    for (const c of clouds) {
+      ctx.drawImage(c.asset.image, (c.x - .5 * c.width) * scale, (c.y - .5 * c.height) * scale,
+        c.width * scale, c.height * scale);
+    }
+    mask.pixels = ctx.getImageData(0, 0, w, h).data;
+    return mask;
+  };
+}
+
+// A virtual light above the frame looks through the upper cloud deck.
+// Measure the opacity along each ray. Several hundred directions are
+// sufficient, even on a large display. A gap widens with distance from
+// the source, so a moving bank can split one shaft into several.
+function createSunlight() {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const count = 384;
+  const visibility = new Float32Array(count);
+  const energy = new Float32Array(count);
+  let field;
+  const lobes = [
+    // Offset, width and relative flux through thin gaps above the frame.
+    [-.72,.085,.52], [-.55,.026,.44], [-.44,.093,.88], [-.32,.036,.69],
+    [-.22,.014,.43], [-.11,.064,1], [.006,.029,.63], [.21,.095,.85],
+    [.36,.023,.55], [.47,.077,.69], [.66,.04,.45], [.76,.073,.28],
   ];
+
+  return (mask, time) => {
+    if (!ctx || !mask) return null;
+    const { width: w, height: h, pixels } = mask;
+    if (!field || field.width !== w || field.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      field = ctx.createImageData(w, h);
+    }
+    const source = w * (.565 + .038 * Math.sin(time * .048));
+    const slope = Math.min(1, w / h * 1.14);
+    const center = -.096 + .025 * Math.sin(time * .064);
+    const bottom = .54 * h;
+    for (let i = 0; i < count; i++) {
+      const u = 2 * i / (count - 1) - 1;
+      const dx = (u * .63 + center) * slope;
+      let obstruction = 0, opticalDepth = 0;
+      for (let y = 0; y < bottom; y++) {
+        const x = source + (y + .48 * h) * dx;
+        const ix = Math.floor(x);
+        if (ix < 0 || ix + 1 >= w) continue;
+        const index = (ix + y * w) * 4 + 3;
+        const alpha = (pixels[index] + (pixels[index + 4] - pixels[index]) * (x - ix)) / 255;
+        const depth = alpha * Math.min(1, (bottom - y) / (.22 * h));
+        obstruction = Math.max(obstruction, depth);
+        opticalDepth += depth;
+      }
+      visibility[i] = Math.max(0, 1 - .84 * obstruction - opticalDepth * 1.7 / h);
+    }
+    // Soft penumbra, narrow highlights and a broader glow. Small
+    // variations in the hidden high cloud layer drift independently.
+    energy.fill(0);
+    for (let j = 0; j < lobes.length; j++) {
+      const [x, width, gain] = lobes[j];
+      const pos = x + .036 * Math.sin(time * .081 + j);
+      const mid = (pos + 1) * (count - 1) * .5;
+      const spread = width * count;
+      for (let i = Math.max(0, Math.floor(mid - spread)); i < Math.min(count, mid + spread); i++) {
+        const d = (i - mid) / spread;
+        energy[i] += gain * (1 - d * d) ** 4;
+      }
+    }
+    for (let i = 4; i < count - 4; i++) {
+      const v = (visibility[i - 4] + 2 * visibility[i - 2] + 3 * visibility[i] +
+        2 * visibility[i + 2] + visibility[i + 4]) / 9;
+      const x = 2 * i / (count - 1) - 1;
+      energy[i] = (.83 * energy[i] + .25 * (1 - x * x)) * (.215 + .785 * v);
+    }
+    const out = field.data;
+    let offset = 0;
+    for (let y = 0; y < h; y++) {
+      const t = y / h;
+      const half = .63 * slope * (y + h * .48);
+      const axis = source + center * slope * (y + h * .48);
+      const taper = Math.min(1, (t + .018) / .325) * (1 - t ** 4) * (1 - .25 * t);
+      const tint = Math.round(205 + 50 * t);
+      const scale = (count - 1) / (2 * half);
+      for (let x = 0; x < w; x++, offset += 4) {
+        const ray = (x - axis + half) * scale;
+        const i = Math.floor(ray);
+        if (i < 4 || i >= count - 5) { out[offset + 3] = 0; continue; }
+        const flux = energy[i] + (ray - i) * (energy[i + 1] - energy[i]);
+        // Backlight the feathered edges. The full-resolution clouds and
+        // ducks are drawn in front of this map and keep their own detail.
+        const rim = pixels[offset + 3] / 255 * (1 - t) * (1 - Math.abs(2 * ray / count - 1));
+        const sourceGlow = (1 - Math.abs(2 * ray / count - 1)) ** 2 * Math.max(0, 1 - t * 1.7);
+        out[offset] = 255;
+        out[offset + 1] = 249;
+        out[offset + 2] = tint;
+        out[offset + 3] = 255 * (flux * taper + rim * 1.24 + sourceGlow * .19);
+      }
+    }
+    ctx.putImageData(field, 0, 0);
+    return canvas;
+  };
+}
+
+// Interpolate the sky palette on every transition frame. The more expensive
+// light projection is cached independently, and sleeps during bad weather.
+function createWeatherSky(canvas, cloudMask) {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return () => {};
+  const sunlight = createSunlight();
   const day = {
-    rain: ["#60788e", "#a3b6c4", "#dee6e9"], thunder: ["#27314f", "#596782", "#aabdd2"],
-    storm: ["#416984", "#86abbc", "#e0e7e5"], snow: ["#98b9d1", "#c8deed", "#f4fbff"],
+    rain: [0x60788e, 0xa3b6c4, 0xdee6e9], thunder: [0x27314f, 0x596782, 0xaabdd2],
+    storm: [0x416984, 0x86abbc, 0xe0e7e5], snow: [0x98b9d1, 0xc8deed, 0xf4fbff],
   };
   const dark = {
-    rain: ["#0d1729", "#1a2c46", "#324963"], thunder: ["#080e20", "#171c36", "#413e62"],
-    storm: ["#0e1e33", "#18344c", "#425c70"], snow: ["#1d2c50", "#324665", "#688198"],
+    rain: [0x0d1729, 0x1a2c46, 0x324963], thunder: [0x080e20, 0x171c36, 0x413e62],
+    storm: [0x0e1e33, 0x18344c, 0x425c70], snow: [0x1d2c50, 0x324665, 0x688198],
   };
-
-  // One tapered, feathered strip for all angles and screen densities.
-  // Localise the work to the beam instead of shading the entire sky per ray.
-  let beam;
-  function makeBeam() {
-    const strip = document.createElement("canvas");
-    strip.width = 96;
-    strip.height = 144;
-    const brush = strip.getContext("2d", { willReadFrequently: true });
-    if (!brush) return null;
-    const band = brush.createLinearGradient(-1, 0, 1, 0);
-    band.addColorStop(0, "rgba(255,255,229,0)");
-    band.addColorStop(.24, "rgba(255,255,229,.48)");
-    band.addColorStop(.5, "rgba(255,255,237,.94)");
-    band.addColorStop(.67, "rgba(255,255,229,.67)");
-    band.addColorStop(1, "rgba(255,255,229,0)");
-    brush.fillStyle = band;
-    for (let y = 0; y < strip.height; y++) {
-      const t = y / strip.height;
-      const half = strip.width * .5 * (.32 + t) / 1.32;
-      brush.setTransform(half, 0, 0, 1, strip.width * .5, y);
-      brush.globalAlpha = 1 - t * t * (3 - 2 * t);
-      brush.fillRect(-1, 0, 2, 1);
-    }
-    return strip;
-  }
-
-  function drawShafts(frame, clouds, width, height, opacity) {
-    if (beam === undefined) beam = makeBeam();
-    if (!beam) return;
-    const t = frame.time;
-    const slope = Math.min(1, frame.width / frame.height * 1.14);
-    const ox = width * (.82 + .032 * Math.sin(t * .045));
-    const oy = -height * .32;
-    const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, height * 1.29);
-    glow.addColorStop(0, "rgba(255,244,197,.4)");
-    glow.addColorStop(.68, "rgba(255,253,216,.08)");
-    glow.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.globalAlpha = opacity;
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
-    for (let i = 0; i < shafts.length; i++) {
-      const [angle, size, power] = shafts[i];
-      const drift = Math.sin(t * .082 + i * .72);
-      const dx = (angle + drift * .03) * slope;
-      let transmission = 1;
-      for (const cloud of clouds) {
-        const y = cloud.y / frame.height;
-        if (y < -.12 || y > .48) continue;
-        const x = ox / width * frame.width - dx * (y + .32) * frame.height;
-        const d = Math.abs(cloud.x - x) / cloud.width;
-        if (d < .5) transmission *= 1 - (.5 - d) * .68;
-      }
-      const spread = size * slope;
-      const half = (height - oy) * spread * (1 + dx * dx);
-      ctx.globalAlpha = opacity * (.41 + drift * .055) * power * (.49 + .51 * transmission);
-      ctx.setTransform(1, 0, -dx, 1, ox + dx * oy, 0);
-      ctx.drawImage(beam, -half, 0, 2 * half, height);
-    }
-    ctx.resetTransform();
-    ctx.globalAlpha = 1;
-  }
+  const weights = {};
+  let next = 0, rays, lastNight, lastShow, lastWidth, lastHeight;
+  const last = {};
 
   return (frame, clouds, amounts, dirty) => {
     const { width, height, time, quality, night, showRays } = frame;
-    const haze = Math.min(1, amounts.rain * 1.28 + amounts.thunder * 1.6 + amounts.snow + amounts.storm);
-    const rays = showRays ? Math.max(0, 1 - 1.55 * haze) : 0;
-    if (!haze && !rays) {
-      if (wasVisible) canvas.width = canvas.height = 1;
-      wasVisible = false;
-      return;
+    const resized = lastWidth !== width || lastHeight !== height;
+    const tint = amounts.rain * 1.3 + amounts.thunder * 1.65 + amounts.storm * 1.3 + amounts.snow * 1.08;
+    const light = showRays ? Math.max(0, 1 - 1.55 * tint) : 0;
+    const refresh = light && (dirty || resized || !lastShow || time >= next || frame.paused);
+    if (!dirty && !refresh && !resized && lastNight === night && lastShow === light &&
+        amounts.rain === last.rain && amounts.thunder === last.thunder &&
+        amounts.snow === last.snow && amounts.storm === last.storm) return;
+    if (refresh) {
+      rays = sunlight(cloudMask(frame, clouds), time);
+      next = time + (quality === 0 ? .17 : .1);
     }
-    if (wasVisible && !dirty && !frame.paused && time < next) return;
-    next = time + (quality === 0 ? .14 : .085);
-    const scale = Math.min(1, (quality === 0 ? 240 : 420) / Math.max(width, height));
-    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
-    const signature = [w,h,night,amounts.rain,amounts.thunder,amounts.storm,amounts.snow,rays].join();
-    if (!rays && wasVisible && stamp === signature) return;
-    stamp = signature;
-    wasVisible = true;
+    lastWidth = width;
+    lastHeight = height;
+    lastNight = night;
+    lastShow = light;
+    Object.assign(last, amounts);
+    const w = light && rays ? rays.width : tint ? 2 : 1;
+    const h = light && rays ? rays.height : tint ? 128 : 1;
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     } else ctx.clearRect(0, 0, w, h);
-    if (rays) drawShafts(frame, clouds, w, h, rays);
-    for (const id of WEATHER_TYPES) {
-      if (!amounts[id]) continue;
-      const colors = (night ? dark : day)[id];
+    if (light && rays) {
+      ctx.globalAlpha = light;
+      ctx.drawImage(rays, 0, 0);
+    }
+    if (tint) {
+      weights.rain = amounts.rain * 1.3 / tint;
+      weights.thunder = amounts.thunder * 1.65 / tint;
+      weights.storm = amounts.storm * 1.3 / tint;
+      weights.snow = amounts.snow * 1.08 / tint;
+      const palette = night ? dark : day;
       const gradient = ctx.createLinearGradient(0, 0, 0, h);
-      gradient.addColorStop(0, colors[0]);
-      gradient.addColorStop(.55, colors[1]);
-      gradient.addColorStop(1, colors[2]);
+      for (let i = 0; i < 3; i++) {
+        let r = 0, g = 0, b = 0;
+        for (const id of WEATHER_TYPES) {
+          const color = palette[id][i];
+          r += (color >> 16) * weights[id];
+          g += ((color >> 8) & 255) * weights[id];
+          b += (color & 255) * weights[id];
+        }
+        gradient.addColorStop(i === 1 ? .55 : i / 2, "rgb(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ")");
+      }
       ctx.fillStyle = gradient;
-      ctx.globalAlpha = Math.min(1, amounts[id] * (id === "thunder" ? 1.65 : id === "snow" ? 1.08 : 1.3));
+      ctx.globalAlpha = Math.min(1, tint);
       ctx.fillRect(0, 0, w, h);
     }
     ctx.globalAlpha = 1;

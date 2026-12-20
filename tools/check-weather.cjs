@@ -25,21 +25,20 @@ async function checkControls(page) {
   const state = () => page.evaluate(() => [
     weather.mode, document.querySelector("[name=weatherMode]:checked").value,
     document.getElementById("weatherIntensity").valueAsNumber,
-    document.getElementById("lightningToggle").checked, document.getElementById("lightRaysToggle").checked,
+    document.getElementById("lightRaysToggle").checked,
   ]);
-  const defaults = ["auto", "auto", 65, true, true];
+  const defaults = ["auto", "auto", 65, true];
   assert.deepEqual(await state(), defaults);
   await page.waitForFunction(painted, "weatherSky");
   await open();
   await select("rain");
   await page.press("#weatherIntensity", "End");
-  await page.uncheck("#lightningToggle");
   await page.uncheck("#lightRaysToggle");
   await page.waitForFunction(() => weather.frame.rain > .2);
   await page.waitForFunction(painted, "weatherParticles");
   assert(await page.evaluate(() => !!localStorage.getItem("cozysite.weather.v1")));
   await page.reload();
-  assert.deepEqual(await state(), ["rain", "rain", 100, false, false]);
+  assert.deepEqual(await state(), ["rain", "rain", 100, false]);
   await open();
   await page.waitForFunction(() => weather.frame.rain > .2);
   const pausedAt = await page.evaluate(() => { setRainPaused(true); return weather.frame.time; });
@@ -150,6 +149,97 @@ async function checkUnavailable(page) {
   await page.waitForFunction(() => weather.frame.time > .2 && duckPool.some(d => d.visual.size > 0));
 }
 
+// Sample the rendered sky separately from the animated flock and rain.
+// Three weather states can overlap briefly after rapid clicks.
+function checkOptics() {
+  const width = 640, height = 360;
+  const frame = { width, height, time: 0, quality: 2, night: false, showRays: true };
+  const mask = createCloudMask();
+  const canvas = document.createElement("canvas");
+  const render = createWeatherSky(canvas, mask);
+  const ctx = canvas.getContext("2d");
+  const amounts = { rain: 0, thunder: 0, storm: 0, snow: 0 };
+  const alphaRow = () => ctx.getImageData(0, Math.floor(canvas.height * .6), canvas.width, 1).data
+    .filter((_, i) => i % 4 === 3);
+  render(frame, [], amounts, true);
+  const open = alphaRow();
+  const bank = document.createElement("canvas");
+  bank.width = 100;
+  bank.height = 40;
+  bank.getContext("2d").fillRect(0, 0, 100, 40);
+  const cloud = { asset: { image: bank }, x: 320, y: 80, width: 140, height: 45 };
+  render(frame, [cloud], amounts, true);
+  const shaded = alphaRow();
+  cloud.x = 50;
+  render(frame, [cloud], amounts, true);
+  const clearAgain = alphaRow();
+  const darkened = open.filter((a, i) => a > shaded[i] + 45 && clearAgain[i] >= a - 1).length;
+  // Project the same sky onto a tiny opaque background, independent of
+  // the implementation's backing size and alpha.
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 2;
+  const probe = tile.getContext("2d", { willReadFrequently: true });
+  let maxStep = 0, last, changes = 0;
+  for (let i = 0; i <= 60; i++) {
+    frame.time = i / 60;
+    amounts.thunder = .65 * Math.exp(-2.4 * frame.time);
+    amounts.snow = .65 - amounts.thunder;
+    render(frame, [], amounts, false);
+    probe.fillStyle = "#73bfe2";
+    probe.fillRect(0, 0, 2, 2);
+    probe.drawImage(canvas, 0, 0, 2, 2);
+    const value = probe.getImageData(0, 0, 1, 1).data[0];
+    if (i && value !== last) {
+      changes++;
+      maxStep = Math.max(maxStep, Math.abs(value - last));
+    }
+    last = value;
+  }
+  return { maxStep, changes, darkened };
+}
+
+async function checkCloudStrike(page) {
+  const result = await page.evaluate(async () => {
+    const { createLightning } = await import("./weather-light.js?v=2");
+    const canvas = document.createElement("canvas");
+    const light = createLightning(canvas, createCloudMask());
+    const frame = { width: 640, height: 360, style: "cotton", night: false, time: 0,
+      paused: false, quality: 2, thunder: 1, bolts: true };
+    // Only the left of the sprite contains actual cloud. Its centre is air.
+    const image = document.createElement("canvas");
+    image.width = 400;
+    image.height = 100;
+    image.getContext("2d").fillRect(40, 10, 112, 80);
+    const clouds = [{ asset: { image }, width: 400, height: 100, x: 320, y: 80, before: 3 }];
+    const random = Math.random;
+    Math.random = () => .65;
+    try {
+      const advance = time => {
+        frame.time = time;
+        return light.draw(frame, clouds, 1000 * time);
+      };
+      advance(0);
+      advance(2.5);
+      const early = advance(2.535);
+      const firstCore = frame.source.opacity;
+      const peak = advance(2.61);
+      const { image: glow, before, opacity } = frame.source;
+      const rgba = glow.getContext("2d").getImageData(0, 0, glow.width, glow.height).data;
+      let index = 3;
+      for (let i = 3; i < rgba.length; i += 4) if (rgba[i] > rgba[index]) index = i;
+      const x = ((index >> 2) % glow.width) * 640 / glow.width;
+      const y = Math.floor((index >> 2) / glow.width) * 360 / glow.height;
+      frame.bolts = false;
+      const tail = advance(2.72);
+      return { x, y, early, firstCore, peak, opacity, before, tail, end: advance(3.5) };
+    } finally { Math.random = random; }
+  });
+  assert(result.x >= 160 && result.x <= 272 && result.y >= 40 && result.y <= 120, "Missing cloud anchor");
+  assert.equal(result.before, 3);
+  assert(result.early > 0 && result.firstCore === 0 && result.opacity > .9);
+  assert(result.peak > result.tail && result.tail > 0 && !result.end, "Abrupt lightning cutoff");
+}
+
 async function checkLightning(page) {
   const peak = () => page.evaluate(() => {
     let now = performance.now(), peak = 0;
@@ -163,14 +253,10 @@ async function checkLightning(page) {
   await page.evaluate(() => document.querySelector('[name="weatherMode"][value="thunder"]').click());
   await page.waitForFunction(() => weather.frame.thunder > .2);
   assert(await peak() > 0);
-  await page.evaluate(() => document.getElementById("lightningToggle").click());
-  assert.equal(await peak(), 0);
-  await page.evaluate(() => document.getElementById("lightningToggle").click());
   // Even explicitly resuming animations must respect reduced-flash protection.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   assert(await page.evaluate(() => reducedMotion.matches && isRainPaused()));
-  assert(await page.isChecked("#lightningToggle"));
   await page.evaluate(() => setRainPaused(false));
   await page.waitForFunction(() => weather.frame.thunder > .2);
   assert.equal(await peak(), 0);
@@ -188,12 +274,17 @@ async function checkLightning(page) {
     page.on("request", r => assets.push(new URL(r.url()).pathname));
     await page.goto(home);
     assert(!assets.some(a => /precipitation|weather-light|winter\.js|images\/events/.test(a)));
+    const optics = await page.evaluate(checkOptics);
+    assert(optics.darkened > 12, "Moving the cloud should unblock the rays");
+    assert(optics.changes > 30 && optics.maxStep <= 6, "Visible steps in the sky during weather changes");
+    assert.equal(await page.locator("#lightningToggle").count(), 0);
     await checkControls(page);
     await checkPausedExit(page);
     await checkVisit(page, "rain", true);
     for (const type of ["rain", "storm", "snow", "thunder"]) await checkVisit(page, type, false);
     assert(!assets.some(a => a.includes("images/events/")));
     await checkPhotos(page);
+    await checkCloudStrike(page);
     await checkLightning(page);
     await checkUnavailable(page);
     assert.deepEqual(errors, []);
