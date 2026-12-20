@@ -1,5 +1,21 @@
 # CozySite
 
+Lokale Stichprobe in Chrome bei 65 % Intensität mit automatischer
+Auflösungsanpassung. Angegeben sind die mittleren Animationsframes pro
+Sekunde. Die Messfenster im Gewitter enthalten den ersten Blitz.
+
+| Ansicht | Klar | Lichtstrahlen | Regen | Schnee | Sturm | Gewitter |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1366 × 768, WebGL, 1.000 Enten | 99,9 | 99,9 | 99,9 | 99,9 | 99,9 | 99,9 |
+| 390 × 844, DPR 2, GPU aus, 400 Enten | 58,7 | 58,3 | 59,6 | 60,0 | 60,0 | 58,3 |
+
+Der Zeichentakt war in diesem Lauf auf rund 100 bzw. 60 Hz begrenzt.
+Bei 1.000 Enten stieg der 95%-Wert der synchronen Zeichenzeit von
+0,7 ms bei klarem Himmel auf 1,9 ms bei Gewitter. Die 400-Enten-Messung
+nutzte für die bewegten Wetterarten intern einen Pixel je CSS-Pixel.
+Kleine Unterschiede zwischen den Spalten können durch die automatische
+Anpassung und die kurzen Messfenster entstehen.
+
 Eine statische Spielwiese mit Entenregen, Sammelbuch und einem Suchspiel gegen die Zeit.
 Die Oberfläche unterstützt Deutsch, Englisch, Französisch und Spanisch.
 Die Sprache folgt beim Laden der Browsereinstellung. Die manuelle Sprachwahl
@@ -110,6 +126,13 @@ Verweise in `classic/` prüfen.
   Events lösen keine Vibration aus. Ausgeschaltet bleibt die Vibration mit
   `cozysite.vibrationOff` auch bei späteren Besuchen und in der klassischen
   Ansicht stumm. Einschalten oder Zurücksetzen löscht diesen Eintrag.
+- Unter **Einstellungen → Wetter** lässt **Automatisch** zufällige Wetterwechsel
+  zu. **Klar** schließt sie aus. **Regen**, **Gewitter**, **Schnee** und
+  **Sturm** bleiben auch ohne aktivierte Super-Events bestehen. Nur die
+  automatische Ziehung schaltet Wetterfotos frei. Die Intensität reicht von
+  10 bis 100 %, der Startwert ist 65 %. Blitze und die Lichtstrahlen am Tag
+  lassen sich unabhängig schalten. Der Browser speichert Änderungen unter
+  `cozysite.weather.v1`. Zurücksetzen löscht den Eintrag.
 - Unter **Einstellungen → Grafik** lässt sich der Farbverlauf des Himmels
   zwischen 0 und 100 % einstellen. Bei 0 % ist der Hintergrund einfarbig.
   65 % ist die Voreinstellung. Bei 100 % geht das kräftigere Blau des
@@ -177,15 +200,23 @@ zufällig einen Abstand aus dem jeweiligen Bereich.
 | Was erscheint? | Aktive Zeit zwischen zwei Terminen | Durchschnitt |
 | --- | --- | --- |
 | Eine Sonderente | 30 bis 150 Sekunden | 90 Sekunden |
-| Eines von sechs Super-Events | 10 bis 30 Minuten | 20 Minuten |
+| Ein Super-Event | 10 bis 30 Minuten | 20 Minuten |
 
-Pro Ziehung hat **An der Scheibe** eine Chance von 25 % und **Weihnachten**
-von 10 %. **Sehtest**, **Nachtwache**, **Du bist toll** und **Sturzflug**
-liegen bei je 16,25 %. Die relativen Gewichte stehen in `EVENT_WEIGHTS` in
-`script.js`. Die Wartezeit bis zur nächsten Ziehung ist davon unabhängig.
-Bei reduzierter Bewegung entfallen Sturzflug und Scheibe. Dann liegen die
-drei anderen Events bei je rund 21,67 % und Weihnachten bei
-rund 13,33 %.
+Alle zehn Events teilen sich dieselbe Uhr. Bei **Automatisch** entfällt
+ein Anteil von 40 % auf das Wetter. Die bisherigen sechs Events behalten
+ihr Verhältnis untereinander. Bei festem Wetter oder **Klar** stehen nur
+diese sechs zur Auswahl.
+
+| Event | Automatisch | Festes Wetter oder Klar |
+| --- | ---: | ---: |
+| Regen, Gewitter, Schnee, Sturm | je 10 % | je 0 % |
+| An der Scheibe | 15 % | 25 % |
+| Weihnachten | 6 % | 10 % |
+| Sehtest, Nachtwache, Du bist toll, Sturzflug | je 9,75 % | je 16,25 % |
+
+Die Gewichte stehen in `EVENT_WEIGHTS` in `script.js`. Bei reduzierter
+Bewegung entfallen Sturzflug und Scheibe. Die übrigen Gewichte werden
+proportional auf 100 % verteilt. Die Abstände bleiben gleich.
 
 Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der
@@ -226,6 +257,51 @@ Zehn Sekunden auf **Besondere Enten** schalten die Vorschau ein oder aus.
 Zehn Sekunden auf **Super-Events** starten eine zufällige Eventvorschau.
 Vorschauen bringen keine Funde. Auch beim Beenden der Vorschau bleiben
 ihre bereits sichtbaren Enten für den Rest ihres Falls vom Sammeln ausgenommen.
+
+### Wetter
+
+Die vier Wetter-Events bauen sich fünf aktive Sekunden lang auf und klingen
+in den letzten acht Sekunden aus. Für **Sturm** sind 42 Sekunden vorgesehen,
+für **Regen** und **Gewitter** jeweils 50, für **Schnee** 60. Bei einem
+zufälligen Besuch schaltet das Sammelbuch nach drei aktiven Sekunden das
+zugehörige Foto frei. Die vier Motive stehen auf der zweiten Eventseite.
+Escape bei geschlossenen Menüs, ein Moduswechsel oder das Abschalten der
+Super-Events beendet den Wetterbesuch. Im lokalen Vorschaumenü lassen sich
+alle vier Varianten ausprobieren. Anschließend gilt wieder die gewählte
+Einstellung. Weihnachten hat weiterhin seinen eigenen Schneesturm und seine
+eigenen Enten. Währenddessen setzt das Dauerwetter aus.
+
+**Gestaltung und Aufwand**
+
+- `weather.js` nutzt den Takt des Entenregens. Es gibt keinen zweiten
+  Animationsloop. Die Lichtstrahlen kommen aus einem gemeinsamen Punkt
+  oberhalb des Bilds. Hohe Wolken schwächen einzelne Strahlen ab. Tagsüber
+  genügt ein vorgezeichneter, perspektivisch verbreiterter Streifen auf einer
+  Fläche mit höchstens 420 Pixeln Kantenlänge. Die Idee der Abschattung
+  stammt aus [GPU Gems 3, Kapitel 13](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process).
+- `weather-motion.js` und `precipitation.js` teilen sich eine wandernde
+  Böe. Kleine, pro Ente versetzte Wirbel lockern die Bewegung auf.
+  Der gleiche Versatz gilt für Darstellung und Trefferprüfung. Gehaltene
+  Enten bleiben am Zeiger. Vorbild für die räumlich zusammenhängende
+  Bewegung ist das [Windfeld in GPU Gems 3, Kapitel 6](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees).
+- Vier Tiefenebenen verwenden kleine wiederverwendbare Regenpinsel mit
+  unterschiedlichen Glanzstellen, Größen und Geschwindigkeiten. Die
+  [Regenstudien von Garg und Nayar](https://www.cs.columbia.edu/CAVE/databases/rain_streak_db/rain_database.html)
+  dienten als visuelle Referenz. Die Flocken nutzen die Kristalle aus
+  `winter.js`. Die Pinsel werden nach [MDNs Canvas-Empfehlungen](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas)
+  vorgezeichnet. Die Niederschlagsfläche liegt je nach Last bei höchstens
+  0,54, 0,86 oder 1,52 Millionen Pixeln.
+- `weather-light.js` lädt erst fürs Gewitter. Pro Blitz wird einmal eine
+  verzweigte Linie mit lokalem Lichtschein gezeichnet. Die tatsächlichen
+  Wolkenkonturen maskieren die Aufhellung, angelehnt an die
+  [Beschreibung der Wolkenblitze durch NOAA](https://www.nssl.noaa.gov/education/svrwx101/lightning/types/).
+  Zwischen zwei Entladungen liegen 5,3 bis 10 aktive Sekunden. Bei
+  reduzierter Bewegung bleiben die Blitze auch nach manuellem Fortsetzen
+  aus. Es gibt keine Folge heller Vollbilder. Orientierung bietet der
+  [W3C-Hinweis zu Lichtblitzen](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
+  Bei 34 % der Entladungen sucht der Blitz eine sichtbare Ente im
+  passenden Bereich. Ein Treffer erhöht die Geschwindigkeit für den Rest
+  dieses Flugs einmalig auf das 1,65-Fache.
 
 ### An der Scheibe
 
@@ -832,7 +908,7 @@ Chrome verwenden. Der Browserteil läuft in separaten Testprofilen.
 Dafür etwa `node tools/preview.cjs 8177` in einem zweiten Fenster starten.
 Der folgende Sammelaufruf prüft u. a. Katalog, Import in eine temporäre Kopie,
 Augen, Bildlader, Bildbögen, Grafikwechsel, Licht, Sammelbuch, Suchspiel,
-Sturzflug, Weihnachten, **An der Scheibe**, die Eventverteilung, das
+Sturzflug, Weihnachten, **An der Scheibe**, das Wetter, die Eventverteilung, das
 Fotokapitel und die Werkstatt.
 Die aus der Werkstatt exportierte Testente wird im Testbrowser
 in den Regen gesetzt, eingesammelt und nach einem Seltenheitswechsel im
@@ -847,6 +923,22 @@ node tools/check-studio-offline.cjs
 node tools/check-phone.cjs
 node tools/check-phone.cjs --2d
 ```
+
+Den Wettertest startet `node tools/check-weather.cjs 8177`. Für eine
+Leistungsmessung nacheinander ausführen.
+
+```sh
+node tools/benchmark-weather.cjs 8177
+node tools/benchmark-weather.cjs 8177 --phone --cpu
+```
+
+Der Test wechselt nacheinander zwischen klarem Himmel, Lichtstrahlen,
+Regen, Schnee, Sturm, Gewitter und erneut klarem Himmel. Pro Durchgang
+werden nach einer Einlaufzeit 2,3 Sekunden ausgewertet. `gapP95` ist das
+95. Perzentil der Abstände zwischen Animationsframes in Millisekunden,
+`submitP95` misst nur den synchronen Aufruf der Zeichenfunktion. Beide
+Werte beschreiben den lokalen Testbrowser. Das Handyformat simuliert
+Bildfläche und Pixeldichte, die Rechenleistung stammt weiterhin vom PC.
 
 Für eine vergleichbare Messung immer nur einen Leistungstest gleichzeitig
 laufen lassen. `--previous` liest den vorigen Stand per Git, ohne Dateien
