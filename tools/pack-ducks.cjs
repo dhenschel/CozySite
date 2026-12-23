@@ -12,6 +12,24 @@ const { size } = require("./duck-source.js");
 const cell = 96, columns = 4, side = columns * cell, count = columns ** 2;
 const digest = data => createHash("sha256").update(data).digest("hex");
 
+// Some PNG exporters leave a uniform 1–2% transparency across the whole
+// character. A single such pixel in the centre prevents exact occlusion
+// culling. Repair only widespread near-opacity, after resampling. Leave
+// soft edges, translucent characters and the source PNGs alone.
+async function webPixels(image, size) {
+  const rgba = await image.resize(size, size).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+  let almost = 0;
+  for (let i = 3; i < rgba.length; i += 4) {
+    if (rgba[i] >= 251 && rgba[i] < 255) almost++;
+  }
+  if (almost > size * size / 4) {
+    for (let i = 3; i < rgba.length; i += 4) {
+      if (rgba[i] >= 251) rgba[i] = 255;
+    }
+  }
+  return rgba;
+}
+
 function updateIndex(catalog, previous, groups) {
   const newline = catalog.includes("\r\n") ? "\r\n" : "\n";
   const block = list => [
@@ -66,7 +84,7 @@ async function planSheets(catalog, directory, webpOptions, { append = [], output
         throw Error("Für den Bildbogen fehlt ein transparentes Original mit 950 × 950 Pixeln – " + file);
       }
       masters.set(file, digest(input));
-      const pixels = await image.resize(cell, cell).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+      const pixels = await webPixels(image, cell);
       const left = index % columns * cell, top = Math.floor(index / columns) * cell;
       for (let y = 0; y < cell; y++) {
         pixels.copy(sheet, ((top + y) * side + left) * 4, y * cell * 4, (y + 1) * cell * 4);
@@ -98,4 +116,4 @@ function checkSheets(names, groups, directory) {
   }
 }
 
-module.exports = { planSheets, checkSheets, count };
+module.exports = { planSheets, checkSheets, count, webPixels };

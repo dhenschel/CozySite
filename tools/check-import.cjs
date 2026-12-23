@@ -7,11 +7,23 @@ const { runInNewContext } = require("node:vm");
 const { promisify } = require("node:util");
 const execFile = promisify(require("node:child_process").execFile);
 const sharp = require("sharp");
-const { addDuck, addDucks, openSource, readInput } = require("./ducks.cjs");
+const { addDuck, addDucks, openSource, readInput, makeTiers } = require("./ducks.cjs");
 const source = require("./duck-source.js");
 const root = path.join(__dirname, "..");
 
 async function test(scratch) {
+  // Verify the actual WebP alpha after resizing. A nearly opaque body can
+  // hide other ducks, but a translucent one must never become an occluder.
+  for (const alpha of [253, 110]) {
+    const pixels = Buffer.alloc(512 * 512 * 4, 240);
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = i % (512 * 4) < 512 ? 65 : alpha;
+    const master = await sharp(pixels, { raw: { width: 512, height: 512, channels: 4 } }).png().toBuffer();
+    for (const { data } of await makeTiers(master, "alpha_duck")) {
+      const { data: mask, info } = await sharp(data).extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+      assert.equal(mask[info.width / 2], alpha === 253 ? 255 : alpha);
+      assert.equal(mask[info.width / 8], 65);
+    }
+  }
   const local = file => path.join(scratch, file);
   const template = path.join(root, "images/ducks/non_glowing_version/duck.png");
   const original = await fs.readFile(template);

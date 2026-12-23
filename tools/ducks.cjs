@@ -8,7 +8,7 @@ const { parseArgs } = require("node:util");
 const sharp = require("sharp");
 const source = require("./duck-source.js");
 const { detectDuckEyes } = require("./eye-detection.js");
-const { planSheets, count: sheetSize } = require("./pack-ducks.cjs");
+const { planSheets, count: sheetSize, webPixels } = require("./pack-ducks.cjs");
 const root = path.join(__dirname, "..");
 const marker = "  // New ducks from tools/ducks.cjs are inserted above this line.";
 const masterDir = "images/ducks/non_glowing_version";
@@ -46,7 +46,9 @@ const webpOptions = size => ({ quality: size === 512 ? 92 : 88, alphaQuality: 10
 async function makeTiers(master, family) {
   const files = [];
   for (const size of source.tiers) {
-    const data = await sharp(master).resize(size, size).webp(webpOptions(size)).toBuffer();
+    const pixels = await webPixels(sharp(master), size);
+    const data = await sharp(pixels, { raw: { width: size, height: size, channels: 4 } })
+      .webp(webpOptions(size)).toBuffer();
     files.push({ name: webDir + "/" + size + "/" + family + ".webp", data });
   }
   return files;
