@@ -124,6 +124,7 @@ async function checkPausedExit(page) {
 async function checkPhotos(page) {
   await page.reload();
   await page.click("#albumToggle");
+  await page.click("#albumIndexToggle");
   await page.click("#albumEvents");
   await page.waitForSelector(".turn-layer", { state: "detached" });
   await page.click("#albumNext");
@@ -265,7 +266,11 @@ async function checkLightning(page) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    const page = await browser.newPage({ viewport: {width: 860, height: 640}, locale: "de-DE", reducedMotion: "no-preference" });
+    const page = await browser.newPage({
+      viewport: {width: 860, height: 640}, locale: "de-DE", reducedMotion: "no-preference",
+      storageState: { cookies: [], origins: [{ origin: new URL(home).origin,
+        localStorage: [{ name: "cozysite.ducks.classic", value: "1" }] }] },
+    });
     page.setDefaultTimeout(7500);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));

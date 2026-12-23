@@ -284,6 +284,7 @@ async function check(page) {
   assert.deepEqual(await page.evaluate(() => resizes.filter(([, old, next]) => old === next)), []);
 
   await page.evaluate(() => {
+    duckAlbum.collect("duck", 100, 100);
     duckAlbum.collect("shaker_duck", 100, 100);
     duckAlbum.collect("spezi_duck", 100, 100);
   });

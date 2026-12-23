@@ -115,7 +115,10 @@ async function run(browser, {files,sheets,index}) {
       // These are copies of the ordinary duck. Use its eye placement too,
       // otherwise the rare-only test would silently skip all lid draws.
       DUCK_BY_FAMILY.get(family).eyes = DUCK_EYES.duck;
-      applyDuckAssetVariant(duck, family, duck.logicalSize);
+      // These catalogue visitors keep their own motif across recolours.
+      // Ordinary rain always resolves to the visitor's chosen default.
+      duck.spawnMode = "special";
+      applyDuckAssetVariant(duck, family, duck.logicalSize, duck.spawnMode);
       setDuckPath(duck, Math.random() * innerWidth - duck.size / 2,
         Math.random() * innerHeight - duck.size / 2, innerHeight, 100);
       restartDuckAnimation(duck, start);
@@ -197,7 +200,8 @@ async function run(browser, {files,sheets,index}) {
       configureFreshDuckSpawn = (duck, ...args) => {
         const family = duck.familyKey;
         spawn(duck, ...args);
-        applyDuckAssetVariant(duck, family, duck.logicalSize);
+        duck.spawnMode = "special";
+        applyDuckAssetVariant(duck, family, duck.logicalSize, duck.spawnMode);
       };
       for (const duck of duckPool) {
         const left = duck.startLeft, top = duck.startTop;

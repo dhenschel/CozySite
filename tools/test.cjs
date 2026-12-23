@@ -16,7 +16,7 @@ const tests = [
 ];
 if (values.art) tests.push(["import"], ["packs"]);
 if (port) {
-  tests.push(...["start", "controls", "throw", "glow", "recovery", "game", "album", "fall", "christmas", "glass", "moments", "weather", "coverage"]
+  tests.push(...["start", "controls", "throw", "glow", "recovery", "game", "album", "personal", "defaults", "fall", "christmas", "glass", "moments", "weather", "coverage"]
     .map(name => [name,port]));
   tests.push(["coverage",port,"--cpu","--phone"]);
   if (values.art) tests.push(["studio",port], ["stream",port,"300"], ["stream",port,"300","--missing","--cpu"]);

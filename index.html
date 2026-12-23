@@ -2,7 +2,7 @@
 <html lang="de" class="panel-collapsed">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'none'; style-src 'self'; img-src 'self' blob:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#85d2ff" />
@@ -53,19 +53,20 @@
     <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="images/ducks/web/256/duck.webp?v=2026.12.20-8" as="image" />
     <link rel="stylesheet" href="style.css?v=2026.12.20-9" />
-    <link rel="stylesheet" href="album.css?v=2026.12.20-5" />
+    <link rel="stylesheet" href="album.css?v=2026.12.23-1" />
     <link rel="stylesheet" href="glow-picker.css?v=2026.12.19-12" />
     <script defer src="catalog.js?v=duck-1797727017903"></script>
-    <script defer src="i18n.js?v=2026.12.20-9"></script>
+    <script defer src="i18n.js?v=2026.12.23-1"></script>
     <script defer src="clouds.js?v=2026.12.20-9"></script>
     <script defer src="rain-renderer.js?v=2026.12.20-6"></script>
-    <script defer src="duck-art.js?v=2026.12.19-12"></script>
+    <script defer src="duck-art.js?v=2026.12.23-1"></script>
     <script defer src="duck-blink.js?v=2026.12.20-7"></script>
     <script defer src="glow-picker.js?v=2026.12.19-12"></script>
     <script defer src="weather-motion.js?v=1"></script>
     <script defer src="weather.js?v=4"></script>
-    <script defer src="script.js?v=2026.12.20-14"></script>
-    <script defer src="album.js?v=2026.12.20-5"></script>
+    <script defer src="personal-ducks.js?v=2026.12.23-1"></script>
+    <script defer src="script.js?v=2026.12.23-1"></script>
+    <script defer src="album.js?v=2026.12.23-1"></script>
     <script defer src="game.js?v=2026.12.19-12"></script>
     <script type="application/ld+json">
       {
@@ -142,7 +143,7 @@
         <button class="primary" id="gameToggle" type="button" aria-haspopup="dialog">
           <svg class="icon icon-find" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7 10q.3-2.6 3-3"/></svg><span data-i18n="play">Suchspiel</span>
         </button>
-        <button id="albumToggle" type="button" aria-haspopup="dialog" aria-controls="album" data-label="album">
+        <button id="albumToggle" hidden type="button" aria-haspopup="dialog" aria-controls="album" data-label="album">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>
             <path d="M6 4v7l2-1.6 2 1.6V4.8" fill="#ffce53" stroke-width="1.5"/>
@@ -550,20 +551,24 @@
                   <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/>
                 </svg>
               </button>
-              <button id="albumVisibility" type="button" class="icon-button" hidden>
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-                <svg class="icon eye-off" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 3l18 18M10 5.8a9 9 0 0 1 2-.3C18.3 5.5 22 12 22 12a19 19 0 0 1-3 3.8M6 7.7A18 18 0 0 0 2 12s3.7 6.5 10 6.5a11 11 0 0 0 4-.8M10 10a3 3 0 0 0 4.2 4.2"/>
-                </svg>
-              </button>
             </div>
             <div class="specimen-info">
               <h3 id="albumName"></h3>
               <strong id="albumRarity" class="rarity-label"></strong>
               <p id="albumNote"></p>
             </div>
+          </div>
+          <div class="album-actions">
+            <button type="button" class="album-default" id="albumDefault" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5z"/></svg>
+              <span></span>
+            </button>
+            <button type="button" id="albumVisibility" class="album-special" role="switch" hidden>
+              <span data-i18n="inSpecials"></span><i aria-hidden="true"></i>
+            </button>
+            <button type="button" id="albumRemove" class="icon-button" data-label="removePersonal" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6m4 4v6m4-6v6"/></svg>
+            </button>
           </div>
           <div class="album-filters">
             <span id="albumPaused" data-i18n="specialPaused" hidden></span>
@@ -575,14 +580,29 @@
         </div>
         <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div class="book-leaf album-list">
-          <div class="album-progress" role="group" data-label="discovered">
+          <div class="chapter-bar">
+            <button type="button" class="index-toggle" id="albumIndexToggle" aria-controls="albumIndex" aria-expanded="false" data-label="albumIndexLabel">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h.3M4 12h.3M4 19h.3M9 5h11M9 12h11M9 19h11"/></svg>
+              <span class="chapter-name"></span>
+              <svg class="icon index-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <span id="albumCount" class="chapter-score"></span>
+            <button type="button" id="albumAdd" class="icon-button album-add" data-label="addPersonal">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8m3 2h6m-3-3v6M3 16l5-5 5 5 3-3 4 4"/><circle cx="10" cy="8" r="1"/></svg>
+            </button>
+          </div>
+          <div class="album-index" id="albumIndex" hidden>
+            <label class="album-search">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input id="albumSearch" type="search" autocomplete="off" data-label="albumSearchLabel" />
+            </label>
+            <div class="album-progress" role="group" data-label="albumIndexLabel">
             <button type="button" id="albumClassic" aria-pressed="true">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m12 2 3.1 6.4 7 1-5.1 5 .9 7-5.9-3.3-6.1 3.3 1-7-5-5 7-1Z"/>
               </svg>
               <span data-i18n="albumClassic"></span>
-              <span class="album-score" id="albumCount"></span>
-              <span class="album-track" aria-hidden="true"><span></span></span>
+              <span class="album-score"></span>
             </button>
             <button type="button" id="albumChristmas" aria-pressed="false">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -590,7 +610,6 @@
               </svg>
               <span data-i18n="albumChristmas"></span>
               <span class="album-score"></span>
-              <span class="album-track" aria-hidden="true"><span></span></span>
             </button>
             <button type="button" id="albumEvents" aria-pressed="false">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -598,8 +617,14 @@
               </svg>
               <span data-i18n="albumEvents"></span>
               <span class="album-score"></span>
-              <span class="album-track" aria-hidden="true"><span></span></span>
             </button>
+            <button type="button" id="albumPersonal" aria-pressed="false">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8m3 2h6m-3-3v6M3 16l5-5 5 5 3-3 4 4"/></svg>
+              <span data-i18n="albumPersonal"></span>
+              <span class="album-score"></span>
+            </button>
+            </div>
+            <div class="album-results" id="albumResults" hidden></div>
           </div>
           <div id="albumGrid" class="album-grid" role="group"></div>
           <div class="book-nav">
@@ -608,7 +633,34 @@
             <button type="button" class="icon-button" id="albumNext" data-label="nextPage"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
           </div>
           <p id="albumStorageWarning" data-i18n="sessionOnly" hidden></p>
+          <p id="personalStorageWarning" data-i18n="personalStorage" hidden></p>
         </div>
+      </div>
+    </dialog>
+    <dialog id="personalDialog" class="motif-dialog" aria-labelledby="personalTitle">
+      <h2 id="personalTitle" data-i18n="addPersonal"></h2>
+      <p data-i18n="localHint"></p>
+      <input type="file" id="personalFile" accept="image/png,.png" hidden />
+      <button type="button" id="choosePersonal" class="motif-drop">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4M12 15V3m-6 6 6-6 6 6"/></svg>
+        <img alt="" width="78" height="78" hidden />
+        <span data-i18n="choosePng"></span>
+        <small>PNG · 12 MB · 4096 × 4096 px</small>
+      </button>
+      <label class="motif-name"><span data-i18n="personalName"></span><input id="personalName" type="text" autocomplete="off" maxlength="40"/></label>
+      <p class="motif-error" role="alert" hidden></p>
+      <div class="motif-actions">
+        <button type="button" class="motif-cancel" data-i18n="cancelMotif"></button>
+        <button type="button" id="savePersonal" class="primary" data-i18n="saveMotif" disabled></button>
+      </div>
+    </dialog>
+    <dialog id="deleteDialog" class="motif-dialog" aria-labelledby="deleteTitle">
+      <h2 id="deleteTitle" data-i18n="removePersonal"></h2>
+      <p class="motif-confirm"></p>
+      <p class="motif-error" role="alert" hidden></p>
+      <div class="motif-actions">
+        <button type="button" class="motif-cancel" data-i18n="cancelMotif" autofocus></button>
+        <button type="button" id="deletePersonal" class="primary" data-i18n="deleteMotif"></button>
       </div>
     </dialog>
     <dialog id="game" aria-labelledby="gameTitle">

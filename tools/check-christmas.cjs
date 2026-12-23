@@ -11,6 +11,9 @@ async function check(browser, preview) {
   const errors = [], loaded = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("request", r => { if (/winter\.js|xmas_/.test(r.url())) loaded.push(r.url()); });
+  // Only an unlocked visitor can get a natural Christmas event. A fresh
+  // profile can still preview one without unlocking the album.
+  if (!preview) await page.addInitScript(() => localStorage.setItem("cozysite.ducks.classic", "1"));
   await page.goto(home, { waitUntil: "networkidle" });
   assert.deepEqual(loaded, []);
   if (preview) {
@@ -83,6 +86,7 @@ async function check(browser, preview) {
   await page.mouse.click(target.x, target.y);
   assert(await page.evaluate(() => foregroundDucks.size === 1));
   assert.equal(await page.evaluate(id => localStorage.getItem("cozysite.ducks." + id), target.id), preview ? null : "1");
+  assert.equal(await page.evaluate(() => localStorage.getItem("cozysite.ducks.classic")), preview ? null : "1");
   await page.click("#pauseToggle");
   if (preview) await page.keyboard.press("Escape");
   const restored = await page.evaluate(preview => {

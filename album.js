@@ -6,7 +6,6 @@ const duckAlbum = (() => {
   let portrait = document.getElementById("albumPicture");
   const visibility = document.getElementById("albumVisibility");
   const showAll = document.getElementById("albumShowAll");
-  const hiddenEye = visibility.querySelector(".eye-off");
   const prev = document.getElementById("albumPrev");
   const next = document.getElementById("albumNext");
   const pageNumber = document.getElementById("albumPage");
@@ -22,11 +21,27 @@ const duckAlbum = (() => {
   const moments = { button: document.getElementById("albumEvents"), indices: [] };
   const zoom = document.getElementById("photoZoom");
   const viewer = document.getElementById("eventPhoto");
-  const chapters = [classic, christmas, moments];
+  const personal = { button: document.getElementById("albumPersonal"), indices: [] };
+  const chapters = [classic, christmas, moments, personal];
+  const indexToggle = document.getElementById("albumIndexToggle");
+  const directory = document.getElementById("albumIndex");
+  const search = document.getElementById("albumSearch");
+  const results = document.getElementById("albumResults");
+  const chapterMenu = directory.querySelector(".album-progress");
+  const chooseDefault = document.getElementById("albumDefault");
+  const remove = document.getElementById("albumRemove");
+  const upload = document.getElementById("personalDialog");
+  const deletion = document.getElementById("deleteDialog");
+  const file = document.getElementById("personalFile");
+  const pick = document.getElementById("choosePersonal");
+  const preview = pick.querySelector("img");
+  const nameInput = document.getElementById("personalName");
+  const save = document.getElementById("savePersonal");
+  const confirmDelete = document.getElementById("deletePersonal");
   // Photos are leaves of the book, never spawnable or playable duck types.
   const photos = SUPER_EVENT_TYPES.map(type => ({ id: "moment-" + type, family: "moment-" + type,
     collection: "events", photo: type }));
-  const entries = DUCK_CATALOG.concat(photos);
+  let entries;
   for (const chapter of chapters) chapter.title = chapter.button.querySelector("[data-i18n]").dataset.i18n;
   // Keep the frame around the ice outside the duck's normal body size.
   const iceScale = getDuckArtworkSize(1, "xmas_ice_duck");
@@ -43,26 +58,9 @@ const duckAlbum = (() => {
   // the previous collection is short. Only the visible page needs artwork.
   const spreads = [];
   const pageForEntry = [];
-  entries.forEach((entry, index) => {
-    const chapter = entry.photo ? moments : entry.collection === "christmas" ? christmas : classic;
-    chapter.indices.push(index);
-  });
-  for (const chapter of chapters) {
-    chapter.button.hidden = !chapter.indices.length;
-    chapter.firstPage = spreads.length;
-    for (let start = 0; start < chapter.indices.length; start += perPage) {
-      const indices = chapter.indices.slice(start, start + perPage);
-      for (const index of indices) pageForEntry[index] = spreads.length;
-      spreads.push({ chapter, indices });
-    }
-    chapter.button.addEventListener("click", () => {
-      if (closing) return;
-      keepVisiblePage();
-      turnPage(chapter.firstPage - currentPage(), true);
-    });
-  }
-  const pages = spreads.length;
-  const counts = new Map();
+  let pages = 0;
+  let personalEntries = [];
+  const found = new Set();
   const unseen = new Set();
   const discoveries = [];
   const storagePrefix = "cozysite.ducks.";
@@ -71,44 +69,82 @@ const duckAlbum = (() => {
   let selected = 0;
   let pendingPage = null, pageTimer, lastTurn = -Infinity;
   let noticeTimer, flight, turning, closing, outgoing, detailChange, pageField;
+  const isUnlocked = () => found.has("classic");
+  const known = entry => entry.personal || found.has(entry.id);
+  const titleOf = entry => entry.personal ? entry.names[language] : t(entry.family);
 
-  // One counter per immutable ID. A new or temporarily absent entry never
-  // rewrites the rest of the collection, including finds in other tabs.
-  function readCount(id) {
+  function buildBook() {
+    entries = DUCK_CATALOG.concat(photos, personalEntries);
+    spreads.length = pageForEntry.length = 0;
+    for (const chapter of chapters) chapter.indices.length = 0;
+    entries.forEach((entry, index) => {
+      const chapter = entry.personal ? personal : entry.photo ? moments :
+        entry.collection === "christmas" ? christmas : classic;
+      chapter.indices.push(index);
+    });
+    for (const chapter of chapters) {
+      chapter.button.hidden = chapter !== personal && !chapter.indices.length;
+      chapter.firstPage = spreads.length;
+      for (let start = 0; start < chapter.indices.length; start += perPage) {
+        const indices = chapter.indices.slice(start, start + perPage);
+        for (const index of indices) pageForEntry[index] = spreads.length;
+        spreads.push({ chapter, indices });
+      }
+    }
+    pages = spreads.length;
+    buildPaging();
+  }
+
+  for (const chapter of chapters) {
+    chapter.button.addEventListener("click", () => {
+      if (closing) return;
+      closeIndex();
+      keepVisiblePage();
+      if (chapter === personal && !chapter.indices.length) return openUpload();
+      turnPage(chapter.firstPage - currentPage(), true);
+    });
+  }
+
+  // A positive legacy count already means found. Never rewrite historical
+  // counters or drop a motif just because it temporarily leaves the catalogue.
+  function readFind(id) {
     const n = Number(localStorage.getItem(storagePrefix + id));
-    if (Number.isSafeInteger(n) && n > 0) counts.set(id, Math.max(n, counts.get(id) || 0));
+    if (Number.isSafeInteger(n) && n > 0) found.add(id);
   }
 
   function readMoment(entry) {
-    if (localStorage.getItem(photoPrefix + entry.photo) === "1") counts.set(entry.id, 1);
+    if (localStorage.getItem(photoPrefix + entry.photo) === "1") found.add(entry.id);
   }
 
   function rememberEvent(type) {
-    if (isPreviewing() || document.hidden) return;
+    if (!isUnlocked() || isPreviewing() || document.hidden) return;
     const entry = photos.find(item => item.photo === type);
-    if (!entry || counts.has(entry.id)) return;
+    if (!entry || known(entry)) return;
     try {
       readMoment(entry);
-      if (counts.has(entry.id)) return;
+      if (known(entry)) return;
       localStorage.setItem(photoPrefix + type, "1");
     } catch {
       duckStorageBlocked = true;
     }
-    counts.set(entry.id, 1);
+    found.add(entry.id);
     unseen.add(entry.id);
     toggle.classList.add("has-discovery");
   }
 
-  // Avoid hundreds of synchronous storage reads on each reopen. Own writes
-  // update the map directly. Another tab invalidates the snapshot.
   window.addEventListener("storage", event => {
     if (!event.key || event.key.startsWith(storagePrefix) || event.key.startsWith(photoPrefix)) readAlbum = true;
+    if (event.key === storagePrefix + "classic" && !isUnlocked() && hasCollected("classic")) {
+      toggle.hidden = false;
+      syncRainEntries();
+      loadPersonal();
+    }
   });
 
-  function loadCounts() {
+  function loadFinds() {
     if (!readAlbum) return;
     try {
-      for (const entry of DUCK_CATALOG) readCount(entry.id);
+      for (const entry of DUCK_CATALOG) readFind(entry.id);
       for (const photo of photos) readMoment(photo);
       readAlbum = false;
     } catch {
@@ -116,12 +152,11 @@ const duckAlbum = (() => {
     }
   }
 
-  // The search game asks about a handful of motifs. Avoid a full album scan.
   function hasCollected(id) {
-    if (readAlbum && !counts.has(id)) {
-      try { readCount(id); } catch { duckStorageBlocked = true; }
+    if (readAlbum && !found.has(id)) {
+      try { readFind(id); } catch { duckStorageBlocked = true; }
     }
-    return counts.has(id);
+    return found.has(id);
   }
 
   // Each image carries its own silhouette from the start. Reusing the same
@@ -144,6 +179,11 @@ const duckAlbum = (() => {
       try { await img.decode(); } catch { /* An onload image is still drawable. */ }
       img.classList.add("ready");
     };
+    if (entry.personal) {
+      personalDucks.url(entry.family, pixels).then(url => { img.src = url; })
+        .catch(() => { img.alt = t("personalStorage"); });
+      return img;
+    }
     if (entry.photo) {
       img.src = versionedUrl("images/events/" + entry.photo + ".webp");
       return img;
@@ -218,7 +258,10 @@ const duckAlbum = (() => {
     notice.querySelector(".christmas-label").hidden = entry.collection !== "christmas";
     medal.querySelector("img").replaceWith(picture(entry, devicePixelRatio > 1.5 ? 512 : 256));
     notice.hidden = false;
-    for (const [selector, key] of [[".discovery-name", entry.family], [".rarity-label", entry.rarity]]) {
+    for (const [selector, key] of [
+      [".discovery-caption strong", entry.id === "classic" ? "albumUnlocked" : "newDuck"],
+      [".discovery-name", entry.family], [".rarity-label", entry.rarity],
+    ]) {
       const label = notice.querySelector(selector);
       label.dataset.i18n = key;
       label.textContent = t(key);
@@ -238,33 +281,24 @@ const duckAlbum = (() => {
 
   function collect(family, x, y) {
     const entry = DUCK_BY_FAMILY.get(family);
-    if (!entry) return;
-    try { readCount(entry.id); } catch { duckStorageBlocked = true; }
-    const count = (counts.get(entry.id) || 0) + 1;
-    counts.set(entry.id, count);
+    if (!entry || (!isUnlocked() && entry.id !== "classic") || known(entry)) return;
+    const first = !isUnlocked();
     try {
-      localStorage.setItem(storagePrefix + entry.id, String(count));
+      readFind(entry.id);
+      if (!known(entry)) localStorage.setItem(storagePrefix + entry.id, "1");
     } catch {
       duckStorageBlocked = true;
     }
-
-    // Both a tap and a drag count on release. Only a new motif gets a reveal.
-    const visible = !root.classList.contains("ui-hidden");
-    if (visible) {
-      const stamp = document.createElement("strong");
-      stamp.className = "album-stamp";
-      stamp.setAttribute("aria-hidden", "true");
-      stamp.textContent = "+1";
-      stamp.style.left = clamp(x, 24, innerWidth - 24) + "px";
-      stamp.style.top = clamp(y, 88, innerHeight - 22) + "px";
-      document.body.append(stamp);
-      setTimeout(() => stamp.remove(), 750);
+    found.add(entry.id);
+    if (first) {
+      toggle.hidden = false;
+      syncRainEntries();
+      loadPersonal();
     }
-    if (count > 1) return;
     selected = DUCK_CATALOG.indexOf(entry);
     unseen.add(entry.id);
     toggle.classList.add("has-discovery");
-    if (visible) {
+    if (!root.classList.contains("ui-hidden")) {
       discoveries.push({ entry, x, y });
       if (discoveries.length === 1) showDiscovery();
     }
@@ -288,49 +322,52 @@ const duckAlbum = (() => {
 
   function syncVisibility() {
     const entry = entries[selected];
-    visibility.hidden = !isSpecialEntry(entry);
-    if (!visibility.hidden) {
-      const hidden = isDuckHidden(entry);
-      visibility.classList.toggle("excluded", hidden);
-      visibility.title = t(hidden ? "showDuck" : "hideDuck");
-      visibility.setAttribute("aria-label", visibility.title);
-    }
-
+    const unlocked = known(entry);
+    const current = entry === getRainDefault();
+    chooseDefault.hidden = !!entry.photo || !unlocked;
+    chooseDefault.disabled = current;
+    chooseDefault.classList.toggle("is-default", current);
+    chooseDefault.querySelector("span").textContent = t(current ? "rainDefault" : "makeDefault");
+    remove.hidden = !entry.personal;
+    visibility.hidden = !canBeSpecial(entry);
+    visibility.setAttribute("aria-checked", String(!isDuckHidden(entry)));
     const enabled = areSpecialDucksEnabled();
-    const count = counts.get(entry.id);
-    const notes = [];
-    if (!entry.photo && count) notes.push(t("collected") + " × " + count.toLocaleString(language));
     const seasonal = entry.collection === "christmas";
-    zoom.hidden = !entry.photo || !count;
+    zoom.hidden = !entry.photo || !unlocked;
+    let hint = "", odds = "";
     if (entry.photo) {
-      if (!count) notes.push(t("photoHint"));
-    } else if (seasonal) {
-      notes.push(t("christmasHint"));
-    } else if (isSpecialEntry(entry)) {
-      if (isDuckHidden(entry)) notes.push(t("duckHidden"));
-      else if (isPreviewing()) notes.push(t("preview"));
-      else if (enabled) notes.push(specialOdds(entry));
-    } else if (!count) {
-      notes.push(t(entry.rarity === "event" ? "eventHint" : "albumHint"));
-    }
-    const note = document.getElementById("albumNote");
-    note.replaceChildren(...notes.map((text, index) => {
-      const line = document.createElement("span");
-      line.textContent = (index ? "\n" : "") + text;
-      return line;
-    }));
-    document.getElementById("albumPaused").hidden = !!entry.photo || seasonal || enabled;
-    showAll.hidden = !!entry.photo || seasonal || (enabled && !hasHiddenDucks());
+      if (!unlocked) hint = "photoHint";
+    } else if (entry.personal) hint = "personalHint";
+    else if (!unlocked && seasonal) hint = "christmasHint";
+    else if (isSpecialEntry(entry) && !current) {
+      if (isDuckHidden(entry)) hint = "duckHidden";
+      else if (isPreviewing()) hint = "preview";
+      else if (enabled) odds = specialOdds(entry);
+    } else if (!unlocked) hint = entry.rarity === "event" ? "eventHint" : "albumHint";
+    document.getElementById("albumNote").textContent = hint ? t(hint) : odds;
+    document.getElementById("albumPaused").hidden = !!entry.photo || enabled;
+    showAll.hidden = !!entry.photo || (enabled && !hasHiddenDucks());
     document.getElementById("albumStorageWarning").hidden = !duckStorageBlocked;
     for (const button of grid.children) {
       const index = Number(button.dataset.index);
-      const excluded = isDuckHidden(entries[index]);
+      const item = entries[index];
+      const excluded = isSpecialEntry(item) && canBeSpecial(item) && isDuckHidden(item);
+      const active = item === getRainDefault();
       button.setAttribute("aria-pressed", String(index === selected));
       button.classList.toggle("excluded", excluded);
-      if (excluded) button.setAttribute("aria-description", t("duckHidden"));
+      button.classList.toggle("is-default", active);
+      if (excluded || active) button.setAttribute("aria-description", t(active ? "rainDefault" : "duckHidden"));
       else button.removeAttribute("aria-description");
     }
   }
+
+  chooseDefault.addEventListener("click", () => {
+    keepVisiblePage();
+    if (setRainDefault(entries[selected])) {
+      syncVisibility();
+      grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    }
+  });
 
   zoom.addEventListener("click", () => {
     keepVisiblePage();
@@ -361,10 +398,10 @@ const duckAlbum = (() => {
     if (changing && index === selected) return;
     selected = index;
     const entry = entries[index];
-    const count = counts.get(entry.id);
+    const unlocked = known(entry);
     syncVisibility();
     const large = devicePixelRatio > 1.4 && innerWidth > 740;
-    const image = picture(entry, large && count ? 512 : 256, !count);
+    const image = picture(entry, large && unlocked ? 512 : 256, !unlocked);
     image.id = "albumPicture";
     outgoing?.remove();
     if (changing && portrait.classList.contains("ready") && !reducedMotion.matches) {
@@ -384,9 +421,10 @@ const duckAlbum = (() => {
     }
     portrait = image;
     const rarity = document.getElementById("albumRarity");
+    rarity.hidden = !!entry.personal;
     rarity.dataset.rarity = entry.photo ? "photo" : entry.rarity;
     rarity.textContent = t(entry.photo ? "event" : entry.rarity);
-    document.getElementById("albumName").textContent = count ? t(entry.family) : t("unseen");
+    document.getElementById("albumName").textContent = unlocked ? titleOf(entry) : t("unseen");
     detailChange?.cancel();
     if (changing && !reducedMotion.matches) {
       // Don't label the outgoing portrait with the new name or rarity.
@@ -506,19 +544,14 @@ const duckAlbum = (() => {
     for (const leaf of [detailLeaf, listLeaf]) {
       leaf.classList.toggle("winter-chapter", chapter === christmas);
       leaf.classList.toggle("photo-chapter", chapter === moments);
+      leaf.classList.toggle("own-chapter", chapter === personal);
     }
     grid.setAttribute("aria-labelledby", chapter.button.id);
     grid.classList.toggle("short-page", indices.length <= 4);
-    for (const { button } of chapters) {
-      const active = button === chapter.button;
-      button.setAttribute("aria-pressed", String(active));
-      const score = button.querySelector(".album-score");
-      if (active) score.id = "albumCount";
-      else score.removeAttribute("id");
-    }
+    showChapter(chapter);
     const cards = indices.map(number => {
       const entry = entries[number];
-      const found = counts.has(entry.id);
+      const found = known(entry);
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.index = number;
@@ -535,15 +568,17 @@ const duckAlbum = (() => {
       }
       button.dataset.rarity = entry.rarity;
       const label = document.createElement("span");
-      label.textContent = "#" + String(number + 1).padStart(3, "0");
-      button.setAttribute("aria-label", [label.textContent, found ? t(entry.family) : t("unseen"), t(entry.rarity)].join(", "));
+      label.textContent = entry.personal ? titleOf(entry) : "#" + String(number + 1).padStart(3, "0");
+      button.setAttribute("aria-label", entry.personal ? titleOf(entry) :
+        [label.textContent, found ? t(entry.family) : t("unseen"), t(entry.rarity)].join(", "));
       const img = picture(entry, devicePixelRatio > 1.5 ? 256 : 128, !found);
       button.append(img, label);
-      if (isSpecialEntry(entry)) button.append(hiddenEye.cloneNode(true));
+      if (entry.personal) button.title = titleOf(entry);
       return button;
     });
     grid.replaceChildren(...cards);
     toggle.classList.toggle("has-discovery", unseen.size > 0);
+    indexToggle.classList.toggle("has-discovery", unseen.size > 0);
     for (const { button, indices } of chapters) {
       button.classList.toggle("has-discovery", unseen.size > 0 && indices.some(i => unseen.has(entries[i].id)));
     }
@@ -620,7 +655,11 @@ const duckAlbum = (() => {
 
   // Keep the compact page label for small collections. With many pages,
   // the current page becomes an editable number in exactly the same place.
-  if (pages > 6) {
+  function buildPaging() {
+    pageField = null;
+    pageNumber.replaceChildren();
+    pageNumber.parentElement.classList.remove("direct-paging");
+    if (pages <= 6) return;
     pageField = document.createElement("input");
     pageField.type = "number";
     pageField.inputMode = "numeric";
@@ -646,6 +685,232 @@ const duckAlbum = (() => {
     });
   }
 
+  function updateScores(chapter) {
+    for (const section of chapters) {
+      const total = section.indices.length;
+      const score = section === personal ? String(total) :
+        section.indices.filter(i => known(entries[i])).length + " / " + total;
+      section.button.querySelector(".album-score").textContent = score;
+    }
+    showChapter(chapter);
+  }
+
+  function showChapter(chapter) {
+    for (const { button } of chapters) button.setAttribute("aria-pressed", String(button === chapter.button));
+    indexToggle.querySelector(".chapter-name").textContent = t(chapter.title);
+    document.getElementById("albumCount").textContent = chapter.button.querySelector(".album-score").textContent;
+  }
+
+  function closeIndex() {
+    if (directory.hidden) return;
+    directory.hidden = true;
+    indexToggle.setAttribute("aria-expanded", "false");
+    grid.inert = pageNumber.parentElement.inert = false;
+    results.replaceChildren();
+    if (directory.contains(document.activeElement)) indexToggle.focus({ preventScroll: true });
+  }
+
+  function updateSearch(start = 0) {
+    const query = search.value.trim().toLocaleLowerCase(language);
+    if (!start) results.replaceChildren();
+    chapterMenu.hidden = !!query;
+    results.hidden = !query;
+    if (!query) return;
+    // Search only known names. Unknown specimens can still be located by
+    // their printed number. Never fetch images when browsing the index.
+    const number = /^#?\d+$/.test(query) ? Number(query.replace("#", "")) : null;
+    const matches = [];
+    for (let i = start; i < entries.length; i++) {
+      const entry = entries[i];
+      if ((!entry.photo && !entry.personal && i + 1 === number) ||
+          known(entry) && titleOf(entry).toLocaleLowerCase(language).includes(query)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        if (matches.length === 30) {
+          button.dataset.more = i;
+          button.textContent = t("moreResults");
+          matches.push(button);
+          break;
+        }
+        button.dataset.index = i;
+        button.textContent = known(entry) ? titleOf(entry) : t("unseen");
+        const tag = document.createElement("span");
+        tag.textContent = entry.personal || entry.photo ? t(spreads[pageForEntry[i]].chapter.title) :
+          "#" + String(i + 1).padStart(3, "0");
+        button.append(tag);
+        matches.push(button);
+      }
+    }
+    if (matches.length) results.append(...matches);
+    else results.textContent = t("albumNoResults");
+    if (start) matches[0]?.focus({ preventScroll: true });
+    else directory.scrollTop = 0;
+  }
+  search.addEventListener("input", () => updateSearch());
+  search.addEventListener("keydown", event => {
+    if (event.key === "Enter") results.querySelector("button")?.click();
+  });
+  results.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.more) {
+      button.remove();
+      return updateSearch(Number(button.dataset.more));
+    }
+    const index = Number(button.dataset.index);
+    closeIndex();
+    showPage(index, pageForEntry[index] - currentPage());
+    grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  });
+  indexToggle.addEventListener("click", () => {
+    if (!directory.hidden) return closeIndex();
+    keepVisiblePage();
+    indexToggle.setAttribute("aria-expanded", "true");
+    directory.hidden = false;
+    grid.inert = pageNumber.parentElement.inert = true;
+    search.value = "";
+    search.placeholder = t("albumSearchLabel");
+    updateSearch();
+    directory.scrollTop = 0;
+    if (matchMedia("(pointer:fine)").matches) search.focus({ preventScroll: true });
+  });
+  dialog.addEventListener("pointerdown", event => {
+    if (!directory.hidden && !directory.contains(event.target) && !indexToggle.contains(event.target)) closeIndex();
+  });
+
+  // Personal images are always available to their owner. They have no
+  // unlock key, official number, or effect on the catalogue's progress.
+  function setPersonal(list, targetId) {
+    keepVisiblePage();
+    const id = targetId || entries[selected]?.id;
+    personalEntries = list;
+    syncRainEntries(list);
+    buildBook();
+    selected = Math.max(0, entries.findIndex(entry => entry.id === id));
+    if (dialog.open) {
+      updateScores(spreads[pageForEntry[selected]].chapter);
+      showPage(selected);
+      if (!directory.hidden) updateSearch();
+    }
+  }
+
+  let pendingList;
+  function warnPersonalStorage() {
+    document.getElementById("personalStorageWarning").hidden = false;
+    if (dialog.open) syncVisibility();
+  }
+
+  function loadPersonal() {
+    if (!isUnlocked()) return;
+    pendingList = personalDucks.list().then(list => {
+      if (list.length) setPersonal(list);
+    }).catch(warnPersonalStorage);
+  }
+
+  function openUpload() {
+    closeIndex();
+    keepVisiblePage();
+    upload.querySelector(".motif-error").hidden = true;
+    file.value = nameInput.value = "";
+    setFile(null);
+    upload.showModal();
+  }
+  function showError(modal, error) {
+    const message = modal.querySelector(".motif-error");
+    const keys = { format: "badPng", size: "largePng", empty: "emptyPng", storage: "personalStorage" };
+    message.textContent = t(keys[error.code] || "personalStorage");
+    message.hidden = false;
+  }
+  let draft, revision = 0;
+  async function setFile(chosen) {
+    const current = ++revision;
+    draft = null;
+    save.disabled = true;
+    if (preview.hasAttribute("src")) {
+      URL.revokeObjectURL(preview.src);
+      preview.removeAttribute("src");
+    }
+    preview.hidden = true;
+    pick.querySelector("span").textContent = chosen?.name || t("choosePng");
+    nameInput.value = chosen ? chosen.name.replace(/\.png$/i, "").replace(/[_-]+/g, " ").slice(0, 40) : "";
+    upload.querySelector(".motif-error").hidden = true;
+    if (!chosen) return;
+    try {
+      const prepared = await personalDucks.draft(chosen);
+      if (current !== revision) return;
+      draft = prepared;
+      preview.src = URL.createObjectURL(draft.thumbnail);
+      preview.hidden = save.disabled = false;
+    } catch (error) {
+      if (current === revision) showError(upload, error);
+    }
+  }
+  document.getElementById("albumAdd").addEventListener("click", openUpload);
+  pick.addEventListener("click", () => file.click());
+  file.addEventListener("change", () => setFile(file.files[0]));
+  pick.addEventListener("dragover", event => {
+    event.preventDefault();
+    pick.classList.add("dragover");
+  });
+  pick.addEventListener("dragleave", () => pick.classList.remove("dragover"));
+  pick.addEventListener("drop", event => {
+    event.preventDefault();
+    pick.classList.remove("dragover");
+    if (!pick.disabled) setFile(event.dataTransfer.files[0]);
+  });
+  for (const modal of [upload, deletion]) {
+    modal.querySelector(".motif-cancel").addEventListener("click", () => modal.close());
+    modal.addEventListener("cancel", e => {
+      if (modal.hasAttribute("aria-busy")) e.preventDefault();
+    });
+  }
+  async function saveChange(modal, action) {
+    const controls = modal.querySelectorAll("button,input");
+    if (modal.hasAttribute("aria-busy")) return;
+    modal.setAttribute("aria-busy", "true");
+    for (const control of controls) control.disabled = true;
+    try {
+      await pendingList;
+      await action();
+      modal.close();
+      grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    } catch (error) {
+      showError(modal, error);
+    } finally {
+      modal.removeAttribute("aria-busy");
+      for (const control of controls) control.disabled = false;
+    }
+  }
+  save.addEventListener("click", () => {
+    if (!draft) return;
+    saveChange(upload, async () => {
+      const item = await draft.save(nameInput.value);
+      document.getElementById("personalStorageWarning").hidden = true;
+      setPersonal([...personalEntries, item], item.id);
+    });
+  });
+  upload.addEventListener("close", () => {
+    file.value = "";
+    setFile(null);
+  });
+  remove.addEventListener("click", () => {
+    keepVisiblePage();
+    const entry = entries[selected];
+    if (!entry.personal) return;
+    deletion.querySelector(".motif-error").hidden = true;
+    deletion.querySelector(".motif-confirm").textContent = t("deleteConfirm").replace("{name}", () => titleOf(entry));
+    deletion.showModal();
+  });
+  confirmDelete.addEventListener("click", () => {
+    const entry = entries[selected];
+    if (!entry.personal) return;
+    saveChange(deletion, async () => {
+      await personalDucks.remove(entry.id);
+      const others = personalEntries.filter(item => item.id !== entry.id);
+      setPersonal(others, others[0]?.id || "classic");
+    });
+  });
+
   grid.addEventListener("click", event => {
     const button = event.target.closest("button");
     if (!button || closing) return;
@@ -653,17 +918,15 @@ const duckAlbum = (() => {
     showEntry(Number(button.dataset.index), true);
   });
 
+  let opened = false;
   toggle.addEventListener("click", () => {
-    if (dialog.open || game.open || !guardianEvent.hidden || !visionEvent.hidden) return;
+    if (!isUnlocked() || dialog.open || game.open || !guardianEvent.hidden || !visionEvent.hidden) return;
     discardActiveDuckDrag();
     clearDiscoveries();
-    loadCounts();
-    for (const { button, indices } of chapters) {
-      if (!indices.length) continue;
-      const found = indices.filter(i => counts.has(entries[i].id)).length;
-      button.querySelector(".album-score").textContent = found + " / " + indices.length;
-      button.querySelector(".album-track span").style.width = found / indices.length * 100 + "%";
-    }
+    loadFinds();
+    if (!opened) selected = Math.max(0, entries.indexOf(getRainDefault()));
+    opened = true;
+    updateScores(spreads[pageForEntry[selected]].chapter);
     const fresh = unseen.size ? entries.findIndex(entry => unseen.has(entry.id)) : -1;
     showPage(fresh === -1 ? selected : fresh);
     dialog.showModal();
@@ -673,7 +936,7 @@ const duckAlbum = (() => {
   prev.addEventListener("click", () => turnPage(-1));
   next.addEventListener("click", () => turnPage(1));
   dialog.addEventListener("keydown", event => {
-    if (event.target === pageField || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!directory.hidden || event.target === pageField || event.altKey || event.ctrlKey || event.metaKey) return;
     const page = currentPage();
     const directions = { ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1, Home: -page, End: pages - 1 - page };
     if (!Object.hasOwn(directions, event.key)) return;
@@ -697,9 +960,11 @@ const duckAlbum = (() => {
   dialog.addEventListener("cancel", event => {
     if (!event.cancelable) return;
     event.preventDefault();
-    closeBook();
+    if (!directory.hidden) closeIndex();
+    else closeBook();
   });
   dialog.addEventListener("close", () => {
+    closeIndex();
     keepVisiblePage();
     outgoing?.remove();
     outgoing = null;
@@ -732,5 +997,9 @@ const duckAlbum = (() => {
   document.getElementById("gameToggle").addEventListener("click", clearDiscoveries);
   document.getElementById("uiVisibilityToggle").addEventListener("click", clearDiscoveries);
 
-  return { collect, hasCollected, rememberEvent };
+  buildBook();
+  toggle.hidden = !hasCollected("classic");
+  loadPersonal();
+  return { collect, hasCollected, rememberEvent, isUnlocked, warnPersonalStorage };
 })();
+syncRainEntries();

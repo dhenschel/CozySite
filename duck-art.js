@@ -35,11 +35,11 @@ function createDuckArtStore(onChange, release, makeGlow) {
   let useSmallestTier = false;
   let color = "#e8c93c";
 
-  function create(family) {
-    const tile = tiles.get(family);
+  function create(family, localUrl = null) {
+    const tile = localUrl ? null : tiles.get(family);
     const body = {
-      tile,
-      family, path: "non_glowing_version/" + family, url: duckArtUrl(family, 256),
+      tile, localUrl,
+      family, path: "non_glowing_version/" + family, url: localUrl ? null : duckArtUrl(family, 256),
       sourceWidth: 950, sourceHeight: 950, image: null, level: 0,
       glows: [], size: 0, bytes: 0, last: 0, frame: -1, kept: -1, pixels: 0, urgent: false,
       loadPromise: null, failedSize: 0, retryAt: 0, task: null,
@@ -104,7 +104,10 @@ function createDuckArtStore(onChange, release, makeGlow) {
   }
 
   async function decode(body, size) {
-    let url = duckTierUrl(body.family, size);
+    // Private artwork uses the same resolution and decode budget, but a
+    // missing local image must never trigger a request to the website.
+    let url = body.localUrl ? await body.localUrl(size) : duckTierUrl(body.family, size);
+    if (!url) return null;
     let image = await read(url);
     // Keep dense previews decoded across tint changes. Otherwise the browser
     // may evict and synchronously decode hundreds of WebPs on the next draw.
@@ -113,7 +116,7 @@ function createDuckArtStore(onChange, release, makeGlow) {
       try { image = await createImageBitmap(image, { premultiplyAlpha: "premultiply" }); }
       catch { /* The HTML image remains a usable source. */ }
     }
-    if (!image && !body.image) {
+    if (!body.localUrl && !image && !body.image) {
       url = versionedUrl("images/ducks/" + body.path + ".png");
       image = await read(url);
       if (image && image.naturalWidth > size) {
@@ -152,6 +155,7 @@ function createDuckArtStore(onChange, release, makeGlow) {
       // A failed upgrade leaves the smaller, usable copy on screen.
       body.failedSize = size;
       body.retryAt = now + 30000;
+      if (!body.image && body.onMissing) queueMicrotask(body.onMissing);
     }
     body.task = body.loadPromise = null;
     task.resolve(body);

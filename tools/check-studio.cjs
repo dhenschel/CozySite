@@ -37,7 +37,11 @@ async function verifyImport(download) {
 // Serve a dry-run import inside this isolated browser context only. Verify
 // the workshop's actual package through drawing, pickup and album playback.
 async function rainAndBook(browser, { entry, files }) {
-  const page = await browser.newPage({ viewport:{width:1160,height:780},locale:"de-DE" });
+  const page = await browser.newPage({
+    viewport: { width: 1160, height: 780 }, locale: "de-DE",
+    storageState: { cookies: [], origins: [{ origin: new URL(origin).origin,
+      localStorage: [{ name: "cozysite.ducks.classic", value: "1" }] }] },
+  });
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -99,11 +103,12 @@ async function rainAndBook(browser, { entry, files }) {
   await page.selectOption("#languagePicker","en");
   await page.locator("#albumToggle").click();
   // The page before the next chapter is the last one containing these ducks.
+  await page.click("#albumIndexToggle");
   await page.locator(seasonal ? "#albumEvents" : "#albumChristmas").click();
   await page.keyboard.press("PageUp");
   await page.locator("#albumGrid .found").last().click();
   assert.equal(await page.textContent("#albumName"),entry.names.en);
-  assert.match(await page.textContent("#albumNote"),/× 1/);
+  assert.doesNotMatch(await page.textContent("#albumNote"), /×\s*\d/);
   assert.deepEqual(errors,[]);
   await page.close();
   console.log("Werkstattpaket für", seasonal ? "Weihnachten" : "Klassik", "im Regen und Sammelbuch geprüft.");

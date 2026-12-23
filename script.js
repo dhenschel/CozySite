@@ -99,7 +99,7 @@ const VISION_EVENT_NUMBER_DUCK_VARIANTS = DUCK_CATALOG
   .filter(entry => entry.rarity === "event")
   .map(({ family }) => ({
     familyKey: family,
-    asset: createDuckAsset("non_glowing_version/" + family),
+    asset: NON_GLOWING_ASSET_SET.byKey[family],
   }));
 const VISION_EVENT_BACK_ASSET = createDuckAsset("back_version/duck_back");
 const VISION_EVENT_SQUINT_ASSET = createDuckAsset("non_glowing_version/squint_duck");
@@ -198,8 +198,20 @@ let eventPreviewActive = false;
 let numberedDuckRainMode = false;
 let specialDucksOnlyMode = false;
 const hiddenDucksKey = "cozysite.hiddenDucks";
+const companionDucksKey = "cozysite.companionDucks";
+const rainDefaultKey = "cozysite.rainDefault";
 let duckStorageBlocked = false;
-const hiddenDuckIds = readHiddenDucks();
+const hiddenDuckIds = readDuckIds(hiddenDucksKey);
+const companionDuckIds = readDuckIds(companionDucksKey);
+const personalRain = new Map();
+const rainEntries = new Map(DUCK_CATALOG.map(entry => [entry.id, entry]));
+const classicDuck = DUCK_BY_FAMILY.get("duck");
+let rainUnlocked = false;
+let rainDefault = classicDuck;
+let preferredRainId = classicDuck.id;
+try { preferredRainId = localStorage.getItem(rainDefaultKey) || classicDuck.id; }
+catch { duckStorageBlocked = true; }
+let companionDucks = [];
 let visibleSpecialDucks = SPECIAL_DUCKS.filter(entry => !isDuckHidden(entry));
 let specialDucksHoldTimeoutId = 0;
 let suppressSpecialDucksToggleClick = false;
@@ -266,7 +278,8 @@ function createDuckAssetSet(folder, suffix = "") {
     return createDuckAsset(`${folder}/${key}${suffix}`, suffix ? 1229 : 950);
   };
   const base = assetFor("duck");
-  const specials = [...SPECIAL_DUCKS, ...CHRISTMAS_DUCKS].map(({ family }) => [family, assetFor(family)]);
+  const specials = DUCK_CATALOG.filter(entry => entry.family !== "duck")
+    .map(({ family }) => [family, assetFor(family)]);
   return {
     baseKey: "duck",
     base,
@@ -459,9 +472,9 @@ function areSpecialDucksEnabled() {
   return specialDucksToggle.checked;
 }
 
-function readHiddenDucks() {
+function readDuckIds(key) {
   try {
-    const ids = JSON.parse(localStorage.getItem(hiddenDucksKey) || "[]");
+    const ids = JSON.parse(localStorage.getItem(key) || "[]");
     if (Array.isArray(ids)) return new Set(ids.filter(id => typeof id === "string"));
   } catch (error) {
     if (!(error instanceof SyntaxError)) duckStorageBlocked = true;
@@ -469,43 +482,135 @@ function readHiddenDucks() {
   return new Set();
 }
 
+function saveDuckIds(key, ids) {
+  try {
+    if (ids.size) localStorage.setItem(key, JSON.stringify([...ids]));
+    else localStorage.removeItem(key);
+  } catch { duckStorageBlocked = true; }
+}
+
+function getRainDefault() {
+  return rainDefault;
+}
+
+function canUseRainEntry(entry) {
+  return entry && rainUnlocked && (entry.personal || entry === classicDuck || duckAlbum.hasCollected(entry.id));
+}
+
+function setRainDefault(entry) {
+  const choice = rainEntries.get(entry?.id);
+  if (!canUseRainEntry(choice)) return false;
+  preferredRainId = choice.id;
+  try {
+    if (choice === classicDuck) localStorage.removeItem(rainDefaultKey);
+    else localStorage.setItem(rainDefaultKey, choice.id);
+  } catch { duckStorageBlocked = true; }
+  syncRainEntries();
+  return true;
+}
+
+// Keep private artwork out of the collectible catalogue, search game and
+// official rarity draws. Only actual appearances need to decode any pixels.
+function syncPersonalRain(entries) {
+  const remaining = new Set(personalRain.keys());
+  for (const entry of entries) {
+    const { family } = entry;
+    if (!entry.personal || !family.startsWith("personal_") || DUCK_BY_FAMILY.has(family)) continue;
+    remaining.delete(family);
+    rainEntries.set(entry.id, entry);
+    if (!personalRain.has(family)) {
+      const body = artStore.create(family, pixels => personalDucks.url(family, pixels));
+      body.onMissing = () => {
+        // A missing private image must never leave the entire screen empty.
+        // Keep the preference so a later visit can try to restore it.
+        if (!personalRain.has(family)) return;
+        if (rainDefault.family === family) {
+          preferredRainId = classicDuck.id;
+          syncRainEntries();
+        }
+        duckAlbum.warnPersonalStorage();
+      };
+      NON_GLOWING_ASSET_SET.byKey[family] = body;
+      for (const level of [1, 2]) {
+        const glow = artStore.glow(body, level);
+        rainGlowSets[level].byKey[family] = glow;
+        if (fileGlowSets) fileGlowSets[level].byKey[family] = glow;
+      }
+    }
+    personalRain.set(family, entry);
+  }
+  for (const family of remaining) {
+    const { id } = personalRain.get(family);
+    personalRain.delete(family);
+    rainEntries.delete(id);
+    for (const set of rainGlowSets) delete set.byKey[family];
+    if (fileGlowSets) for (const set of fileGlowSets) delete set.byKey[family];
+    if (companionDuckIds.delete(id)) saveDuckIds(companionDucksKey, companionDuckIds);
+    if (preferredRainId === id) {
+      preferredRainId = classicDuck.id;
+      try {
+        if (localStorage.getItem(rainDefaultKey) === id) localStorage.removeItem(rainDefaultKey);
+      }
+      catch { duckStorageBlocked = true; }
+    }
+    compactAfterPaint = true;
+  }
+}
+
+// The album restores discoveries synchronously, personal metadata may arrive
+// later. In the meantime show the classic duck and keep the saved preference.
+function syncRainEntries(personalEntries) {
+  rainUnlocked = duckAlbum.isUnlocked();
+  if (personalEntries) syncPersonalRain(personalEntries);
+  const choice = rainEntries.get(preferredRainId);
+  rainDefault = canUseRainEntry(choice) ? choice : classicDuck;
+  companionDucks = [...companionDuckIds].map(id => rainEntries.get(id))
+    .filter(entry => canUseRainEntry(entry) && !isSpecialEntry(entry) && entry !== rainDefault);
+  visibleSpecialDucks = SPECIAL_DUCKS.filter(entry => !isDuckHidden(entry)).concat(companionDucks);
+  syncDuckVisibility();
+}
+
+function canBeSpecial(entry) {
+  return !!entry?.family && !entry.photo && entry.id !== rainDefault.id &&
+    (isSpecialEntry(entry) || !!canUseRainEntry(entry));
+}
+
 function isDuckHidden(entry) {
-  return isSpecialEntry(entry) && hiddenDuckIds.has(entry.id);
+  return !entry || entry.id === rainDefault.id ||
+    (isSpecialEntry(entry) ? hiddenDuckIds.has(entry.id) : !companionDuckIds.has(entry.id));
 }
 
 function hasHiddenDucks() {
-  return visibleSpecialDucks.length < SPECIAL_DUCKS.length;
+  return visibleSpecialDucks.length < specialChoiceCount();
+}
+
+function specialChoiceCount() {
+  return SPECIAL_DUCKS.length - Number(isSpecialEntry(rainDefault)) + companionDucks.length;
 }
 
 function setDuckHidden(entry, hidden) {
-  if (!isSpecialEntry(entry)) return;
-  if (hidden) hiddenDuckIds.add(entry.id);
-  else hiddenDuckIds.delete(entry.id);
-  saveDuckVisibility();
+  if (!canBeSpecial(entry)) return;
+  // Official visits opt out. Already known outfits and imports opt in.
+  const regular = isSpecialEntry(entry);
+  const ids = regular ? hiddenDuckIds : companionDuckIds;
+  if (regular ? hidden : !hidden) ids.add(entry.id);
+  else ids.delete(entry.id);
+  saveDuckIds(regular ? hiddenDucksKey : companionDucksKey, ids);
+  syncRainEntries();
 }
 
 function showAllDucks() {
   hiddenDuckIds.clear();
   specialDucksToggle.checked = true;
-  saveDuckVisibility();
+  saveDuckIds(hiddenDucksKey, hiddenDuckIds);
+  syncRainEntries();
 }
 
-function saveDuckVisibility() {
-  try {
-    if (hiddenDuckIds.size) localStorage.setItem(hiddenDucksKey, JSON.stringify([...hiddenDuckIds]));
-    else localStorage.removeItem(hiddenDucksKey);
-  } catch {
-    duckStorageBlocked = true;
-  }
-  visibleSpecialDucks = SPECIAL_DUCKS.filter(entry => !isDuckHidden(entry));
-  syncDuckVisibility();
-}
-
-function visibleRainFamily(family) {
-  // Seasonal outfits and visitors belong to Super-Events, with their own clock.
-  if (DUCK_BY_FAMILY.get(family)?.collection === "christmas") return family;
-  if (family === "duck" || !areSpecialDucksEnabled()) return "duck";
-  return isDuckHidden(DUCK_BY_FAMILY.get(family)) ? "duck" : family;
+function visibleRainFamily(family, mode) {
+  if (mode === "normal") return rainDefault.family;
+  if (mode !== "special") return family;
+  const entry = DUCK_BY_FAMILY.get(family) || personalRain.get(family);
+  return !areSpecialDucksEnabled() || isDuckHidden(entry) ? rainDefault.family : family;
 }
 
 function isPreviewing() {
@@ -515,8 +620,9 @@ function isPreviewing() {
 function syncCollectionHint() {
   const count = document.getElementById("specialCount");
   count.hidden = !hasHiddenDucks();
-  count.textContent = "(" + visibleSpecialDucks.length + "/" + SPECIAL_DUCKS.length + ")";
-  document.getElementById("collectionHint").textContent = t(isPreviewing() ? "preview" : "hint");
+  count.textContent = "(" + visibleSpecialDucks.length + "/" + specialChoiceCount() + ")";
+  document.getElementById("collectionHint").textContent =
+    t(isPreviewing() ? "preview" : rainUnlocked ? "hint" : "firstDuckHint");
 }
 
 function syncDuckVisibility() {
@@ -524,8 +630,8 @@ function syncDuckVisibility() {
   // favourite can restore it even if it is still falling in the same spot.
   if (!visibleSpecialDucks.length) specialDucksOnlyMode = false;
   for (const duck of [...duckPool, ...visitors]) {
-    if (duck.spawnMode !== "normal" || duck.normalFamilyKey === "duck" || numberedDuckRainMode) continue;
-    if (duck.familyKey !== visibleRainFamily(duck.normalFamilyKey)) refreshDuckAssetVariant(duck);
+    if (numberedDuckRainMode || (duck.spawnMode !== "normal" && duck.spawnMode !== "special")) continue;
+    if (duck.familyKey !== visibleRainFamily(duck.normalFamilyKey, duck.spawnMode)) refreshDuckAssetVariant(duck);
   }
   syncCollectionHint();
   requestDuckFrame();
@@ -725,16 +831,17 @@ function stopSkyEvent() {
   finishSkyEvent();
 }
 
-function addVisitor(family, preview, now) {
+function addVisitor(family, preview, now, special = false) {
   const duck = createCanvasDuck();
   configureFreshDuckSpawn(duck, null, 0, family);
+  if (special) duck.spawnMode = "special";
   duck.preview = preview;
   restartDuckAnimation(duck, now);
   visitors.push(duck);
 }
 
 function advanceEncounters(now, paused) {
-  if (paused || fallPreview || glowDialog?.open || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
+  if (!rainUnlocked || paused || fallPreview || glowDialog?.open || hasActiveSuperEvent() || attentionPopupPending || attentionPopup.open || specialDucksOnlyMode) {
     encounterClock.pause();
     return;
   }
@@ -743,8 +850,12 @@ function advanceEncounters(now, paused) {
     startSuperEvent();
   } else if (due === "special") {
     const entry = pickSpecialEntry();
-    if (!entry || isDuckHidden(entry)) return;
-    addVisitor(entry.family, false, now);
+    if (entry && !isDuckHidden(entry)) addVisitor(entry.family, false, now, true);
+    // An optional companion never changes the odds of an official visit.
+    if (companionDucks.length) {
+      const companion = companionDucks[Math.floor(Math.random() * companionDucks.length)];
+      addVisitor(companion.family, false, now, true);
+    }
   }
 }
 
@@ -841,20 +952,24 @@ async function triggerFallEvent(direct) {
 function createDuckMotionProfile(logicalSize, familyKey) {
   // Ordinary respawns cannot roll a rare motif or start an event. Only the
   // explicit long-press preview replaces the regular ducks in the pool.
-  const numbers = numberedDuckRainMode && !familyKey;
+  const visitor = !!familyKey;
+  const numbers = numberedDuckRainMode && !visitor;
   const costume = !familyKey && skyEvent?.outfit?.();
   const preview = numbers || costume ? eventPreviewActive : !familyKey && specialDucksOnlyMode;
   if (costume) familyKey = costume;
   else if (!numbers && preview && visibleSpecialDucks.length) {
     familyKey = visibleSpecialDucks[Math.floor(Math.random() * visibleSpecialDucks.length)].family;
   }
-  const normalFamilyKey = familyKey || "duck";
+  // Keep the source of each flight separate from the artwork. The same
+  // outfit can be a regular duck, a companion or part of a winter event.
+  const mode = visitor || numbers || costume ? "event" : preview ? "special" : "normal";
   const variant = numbers ? pickVisionNumberDuckVariant() : null;
+  const normalFamilyKey = variant?.familyKey ?? familyKey ?? rainDefault.family;
   const asset = variant?.asset ?? getDuckAssetForFamily(getActiveDuckAssetSet(), normalFamilyKey);
   if (!asset.body && !asset.glows) loadDuckAsset(asset);
   return {
-    asset, preview, normalFamilyKey, logicalSize,
-    familyKey: variant?.familyKey ?? normalFamilyKey,
+    asset, mode, preview, normalFamilyKey, logicalSize,
+    familyKey: normalFamilyKey,
     size: getRenderedDuckSize(logicalSize, asset, normalFamilyKey),
     duration: createDurationProfile(),
     driftBase: randomAround(state.drift, state.driftVariance, 0, 420),
@@ -1474,9 +1589,7 @@ function applyDuckAssetVariant(
   assetSet = getActiveDuckAssetSet(),
   normalFamilyKey = familyKey
 ) {
-  const referenceFamilyKey =
-    normalFamilyKey || (isVisionNumberDuckFamilyKey(familyKey) ? "duck" : familyKey);
-  const visibleFamily = mode === "normal" ? visibleRainFamily(referenceFamilyKey) : familyKey;
+  const visibleFamily = visibleRainFamily(normalFamilyKey, mode);
   const resolvedVariant = numberedDuckRainMode && mode === "normal" && !visitors.includes(duck)
     ? pickVisionNumberDuckVariant()
     : { familyKey: visibleFamily, asset: getDuckAssetForFamily(assetSet, visibleFamily) };
@@ -1489,7 +1602,7 @@ function applyDuckAssetVariant(
   duck.asset = asset;
   duck.familyKey = resolvedVariant.familyKey;
   if (eventPreviewActive && isVisionNumberDuckFamilyKey(duck.familyKey)) duck.preview = true;
-  duck.normalFamilyKey = referenceFamilyKey;
+  duck.normalFamilyKey = normalFamilyKey;
   duck.logicalSize = logicalSize;
   duck.size = size;
   duck.displayHeight = displayHeight;
@@ -2582,12 +2695,15 @@ function measureDuckShape(asset) {
     maskContext.drawImage(asset.image, 0, 0, maskSide, maskSide);
     const data = maskContext.getImageData(0, 0, maskSide, maskSide).data;
     const bits = new Uint32Array(maskSide * maskSide / 32);
+    // User artwork can consist entirely of translucent pixels. Use the
+    // importer's visible bounds without treating them as opaque below.
+    const minAlpha = asset.localUrl ? 8 : 128;
     let nearest = (maskSide / 2) ** 2;
     for (let y = 0, i = 0; y < maskSide; y++) {
       const dy = (y + .5 - maskSide / 2) ** 2;
       for (let x = 0; x < maskSide; x++, i++) {
         const alpha = data[i * 4 + 3];
-        if (alpha >= 128) bits[i >>> 5] |= 1 << (i & 31);
+        if (alpha >= minAlpha) bits[i >>> 5] |= 1 << (i & 31);
         if (alpha < 255 && dy < nearest) {
           nearest = Math.min(nearest, (x + .5 - maskSide / 2) ** 2 + dy);
         }

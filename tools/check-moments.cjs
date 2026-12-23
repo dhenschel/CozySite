@@ -22,6 +22,7 @@ function duckCounts() {
 
 async function openMoments(page, found) {
   await page.click("#albumToggle");
+  await page.click("#albumIndexToggle");
   await page.click("#albumEvents");
   await checkPhotos(page, 6, found, found);
   await page.click("#albumNext");
@@ -127,7 +128,11 @@ async function check(page) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    const page = await browser.newPage({ locale: "de-DE", reducedMotion: "no-preference" });
+    const page = await browser.newPage({
+      locale: "de-DE", reducedMotion: "no-preference",
+      storageState: { cookies: [], origins: [{ origin: new URL(home).origin,
+        localStorage: [{ name: "cozysite.ducks.classic", value: "1" }] }] },
+    });
     page.setDefaultTimeout(7500);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
