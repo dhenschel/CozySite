@@ -220,7 +220,8 @@ Die Gewichte stehen in `EVENT_WEIGHTS` in `script.js`. Bei reduzierter
 Bewegung entfallen Sturzflug und Scheibe. Die übrigen Gewichte werden
 proportional auf 100 % verteilt. Die Abstände bleiben gleich.
 
-Die Uhren ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
+Beide Uhren starten erst nach dem ersten Fund der klassischen Ente.
+Sie ruhen bei Pause, in einem ausgeblendeten Tab, im Sammelbuch,
 im Suchspiel, während einer Vorschau oder eines Events und solange der
 Hinweis nach zehn Minuten offen ist. Jeder Schalter pausiert seinen eigenen
 Bereich. Nach dem Fortsetzen läuft nur die Restzeit weiter, auch beim
@@ -409,9 +410,12 @@ wird einmal pro Flug gezeichnet, nur die Perspektive ändert sich laufend.
 
 ## Sammelbuch
 
-Eine fallende Ente antippen, anklicken oder greifen und ziehen. Sie zählt
-beim Loslassen genau einmal pro Fall. Beim ersten Fund wird die Silhouette
-im Buch farbig. Weitere Enten mit demselben Motiv erhöhen dessen Zähler.
+Zu Beginn regnet es nur klassische Enten. Eine davon antippen oder nach
+dem Ziehen loslassen. Damit öffnen sich das Sammelbuch und die zufälligen
+Begegnungen. Die klassische Ente ist automatisch der erste Standard.
+Jedes Motiv wird einmal freigeschaltet und bleibt danach im Buch farbig.
+Alte Funde bleiben auch dann erhalten, wenn zuerst eine besondere Ente
+gesammelt wurde. In diesem Fall fehlt noch der Klick auf die klassische Ente.
 Nach dem Loslassen fällt die Ente vor den Wolken und dem übrigen Schwarm
 weiter. Sie bleibt mindestens 1,75-mal so groß wie der eingestellte
 Größenwert, auch bei ausgeschalteter Perspektive oder einer einzelnen Ente.
@@ -422,10 +426,13 @@ Im Suchspiel gibt es keine Sammelfunde. Über das Buchsymbol in der unteren
 Leiste lassen sich die Motive ansehen. Die Farbe der Nummer entspricht
 der Seltenheit. Der Rahmen markiert die Auswahl. Die Pfeiltasten wechseln die Seite,
 Escape schließt das Buch. Währenddessen pausiert der Regen. Ein neuer Fund
-erscheint zuerst groß und fliegt anschließend zum Buch. Die Reiter
-**Klassik**, **Weihnachten** und **Events** zeigen jeweils den Fortschritt ihrer
-Kollektion. Der aktive Reiter geht in die farbige Seite über. Das
-Lesezeichen trägt dasselbe Symbol. Kleine Sammlungen zeigen die Seitenzahl
+erscheint zuerst groß und fliegt anschließend zum Buch.
+
+Oben rechts öffnet der Kapitelname das Inhaltsverzeichnis mit **Enten**,
+**Weihnachten**, **Events** und **Eigene Motive**. Neue Varianten ohne
+Sonderkollektion stehen automatisch unter **Enten**. Die Suche findet
+bekannte Namen und gedruckte Nummern wie `#003`. Noch unbekannte Namen
+bleiben dabei verborgen. Das Verzeichnis lädt keine Bilder. Kleine Sammlungen zeigen die Seitenzahl
 im jeweiligen Kapitel. Bei mehr als sechs Buchseiten führt die Eingabe
 direkt zur gewünschten Seite im gesamten Buch. Beim Umblättern dreht sich
 ein durchgehendes Blatt mit Vorder- und Rückseite um die Bindung.
@@ -433,7 +440,7 @@ Bei schnellem Blättern laden
 die Bilder der Zielseite erst nach einer kurzen Pause. Mit reduzierter
 Bewegung entfallen Flug und Drehung.
 
-Im Reiter **Events** stehen zunächst nur Fragezeichen anstelle der Bilder.
+Im Kapitel **Events** stehen zunächst nur Fragezeichen anstelle der Bilder.
 Sobald ein Event im normalen Regen zu sehen ist, wird einmalig sein Foto
 freigeschaltet. Antippen des großen Abzugs öffnet das Foto in voller Größe.
 Ein Klick auf die Ente ist für das Foto nicht nötig. Lokale Vorschauen,
@@ -450,23 +457,55 @@ Albumseite geladen. Ein neues Event braucht eine stabile ID in
 
 Die drei Leuchtstufen teilen sich einen Eintrag. Das große Schild zählt zur
 Schildente. Die drei Zahlenenten erscheinen im Brillen-Event. Der Browser
-speichert pro entdecktem Motiv den Zähler unter `cozysite.ducks.<id>` im
-`localStorage` dieser Website. Einstellungen zurücksetzen lässt die Funde
+speichert den ersten Fund als `1` unter `cozysite.ducks.<id>` im
+`localStorage` dieser Website. Vorhandene positive Zähler gelten als Fund
+und werden weder erhöht noch überschrieben. Die ID beim Umbenennen,
+Umsortieren oder Ändern der Seltenheit beibehalten. Einstellungen zurücksetzen lässt die Funde
 unberührt. Andere Browser, Geräte und Domains haben eigene Sammlungen.
 Wer die Website-Daten löscht, löscht auch den Sammelstand. Bei blockiertem
 Speicher bleiben neue Funde bis zum Neuladen erhalten.
 
-Das Auge neben dem großen Bild blendet eine Sonderente im Regen aus oder
-wieder ein. Das funktioniert auch bei noch unbekannten Motiven. Während
-sie ausgeblendet sind, erscheinen bereits fallende Exemplare als normale
-Enten. Die übrigen behalten ihre Flugbahn. Der Schalter **Besondere Enten**
-pausiert alle Sonderenten gemeinsam und merkt sich die Ausnahmen.
-**Alle wieder einblenden** im Buch löscht die Ausnahmen und aktiviert den
-Schalter. Die normale Ente, Super-Events und das Suchspiel bleiben unabhängig.
-Die ausgeblendeten IDs stehen getrennt von den Funden unter
-`cozysite.hiddenDucks` und bleiben beim Zurücksetzen der Regler erhalten.
+### Standardente und besondere Enten
+
+**Als Standard** wählt ein entdecktes oder eigenes Motiv für den normalen
+Regen. Ein gelbes Lesezeichen kennzeichnet die Auswahl. Der Standard
+erscheint auch bei ausgeschalteten besonderen Enten und wird in der
+Sonderauswahl übersprungen. Die klassische Ente bleibt immer wählbar.
+
+**Als besondere Ente** schaltet einen Gast für den normalen Regen ein
+oder aus. Bei den regulären Sonderenten geht das auch vor dem ersten Fund.
+**Besondere Enten** pausiert alle Gäste. **Alle wieder einblenden** setzt
+die Ausnahmen für reguläre Sonderenten zurück und aktiviert den Schalter.
+Ihre IDs stehen unter `cozysite.hiddenDucks`, der gewählte Standard unter
+`cozysite.rainDefault`.
+
+Wer die klassische Ente, freigeschaltete Eventmotive oder eigene Bilder
+als besondere Enten aktiviert, erhält bei jeder Sonderziehung zusätzlich
+einen zufälligen Gast aus dieser Liste (`cozysite.companionDucks`).
+Die Chancen der regulären Sonderenten bleiben gleich. Eventfotos sind
+reine Erinnerungen.
+
+### Eigene PNGs im Browser
+
+Das Bildsymbol mit Plus im Sammelbuch öffnet die Auswahl für ein statisches
+PNG (maximal 12 MiB und 4096 × 4096 Pixel). Die Vorschau zeigt das
+zugeschnittene Bild. Namen prüfen und **Hinzufügen** wählen. Das Bild ist
+sofort als Standard oder als besonderer Gast verfügbar. Das Sammelbuch
+zählt es nicht als Fund. Es erscheint auch nicht im Suchspiel.
+
+`personal-ducks.js` speichert in `IndexedDB` unter `cozysite.personal` nur
+den Namen, eine zufällige ID, den Zeitpunkt und vier verkleinerte Fassungen
+mit 96, 128, 256 und 512 Pixeln. Das Original bleibt bei der Person, die es
+ausgewählt hat. Es gibt keinen Upload zum Server. Ein anderes Browserprofil
+oder eine andere Adresse hat einen eigenen Speicher. Beim Entfernen des
+aktiven Motivs wird die klassische Ente wieder zum Standard.
 
 ### Eine Ente aus einem einzigen Bild erstellen
+
+[Motivbuch mit 20 Vorlagen](tools/motive.html) im Projekt per Doppelklick
+öffnen. Dort lassen sich die Originalente speichern, die Beschreibungen
+einzeln kopieren und neue PNGs auf hellem und dunklem Himmel prüfen.
+Die folgenden Werkstattschritte dienen dem offiziellen Katalog.
 
 [Entenwerkstatt öffnen](http://127.0.0.1:8173/tools/studio.html) oder die
 exportierte `CozySite-Entenwerkstatt.html` im Browser öffnen. Alles läuft
