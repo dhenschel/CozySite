@@ -191,6 +191,8 @@
   right: 22px;
   z-index: 3;
   background-color: var(--soft);
+  /* The fold already interpolates the button transform every frame. */
+  transition: background-color 140ms;
 }
 #albumClose:hover { background-color: var(--track); }
 .rings {
@@ -242,11 +244,14 @@
   object-fit: contain;
   filter: drop-shadow(0 5px 0 #233c5820);
 }
-.portrait > img.silhouette, .album-grid .silhouette { filter: brightness(0); }
+.album-definitions { position: absolute; pointer-events: none; }
+/* The slime's translucent highlights would reveal the design before discovery. */
+.silhouette.translucent-art { --hidden-art: brightness(0) url(#opaqueSilhouette); }
+.portrait > img.silhouette, .album-grid .silhouette { filter: var(--hidden-art, brightness(0)); }
 .ice-art { scale: var(--ice-scale); }
 .discovery-art img.ice-art { top: -19%; }
 .night-mode .portrait > img.silhouette, .night-mode .album-grid .silhouette {
-  filter: brightness(0) drop-shadow(0 0 2px #a0c9ff55);
+  filter: var(--hidden-art, brightness(0)) drop-shadow(0 0 2px #a0c9ff55);
 }
 .specimen-info { container-type: inline-size; }
 .specimen h3 {
@@ -422,8 +427,8 @@
 .album-progress button:nth-child(4) .icon { stroke: #9982cd; }
 .book-nav strong { font-weight: 550; }
 
-/* The cover, binding and actual controls sit still. The turning paper
-   extends beyond the cover as the free edge lifts towards the reader. */
+/* The cover and binding sit still. The turning paper extends beyond
+   the cover as the free edge lifts towards the reader. */
 #album.turning { overflow: visible; }
 .turn-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .turn-layer * { animation: none !important; transition: none !important; }

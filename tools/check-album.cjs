@@ -96,6 +96,22 @@ async function chapters(browser) {
   const entries = await page.evaluate(() => CHRISTMAS_DUCKS);
   const ice = entries.find(entry => entry.family === "xmas_ice_duck");
   assert(ice);
+  // Large collections use global page numbers instead of chapter-local labels.
+  const [classicPages, winterPages, photoPages] = await page.evaluate(() =>
+    [DUCK_CATALOG.length - CHRISTMAS_DUCKS.length, CHRISTMAS_DUCKS.length, SUPER_EVENT_TYPES.length]
+      .map(count => Math.ceil(count / 6)));
+  const pages = classicPages + winterPages + photoPages;
+  async function checkFirstPage(chapter, offset, count) {
+    if (pages <= 6) {
+      assert.equal(await page.textContent("#albumPage"), chapter + " · 1 / " + count);
+      return;
+    }
+    const field = page.locator("#albumPage input");
+    assert.equal(await field.inputValue(), String(offset + 1));
+    assert.equal(await field.getAttribute("max"), String(pages));
+    assert.equal(await field.getAttribute("aria-label"), "Seite");
+    assert.equal((await page.textContent("#albumPage")).replace(/\s+/g, " "), "Seite / " + pages);
+  }
   const images = [];
   page.on("request", request => {
     if (entries.some(entry => request.url().includes("/" + entry.family + "."))) images.push(request.url());
@@ -105,7 +121,7 @@ async function chapters(browser) {
   assert.deepEqual(images, [], "Opening the classic section fetched seasonal artwork");
   assert.equal(await page.textContent("#albumChristmas .album-score"), "0 / " + entries.length);
   assert.equal(await page.getAttribute("#albumGrid", "aria-labelledby"), "albumClassic");
-  assert.match(await page.textContent("#albumPage"), /^Enten · 1 \/ /);
+  await checkFirstPage("Enten", 0, classicPages);
   await page.waitForFunction(() => album.getAnimations().length === 0);
   const turn = await page.evaluate(() => {
     const position = () => document.querySelector(".rings").getBoundingClientRect().toJSON();
@@ -126,7 +142,7 @@ async function chapters(browser) {
   assert.equal(await page.locator("#albumGrid button").count(), Math.min(6, entries.length));
   assert.equal(await page.textContent("#albumNote"), "Nur beim Weihnachtsevent.");
   assert.equal(await page.getAttribute("#albumGrid", "aria-labelledby"), "albumChristmas");
-  assert.match(await page.textContent("#albumPage"), /^Weihnachten · 1 \/ /);
+  await checkFirstPage("Weihnachten", classicPages, winterPages);
   const iceIndex = await page.evaluate(id => DUCK_CATALOG.findIndex(entry => entry.id === id), ice.id);
   const iceCard = page.locator('#albumGrid button[data-index="' + iceIndex + '"]');
   await iceCard.click();
@@ -181,6 +197,46 @@ async function chapters(browser) {
   assert.equal(await page.locator("#albumGrid .found").count(), 1);
   await page.close();
   console.log("Both paper faces, orientation changes, chapter counters and Christmas discovery passed.");
+}
+
+async function turningCorner(browser) {
+  for (const stacked of [false, true]) {
+    const page = await isolatedPage(browser, stacked ? { viewport: { width: 390, height: 844 } } : {});
+    await page.addInitScript(() => localStorage.setItem("cozysite.ducks.classic", "1"));
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:30Z"));
+    await page.goto(url, { waitUntil: "networkidle" });
+    await page.clock.runFor(64);
+    await page.evaluate(async () => {
+      albumToggle.click();
+      await Promise.all(album.getAnimations().map(animation => animation.finished));
+    });
+    const button = page.locator("#albumClose");
+    const rest = await button.boundingBox();
+    for (const forward of [true, false]) {
+      await page.keyboard.press(forward ? "ArrowRight" : "ArrowLeft");
+      // On phones the upper corner travels on the back of the sheet.
+      await page.clock.runFor(stacked === forward ? 400 : 220);
+      const box = await button.boundingBox();
+      assert(stacked ? box.y > rest.y + 40 : box.x < rest.x - 40, JSON.stringify({ stacked, forward, rest, box }));
+      assert(await button.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return document.activeElement === el && getComputedStyle(el).opacity > .8 &&
+          el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }), "The moving close button lost focus or its click target");
+      if (!forward) {
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        assert(await page.isHidden(".turn-layer"));
+        await page.clock.resume();
+        await page.waitForSelector("#album", { state: "hidden" });
+      } else {
+        await page.clock.runFor(660);
+        assert.deepEqual(await button.boundingBox(), rest);
+      }
+    }
+    await page.close();
+  }
+  console.log("The close control follows both orientations and stays clickable during a turn.");
 }
 
 async function rearDuck(browser) {
@@ -398,6 +454,7 @@ async function personalAlbum(browser) {
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
+    await turningCorner(browser);
     await personalAlbum(browser);
     await motion(browser);
     await chapters(browser);

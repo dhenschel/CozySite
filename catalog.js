@@ -176,6 +176,370 @@ const DUCK_CATALOG = [
     },
     "collection": "christmas"
   },
+  {
+    "id": "wizard",
+    "family": "wizard_duck",
+    "rarity": "epic",
+    "names": {
+      "de": "Zaubererente",
+      "en": "Wizard duck",
+      "fr": "Canard magicien",
+      "es": "Pato mago"
+    },
+    "eyes": [
+      [
+        0.32368,
+        0.4,
+        0.07789
+      ],
+      [
+        0.59526,
+        0.39947,
+        0.07895
+      ]
+    ]
+  },
+  {
+    "id": "knight",
+    "family": "knight_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Ritterente",
+      "en": "Knight duck",
+      "fr": "Canard chevalier",
+      "es": "Pato caballero"
+    },
+    "eyes": [
+      [
+        0.35053,
+        0.41158,
+        0.08211
+      ],
+      [
+        0.63789,
+        0.41053,
+        0.08211
+      ]
+    ]
+  },
+  {
+    "id": "ninja",
+    "family": "ninja_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Ninja-Ente",
+      "en": "Ninja duck",
+      "fr": "Canard ninja",
+      "es": "Pato ninja"
+    },
+    "eyes": [
+      [
+        0.33053,
+        0.35842,
+        0.09789
+      ],
+      [
+        0.68211,
+        0.35474,
+        0.09684
+      ]
+    ]
+  },
+  {
+    "id": "samurai",
+    "family": "samurai_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Samurai-Ente",
+      "en": "Samurai duck",
+      "fr": "Canard samouraï",
+      "es": "Pato samurái"
+    },
+    "eyes": [
+      [
+        0.34,
+        0.39632,
+        0.08947
+      ],
+      [
+        0.65579,
+        0.39632,
+        0.08947
+      ]
+    ]
+  },
+  {
+    "id": "cowboy",
+    "family": "cowboy_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Cowboy-Ente",
+      "en": "Cowboy duck",
+      "fr": "Canard cowboy",
+      "es": "Pato vaquero"
+    }
+  },
+  {
+    "id": "fringe",
+    "family": "fringe_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Ente im Fransenhemd",
+      "en": "Duck in a fringed shirt",
+      "fr": "Canard en chemise à franges",
+      "es": "Pato con camisa de flecos"
+    },
+    "eyes": [
+      [
+        0.33474,
+        0.37474,
+        0.09263
+      ],
+      [
+        0.66,
+        0.37368,
+        0.09263
+      ]
+    ]
+  },
+  {
+    "id": "astronaut",
+    "family": "astronaut_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Astronautenente",
+      "en": "Astronaut duck",
+      "fr": "Canard astronaute",
+      "es": "Pato astronauta"
+    },
+    "eyes": [
+      [
+        0.31579,
+        0.35895,
+        0.10316
+      ],
+      [
+        0.68211,
+        0.35632,
+        0.10211
+      ]
+    ]
+  },
+  {
+    "id": "sombrero",
+    "family": "sombrero_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Sombrero-Ente",
+      "en": "Duck in a sombrero",
+      "fr": "Canard au sombrero",
+      "es": "Pato con sombrero"
+    },
+    "eyes": [
+      [
+        0.34947,
+        0.43263,
+        0.07368
+      ],
+      [
+        0.60368,
+        0.43263,
+        0.07368
+      ]
+    ]
+  },
+  {
+    "id": "rubber",
+    "family": "rubber_duck",
+    "rarity": "epic",
+    "names": {
+      "de": "Gummiente",
+      "en": "Rubber duck",
+      "fr": "Canard en plastique",
+      "es": "Pato de goma"
+    }
+  },
+  {
+    "id": "beach-ball",
+    "family": "beach_ball_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Wasserballente",
+      "en": "Beach ball duck",
+      "fr": "Canard au ballon de plage",
+      "es": "Pato con pelota de playa"
+    },
+    "eyes": [
+      [
+        0.31,
+        0.34895,
+        0.09789
+      ],
+      [
+        0.66105,
+        0.34632,
+        0.09684
+      ]
+    ]
+  },
+  {
+    "id": "pool-party",
+    "family": "pool_party_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Poolparty-Ente",
+      "en": "Pool party duck",
+      "fr": "Canard en fête à la piscine",
+      "es": "Pato de fiesta en la piscina"
+    }
+  },
+  {
+    "id": "diver",
+    "family": "diver_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Taucherente",
+      "en": "Diver duck",
+      "fr": "Canard plongeur",
+      "es": "Pato buceador"
+    }
+  },
+  {
+    "id": "knife",
+    "family": "knife_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Ente mit Messer",
+      "en": "Duck with a knife",
+      "fr": "Canard au couteau",
+      "es": "Pato con cuchillo"
+    },
+    "eyes": [
+      [
+        0.29316,
+        0.40105,
+        0.08842
+      ],
+      [
+        0.60842,
+        0.4,
+        0.08842
+      ]
+    ]
+  },
+  {
+    "id": "emo",
+    "family": "emo_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Emo-Ente",
+      "en": "Emo duck",
+      "fr": "Canard émo",
+      "es": "Pato emo"
+    }
+  },
+  {
+    "id": "punk",
+    "family": "punk_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Punk-Ente",
+      "en": "Punk duck",
+      "fr": "Canard punk",
+      "es": "Pato punk"
+    },
+    "eyes": [
+      [
+        0.31895,
+        0.40105,
+        0.09474
+      ],
+      [
+        0.66632,
+        0.39789,
+        0.09474
+      ]
+    ]
+  },
+  {
+    "id": "pixel",
+    "family": "pixel_duck",
+    "rarity": "epic",
+    "names": {
+      "de": "Pixelente",
+      "en": "Pixel duck",
+      "fr": "Canard pixelisé",
+      "es": "Pato pixelado"
+    }
+  },
+  {
+    "id": "donut",
+    "family": "donut_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Donutente",
+      "en": "Donut duck",
+      "fr": "Canard aux donuts",
+      "es": "Pato con dónuts"
+    }
+  },
+  {
+    "id": "slime",
+    "family": "slime_duck",
+    "rarity": "epic",
+    "names": {
+      "de": "Schleimente",
+      "en": "Slime duck",
+      "fr": "Canard gluant",
+      "es": "Pato viscoso"
+    }
+  },
+  {
+    "id": "suit",
+    "family": "suit_duck",
+    "rarity": "uncommon",
+    "names": {
+      "de": "Ente im Anzug",
+      "en": "Duck in a suit",
+      "fr": "Canard en costume",
+      "es": "Pato con traje"
+    },
+    "eyes": [
+      [
+        0.28789,
+        0.34895,
+        0.10211
+      ],
+      [
+        0.65263,
+        0.34632,
+        0.10105
+      ]
+    ]
+  },
+  {
+    "id": "bride",
+    "family": "bride_duck",
+    "rarity": "rare",
+    "names": {
+      "de": "Brautente",
+      "en": "Bridal duck",
+      "fr": "Canard en robe de mariée",
+      "es": "Pata de novia"
+    },
+    "eyes": [
+      [
+        0.33579,
+        0.37474,
+        0.09053
+      ],
+      [
+        0.66263,
+        0.37211,
+        0.09158
+      ]
+    ]
+  },
   // New ducks from tools/ducks.cjs are inserted above this line.
 ];
 
@@ -312,3 +676,8 @@ function createEncounterClock(random = Math.random, storage = encounterStorage()
   }
   return { pause, tick };
 }
+
+// Generated from SPECIAL_DUCKS by tools/ducks.cjs build.
+const DUCK_SHEETS = [
+  { key: "13080a6e0c4fdb6a", families: ["bread_duck","glasses_duck","shaker_duck","spezi_duck","sign_duck","real_duck","back_duck","wizard_duck","knight_duck","ninja_duck","samurai_duck","cowboy_duck","fringe_duck","astronaut_duck","sombrero_duck","rubber_duck"] },
+];

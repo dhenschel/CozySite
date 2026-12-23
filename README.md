@@ -242,17 +242,17 @@ greifen kann. Angehobene Lieblinge bleiben weiter ganz vorne.
 
 Beim normalen Besuch entscheidet zuerst die Seltenheitsstufe. Danach sind
 alle Motive derselben Stufe gleich wahrscheinlich. Der aktuelle Katalog
-enthält drei ungewöhnliche, zwei seltene und zwei sehr seltene Sonderenten.
+enthält zwölf ungewöhnliche, neun seltene und sechs sehr seltene Sonderenten.
 
 | Stufe | Anteil der Besuche | Chance für ein bestimmtes Motiv pro Besuch | Mittlere Wartezeit für dieses Motiv |
 | --- | ---: | ---: | ---: |
-| Ungewöhnlich | 60 % | 20 % | 7,5 Minuten |
-| Selten | 30 % | 15 % | 10 Minuten |
-| Sehr selten | 10 % | 5 % | 30 Minuten |
+| Ungewöhnlich | 60 % | 5 % | 30 Minuten |
+| Selten | 30 % | 3⅓ % | 45 Minuten |
+| Sehr selten | 10 % | 1⅔ % | 90 Minuten |
 
 Das Sammelbuch zeigt die Chance pro Auswahl einer Sonderente. Bei den
-sieben aktuellen Motiven sind das je nach Stufe **1 von 5**, **3 von 20**
-oder **1 von 20**. Die gewöhnlichen Enten und das große Schild im Event
+27 aktuellen Motiven sind das je nach Stufe **1 von 20**, **1 von 30**
+oder **1 von 60**. Die gewöhnlichen Enten und das große Schild im Event
 zählen bei dieser Angabe nicht mit. Ausgeblendete Motive lassen ihren
 Termin aus. Die übrigen werden dadurch nicht häufiger.
 
@@ -585,6 +585,11 @@ node tools/ducks.cjs add "rentier.png" --collection christmas --rarity uncommon 
   die vier WebPs unter `images/ducks/web/{96,128,256,512}/` an. Der
   Katalogeintrag und die Versionskennung für `catalog.js` folgen automatisch.
   Kein Leuchtbild und keine zweite Bildserie für die Augen erforderlich.
+- Manche PNGs haben selbst im Körper fast überall Alphawerte von 251 bis
+  254. Wenn mehr als ein Viertel der verkleinerten Bildfläche in diesem
+  Bereich liegt, setzt der WebP-Export diese Pixel auf 255. So kann der
+  Renderer verdeckte Enten überspringen. Niedrigere Alphawerte und die
+  PNG-Vorlage bleiben erhalten. Dieselbe Regel gilt für Bildbögen.
 - Der Import ergänzt automatisch einen **Bildbogen** für jeweils 16
   Sondermotive in Katalogreihenfolge. Beim 32. Motiv muss er nur die
   Vorlagen 17 bis 32 lesen. Er verkleinert die PNGs vor dem Zusammenfügen
@@ -599,8 +604,8 @@ node tools/ducks.cjs add "rentier.png" --collection christmas --rarity uncommon 
   `node tools/ducks.cjs build --sheets-only`. Der Befehl überprüft
   alle Gruppen und lässt einzelne WebPs unberührt. Nicht mehr genutzte
   Bögen werden aufgelistet und bleiben für ältere Seiten im Cache
-  verfügbar. Bei den aktuellen sieben Sondermotiven gibt es weder Bögen
-  noch einen zusätzlichen Index.
+  verfügbar. Die ersten 16 der aktuell 27 Sondermotive teilen sich einen
+  Bildbogen. Die übrigen elf lädt der Browser bei Bedarf einzeln.
 - Beim PNG-Import übernimmt `--still` ein Motiv ohne automatische Augen.
   `--original` erhält die ursprünglichen Ränder innerhalb des Quadrats.
   `--blink` gibt den mittleren Abstand in Sekunden von 2 bis 15 vor.

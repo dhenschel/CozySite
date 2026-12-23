@@ -1,6 +1,7 @@
 // The album is independent of graphics settings, asset versions and page order.
 const duckAlbum = (() => {
   const dialog = document.getElementById("album");
+  const closeButton = document.getElementById("albumClose");
   const toggle = document.getElementById("albumToggle");
   const grid = document.getElementById("albumGrid");
   let portrait = document.getElementById("albumPicture");
@@ -175,6 +176,7 @@ const duckAlbum = (() => {
     img.draggable = false;
     img.decoding = "async";
     img.classList.toggle("silhouette", locked);
+    if (locked && entry.family === "slime_duck") img.classList.add("translucent-art");
     img.onload = async () => {
       try { await img.decode(); } catch { /* An onload image is still drawable. */ }
       img.classList.add("ready");
@@ -437,6 +439,9 @@ const duckAlbum = (() => {
     if (!turning) return;
     cancelAnimationFrame(turning.frame);
     turning.layer.remove();
+    closeButton.style.transformOrigin = "";
+    closeButton.style.transform = "";
+    closeButton.style.opacity = "";
     dialog.classList.remove("turning");
     turning = null;
   }
@@ -500,6 +505,12 @@ const duckAlbum = (() => {
     dialog.classList.add("turning");
     book.append(layer);
     turning = { layer };
+    // Keep the one focusable button and its hit area on the paper. Its
+    // corner belongs to the right leaf on desktop, the top leaf on phones.
+    const perspective = getComputedStyle(paper).perspective;
+    const hingeX = paper.offsetLeft + (vertical ? paper.offsetWidth / 2 : 0);
+    const hingeY = paper.offsetTop + (vertical ? 0 : paper.offsetHeight / 2);
+    closeButton.style.transformOrigin = `${hingeX - closeButton.offsetLeft}px ${hingeY - closeButton.offsetTop}px`;
     const started = performance.now();
     function draw(now) {
       const time = Math.min(1, (now - started) / 620);
@@ -523,7 +534,11 @@ const duckAlbum = (() => {
       back.face.hidden = !showingBack;
       const rotation = (angle - (showingBack ? Math.PI : 0)) * (vertical ? 1 : -1);
       const scale = size / side.size * (1 - .04 * lift * lift);
-      side.face.style.transform = `rotate${vertical ? "X" : "Y"}(${rotation}rad) scale${axis}(${scale})`;
+      const transform = `rotate${vertical ? "X" : "Y"}(${rotation}rad) scale${axis}(${scale})`;
+      side.face.style.transform = transform;
+      // Hand off to the uncovered corner as the paper passes edge-on.
+      closeButton.style.transform = showingBack === vertical ? `perspective(${perspective}) ${transform}` : "none";
+      closeButton.style.opacity = String(Math.min(1, Math.abs(Math.cos(angle)) * 2));
       side.light.style.opacity = String(lift);
       side.light.style.setProperty("--glint", (88 - 52 * lift) + "%");
       turning.frame = requestAnimationFrame(draw);
@@ -953,7 +968,7 @@ const duckAlbum = (() => {
       { duration: 155, easing: "ease-in", fill: "forwards" });
     closing.onfinish = () => dialog.close();
   }
-  document.getElementById("albumClose").addEventListener("click", closeBook);
+  closeButton.addEventListener("click", closeBook);
   dialog.addEventListener("click", event => {
     if (event.target === dialog) closeBook();
   });
